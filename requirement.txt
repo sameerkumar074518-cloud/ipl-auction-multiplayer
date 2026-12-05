@@ -1,0 +1,8 @@
+flask
+flask-socketio
+simple-websocket
+pandas
+openai
+pdfplumber
+pillow
+gunicorn
