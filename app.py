@@ -431,6 +431,7 @@ def create_fresh_game_state():
         "total_unsold": 0,
         "auction_started": False,
         "round_num": 0,
+        "last_result": None,
         "rtm_cards_available": dict(RTM_CARDS_INITIAL),
         "rtm_in_progress": False,
         "rtm_eligible_team": None,
@@ -461,6 +462,9 @@ def get_increment(price):
         return 50
     else:
         return 50
+
+def fmt_cr(lakhs):
+    return f"₹{(lakhs or 0) / 100:.2f} Cr"
 
 def create_player_card(player, winner, price, status="sold"):
     """Create a player card for auction log"""
@@ -662,36 +666,36 @@ def compute_market_value(player):
     # Start from base price
     value = base_price
     
-    # Capped international multiplier (technical value only)
+    # Capped international multiplier (realistic market value)
     if is_capped and is_overseas:
-        value = max(value, 400)  # overseas capped floor
-        if ipl_matches > 50: value = max(value, 800)
-        if ipl_matches > 80: value = max(value, 1200)
-        if ipl_matches > 100: value = max(value, 1500)
+        value = max(value, 250)  # overseas capped floor
+        if ipl_matches > 50: value = max(value, 500)
+        if ipl_matches > 80: value = max(value, 750)
+        if ipl_matches > 100: value = max(value, 950)
     elif is_capped and not is_overseas:
-        value = max(value, 150)   # Any capped Indian
-        if ipl_matches > 30: value = max(value, 250)
-        if ipl_matches > 50: value = max(value, 350)   # Solid regular: ~Tripathi tier
-        if ipl_matches > 80: value = max(value, 500)   # Experienced but not marquee
-        if ipl_matches > 120: value = max(value, 750)  # Veteran — AI adds marquee premium separately
+        value = max(value, 100)   # Any capped Indian
+        if ipl_matches > 30: value = max(value, 200)
+        if ipl_matches > 50: value = max(value, 300)   # Solid regular
+        if ipl_matches > 80: value = max(value, 450)   # Experienced
+        if ipl_matches > 120: value = max(value, 650)  # Veteran
     elif not is_capped:
         # Uncapped - stay near base
-        value = min(value * 1.5, 200)
+        value = min(int(value * 1.4), 150)
     
     # Basic role premiums (technical scarcity only)
     if 'WK' in role:
-        value = int(value * 1.2)  # WK scarcity (only 2 per team)
+        value = int(value * 1.15)  # WK scarcity
     
     if 'All-Rounder' in role:
-        value = int(value * 1.15)  # Versatility value
+        value = int(value * 1.12)  # Versatility value
     
-    # 🌟 MARQUEE SET PREMIUM - Early auction sets when teams have full budgets
+    # Moderate early-set marquee factor
     if set_no == 1:
-        value = int(value * 1.8)  # Set 1: MEGA MARQUEE (80% premium)
+        value = int(value * 1.35)
     elif set_no == 2:
-        value = int(value * 1.5)  # Set 2: MARQUEE (50% premium)
+        value = int(value * 1.2)
     elif set_no == 3:
-        value = int(value * 1.3)  # Set 3: Featured (30% premium)
+        value = int(value * 1.1)
     # Sets 4+ use base value (teams' budgets depleting)
     
     # NOTE: Brand value, marquee premiums, captain bonuses will be added by AI expert
@@ -1282,16 +1286,16 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     p_set_no = player.get('set_no', 99)
 
     PERSONALITY_MULT = {
-        'ultra_aggressive_big_spender': 1.7,
-        'emotional_fan_driven': 1.5,
-        'aggressive_rebuild': 1.4,
-        'conservative_experienced': 1.1,
-        'analytics_balanced': 1.15,
-        'moneyball_disciplined': 1.05,
-        'budget_champion': 1.1,
+        'ultra_aggressive_big_spender': 1.25,
+        'emotional_fan_driven': 1.18,
+        'aggressive_rebuild': 1.15,
+        'conservative_experienced': 1.0,
+        'analytics_balanced': 1.05,
+        'moneyball_disciplined': 0.98,
+        'budget_champion': 1.0,
         'budget_snipers': 0.85,
-        'extreme_budget_save': 0.75,
-        'overseas_saturated': 1.0,
+        'extreme_budget_save': 0.8,
+        'overseas_saturated': 0.95,
     }
 
     for ctx in teams_context:
@@ -1303,19 +1307,19 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         remaining_slots = ctx['remaining_spots']
         style = strat['bidding_style']
 
-        if remaining_slots <= 0 or budget <= bp:
+        if remaining_slots <= 0 or budget < bp:
             default_result[team] = 0
             continue
 
-        personality = PERSONALITY_MULT.get(style, 1.1)
+        personality = PERSONALITY_MULT.get(style, 1.0)
 
         # Budget availability multiplier
         initial_budget = INITIAL_BUDGETS.get(team, 6000)
         budget_pct_remaining = budget / initial_budget
         if budget_pct_remaining > 0.7:
-            budget_mult = 1.3
+            budget_mult = 1.15
         elif budget_pct_remaining > 0.5:
-            budget_mult = 1.1
+            budget_mult = 1.05
         elif budget_pct_remaining > 0.3:
             budget_mult = 0.9
         else:
@@ -1323,22 +1327,27 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
 
         # Squad completion urgency
         slots_to_18 = max(0, 18 - sa['total'])
-        completion_mult = 1.5 if slots_to_18 > 5 else (1.2 if slots_to_18 > 0 else 1.0)
+        completion_mult = 1.15 if slots_to_18 > 5 else (1.05 if slots_to_18 > 0 else 1.0)
 
         val = int(market_value * personality * budget_mult * completion_mult)
 
         # Random variance
-        variance = random.uniform(0.75, 1.30) if p_set_no <= 2 else (random.uniform(0.80, 1.20) if p_set_no <= 4 else random.uniform(0.88, 1.12))
+        variance = random.uniform(0.80, 1.15) if p_set_no <= 2 else (random.uniform(0.82, 1.12) if p_set_no <= 4 else random.uniform(0.88, 1.08))
         val = int(val * variance)
 
         # Safety: tiered reserve per slot based on squad size
-        # >=10 players→*30, >=5→*50, <5→*25 (late-auction base prices ~20-30L)
         _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
         safety_reserve = slots_to_18 * _reserve_mult
-        safe_max = max(bp, budget - safety_reserve)
+        if budget - safety_reserve < bp:
+            default_result[team] = 0
+            continue
+        safe_max = budget - safety_reserve
         if remaining_slots > 1:
             safe_max = min(safe_max, budget - (remaining_slots - 1) * _reserve_mult)
-        val = min(val, safe_max, budget)
+        # Realistic per-player cap based on set & purse
+        set_cap = 2000 if p_set_no <= 2 else (1000 if player.get('is_capped') else 400)
+        purse_cap = max(bp, int(budget * 0.45)) if p_set_no <= 2 else max(bp, int(budget * 0.30))
+        val = min(val, safe_max, budget, set_cap, purse_cap)
         default_result[team] = max(0, int(val))
 
         if default_result[team] > 0:
@@ -1367,8 +1376,10 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
             
             # Merge: use LLM values where available, fallback elsewhere
             merged = dict(default_result)
+            human_teams = set(game_state.get('_human_teams', set()))
+            human_teams.add(game_state['user_team'])
             for team, llm_val in parsed.items():
-                if team in merged and team != game_state['user_team']:
+                if team in merged and team not in human_teams:
                     t_data = game_state['teams'].get(team, {})
                     sa = team_analyses.get(team)
                     
@@ -1389,26 +1400,25 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
             
             # Make sure every non-user team has an entry
             for t in game_state['teams']:
-                if t != game_state['user_team'] and t not in merged:
+                if t not in human_teams and t not in merged:
                     merged[t] = default_result.get(t, 0)
             
             # FINAL BUDGET RESERVE CHECK: Cap valuations to preserve squad completion budget
+            p_set_no_llm = player.get('set_no', 99)
+            set_cap_llm = 2000 if p_set_no_llm <= 2 else (1000 if player.get('is_capped') else 400)
             for team in merged:
-                if team != game_state['user_team']:
+                if team not in human_teams:
                     sa = team_analyses.get(team)
                     if sa:
                         slots_to_18 = max(0, 18 - sa['total'])
-                        # Tiered reserve: >=10 players→*30, >=5→*50, <5→*25
                         _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
                         min_reserve = slots_to_18 * _reserve_mult
-                        max_safe_bid = max(player['base_price'], sa['budget'] - min_reserve)
-                        merged[team] = min(merged[team], max_safe_bid)
-
-            # POST-MARQUEE HARD CAP: Sets 3+ are non-marquee — max 1500L (15 crore) per team
-            if player.get('set_no', 99) >= 3:
-                for team in merged:
-                    if team != game_state['user_team']:
-                        merged[team] = min(merged[team], 1500)
+                        if sa['budget'] - min_reserve < player['base_price']:
+                            merged[team] = 0
+                        else:
+                            max_safe_bid = sa['budget'] - min_reserve
+                            purse_cap_llm = max(player['base_price'], int(sa['budget'] * (0.45 if p_set_no_llm <= 2 else 0.30)))
+                            merged[team] = min(merged[team], max_safe_bid, set_cap_llm, purse_cap_llm)
 
             print(f"\n[AI Vals] {player['name']} | Market:₹{market_value}L | {json.dumps(merged)}")
             return merged
@@ -1416,46 +1426,53 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     except Exception as e:
         print(f"[AI Error] {e} — using fallback valuations")
     
+    human_teams = set(game_state.get('_human_teams', set()))
+    human_teams.add(game_state['user_team'])
     # Make sure every non-user team has a fallback value
     for t in game_state['teams']:
-        if t != game_state['user_team'] and t not in default_result:
+        if t not in human_teams and t not in default_result:
             default_result[t] = 0
     
     # FINAL BUDGET RESERVE CHECK: Cap valuations to preserve squad completion budget (fallback)
     for team in default_result:
-        if team != game_state['user_team']:
+        if team not in human_teams:
             sa = team_analyses.get(team)
             if sa:
                 slots_to_18 = max(0, 18 - sa['total'])
-                # Tiered reserve: >=10 players→*30, >=5→*50, <5→*25
-                _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 30)
+                _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
                 min_reserve = slots_to_18 * _reserve_mult
-                max_safe_bid = max(player['base_price'], sa['budget'] - min_reserve)
-                default_result[team] = min(default_result[team], max_safe_bid)
+                if sa['budget'] - min_reserve < player['base_price']:
+                    default_result[team] = 0
+                else:
+                    max_safe_bid = sa['budget'] - min_reserve
+                    default_result[team] = min(default_result[team], max_safe_bid)
 
-    # POST-MARQUEE HARD CAP (fallback): Sets 3+ are non-marquee — max 1500L (15 crore)
+    # POST-MARQUEE HARD CAP (fallback): Sets 3+ are non-marquee
     if player.get('set_no', 99) >= 3:
+        cap_val = 1000 if player.get('is_capped') else 400
         for team in list(default_result.keys()):
-            if team != game_state.get('user_team'):
-                default_result[team] = min(default_result[team], 1500)
+            if team not in human_teams:
+                default_result[team] = min(default_result[team], cap_val)
 
-    # Add per-team random variance to fallback valuations (±25%) for realistic spread
+    # Add per-team random variance to fallback valuations (±15%) for realistic spread
     p_set_fallback = player.get('set_no', 99)
     for team in list(default_result.keys()):
-        if default_result[team] > 0 and team != game_state.get('user_team'):
-            # Higher variance for earlier sets (more excitement), lower for late sets
+        if default_result[team] > 0 and team not in human_teams:
             if p_set_fallback <= 2:
-                variance = random.uniform(0.75, 1.30)  # ±30% for marquee sets
+                variance = random.uniform(0.82, 1.15)
             elif p_set_fallback <= 4:
-                variance = random.uniform(0.80, 1.20)  # ±20% for mid sets
+                variance = random.uniform(0.85, 1.12)
             else:
-                variance = random.uniform(0.88, 1.12)  # ±12% for late sets
+                variance = random.uniform(0.90, 1.08)
             varied_val = int(default_result[team] * variance)
             sa_check = team_analyses.get(team)
             if sa_check:
-                # Still cap to budget
-                varied_val = min(varied_val, sa_check['budget'])
-            default_result[team] = max(player['base_price'], varied_val) if default_result[team] >= player['base_price'] else varied_val
+                slots_to_18 = max(0, 18 - sa_check['total'])
+                _reserve_mult = 30 if sa_check['total'] >= 10 else (50 if sa_check['total'] >= 5 else 25)
+                min_reserve = slots_to_18 * _reserve_mult
+                max_safe = max(0, sa_check['budget'] - min_reserve)
+                varied_val = min(varied_val, max_safe, 2000 if p_set_fallback <= 2 else 1000)
+            default_result[team] = max(player['base_price'], varied_val) if varied_val >= player['base_price'] else 0
     print(f"\n[FALLBACK Vals] {player['name']} | Market:₹{market_value}L | {json.dumps(default_result)}")
     return default_result
 
@@ -1490,6 +1507,7 @@ def set_team():
 @app.route('/api/start_player', methods=['POST'])
 def start_player():
     # Check if main pool is empty
+    game_state['last_result'] = None
     if not game_state['players_pool']:
         # Try additional set (unsold players)
         if game_state['additional_set']:
@@ -1549,13 +1567,27 @@ def start_player():
 
 @app.route('/api/place_bid', methods=['POST'])
 def place_bid():
-    team = request.headers.get('X-Team') or game_state['user_team']
+    team = None
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    sid = request.headers.get('X-Participant-Id')
+    if room_id and sid:
+        with rooms_lock:
+            room = rooms.get(room_id)
+            if room and sid in room['participants']:
+                team = room['participants'][sid].get('team')
+    if not team:
+        team = request.headers.get('X-Team') or game_state['user_team']
+    if team not in game_state['teams']:
+        return jsonify({"status": "fail", "msg": "Invalid team selected"})
     t_data = game_state['teams'][team]
     p = game_state['current_player']
     
     # Safety check
     if not p:
         return jsonify({"status": "fail", "msg": "No active player to bid on"})
+    
+    if game_state['current_bidder'] == team:
+        return jsonify({"status": "fail", "msg": f"{team} already holds the highest bid!"})
     
     current = game_state['current_bid']
     
@@ -1567,7 +1599,7 @@ def place_bid():
     
     # Validations
     if new_bid > t_data['budget']:
-        return jsonify({"status": "fail", "msg": f"Not enough budget! You have ₹{t_data['budget']}L"})
+        return jsonify({"status": "fail", "msg": f"Not enough budget! You have {fmt_cr(t_data['budget'])}"})
     
     # BUDGET RESERVE CHECK: Warn if bid would compromise squad completion
     slots_to_18 = max(0, 18 - t_data['total_players'])
@@ -1575,7 +1607,7 @@ def place_bid():
     _reserve_mult = 30 if t_data['total_players'] >= 10 else (50 if t_data['total_players'] >= 5 else 25)
     min_reserve = slots_to_18 * _reserve_mult
     if t_data['total_players'] < 18 and (t_data['budget'] - new_bid) < min_reserve:
-        return jsonify({"status": "fail", "msg": f"⚠️ This bid would leave insufficient budget to complete minimum 18-player squad! You need ₹{min_reserve}L reserved for {slots_to_18} more slots."})
+        return jsonify({"status": "fail", "msg": f"⚠️ This bid would leave insufficient budget to complete minimum 18-player squad! You need {fmt_cr(min_reserve)} reserved for {slots_to_18} more slots."})
     
     if t_data['total_players'] >= 25:
         return jsonify({"status": "fail", "msg": "Squad is full! (25 players max)"})
@@ -1650,11 +1682,10 @@ def poll_auction():
             eagerness = max_val - next_bid  # how much headroom they have
             candidates.append((team, eagerness, max_val))
     
-    # ── SQUAD COMPLETION FALLBACK: Force teams with < 18 players to bid if no one else will ──
-    if not candidates or len(candidates) < 2:
-        # Check if any team needs squad completion and can afford base price
+    # ── SQUAD COMPLETION FALLBACK: Only for opening bid if no AI wanted player at base price ──
+    if not candidates and current_bidder is None:
         for team in game_state['ai_valuations']:
-            if team == current_bidder or team == game_state['user_team'] or team in game_state.get('_human_teams', set()):
+            if team == game_state['user_team'] or team in game_state.get('_human_teams', set()):
                 continue
             
             t_data = game_state['teams'][team]
@@ -1665,15 +1696,13 @@ def poll_auction():
                 _reserve_mult = 30 if t_data['total_players'] >= 10 else (50 if t_data['total_players'] >= 5 else 25)
                 min_reserve_for_squad = slots_to_18 * _reserve_mult
                 
-                # Check if they can afford base price + reserve
-                can_afford_base = t_data['budget'] >= p['base_price'] and (t_data['budget'] - p['base_price'] >= min_reserve_for_squad)
+                can_afford_next = t_data['budget'] >= next_bid and (t_data['budget'] - next_bid >= min_reserve_for_squad)
                 has_space = t_data['total_players'] < 25
                 os_valid = not (p['is_overseas'] and t_data['overseas_count'] >= 8)
                 
-                if can_afford_base and has_space and os_valid and team not in [t for t, _, _ in candidates]:
-                    # Force this team to bid - they MUST complete squad
-                    candidates.append((team, 1.0, p['base_price']))
-                    break  # Just one for this round
+                if can_afford_next and has_space and os_valid:
+                    candidates.append((team, 1.0, next_bid))
+                    break
     
     if not candidates:
         return jsonify({"action": "wait"})
@@ -1875,7 +1904,7 @@ def finalize_player():
             "bowl_style":  player.get('bowl_style',''),
         })
         game_state['total_sold'] += 1
-        msg    = f"SOLD to {winner} for ₹{price}L"
+        msg    = f"SOLD to {winner} for {fmt_cr(price)}"
         status = "sold"
     else:
         # UNSOLD - Move to additional set (will come back at the end)
@@ -1900,6 +1929,12 @@ def finalize_player():
         "player":      player,
     }
     game_state['sold_history'].insert(0, history_entry)
+    game_state['last_result'] = {
+        "result_status": status,
+        "winner": winner,
+        "price": price if winner else 0,
+        "player_name": player['name'],
+    }
     
     # Reset bidding state for next player
     game_state['current_player'] = None
@@ -2926,6 +2961,10 @@ def serialize_room_state(room):
             "total_sold": gs.get('total_sold', 0),
             "total_unsold": gs.get('total_unsold', 0),
             "bid_history": gs.get('bid_history', [])[-15:],
+            "sold_history": gs.get('sold_history', [])[:20],
+            "last_result": gs.get('last_result'),
+            "rtm_eligible_team": gs.get('rtm_eligible_team'),
+            "rtm_cards_available": gs.get('rtm_cards_available', {}).get(gs.get('rtm_eligible_team'), 0) if gs.get('rtm_eligible_team') else 0,
             "teams": {k: {
                 "budget": v["budget"],
                 "overseas_count": v["overseas_count"],
@@ -2968,7 +3007,7 @@ def ensure_timer_thread():
         _timer_thread_started = True
         socketio.start_background_task(room_timer_loop)
 
-HOST_ONLY_PATHS = {'/api/start_player', '/api/finalize', '/api/reset', '/api/poll'}
+HOST_ONLY_PATHS = {'/api/start_player', '/api/finalize', '/api/reset', '/api/poll', '/api/set_team'}
 SYNC_PATHS = {'/api/start_player', '/api/place_bid', '/api/user_pass', '/api/finalize', '/api/reset', '/api/poll',
               '/api/rtm_exercise', '/api/rtm_increment', '/api/rtm_final_match', '/api/rtm_ai_decide', '/api/rtm_ai_counter', '/api/rtm_ai_final'}
 
@@ -2983,23 +3022,36 @@ def bind_room_context():
             sid = request.headers.get('X-Participant-Id')
             if request.path in HOST_ONLY_PATHS and sid != room['host_sid']:
                 return jsonify({"status": "fail", "msg": "Only the host can control the auction"}), 403
+            if room.get('paused'):
+                if request.path == '/api/place_bid':
+                    return jsonify({"status": "fail", "msg": "Auction is paused by host"}), 409
+                if request.path == '/api/poll':
+                    return jsonify({"action": "wait", "paused": True})
             _current_game_state.set(room['game_state'])
 
 @app.after_request
 def sync_room_after_request(response):
     room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
     if room_id and request.path in SYNC_PATHS and response.status_code == 200:
-        with rooms_lock:
-            room = rooms.get(room_id)
-            if room:
-                if request.path in {'/api/start_player', '/api/place_bid'}:
-                    room['timer_seconds'] = 15
-                    room['timer_running'] = True
-                    room['paused'] = False
-                elif request.path in {'/api/finalize', '/api/reset'}:
-                    room['timer_running'] = False
-                    room['timer_seconds'] = 15
-        broadcast_room_state(room_id)
+        should_broadcast = True
+        if request.path == '/api/poll':
+            try:
+                data = response.get_json(silent=True) or {}
+                should_broadcast = (data.get('action') == 'bid')
+            except Exception:
+                should_broadcast = False
+        if should_broadcast:
+            with rooms_lock:
+                room = rooms.get(room_id)
+                if room:
+                    if request.path in {'/api/start_player', '/api/place_bid'} or (request.path == '/api/poll'):
+                        room['timer_seconds'] = 15
+                        room['timer_running'] = True
+                        room['paused'] = False
+                    elif request.path in {'/api/finalize', '/api/reset'}:
+                        room['timer_running'] = False
+                        room['timer_seconds'] = 15
+            broadcast_room_state(room_id)
     return response
 
 @socketio.on('connect')

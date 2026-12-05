@@ -1177,9 +1177,9 @@
         <div style="background: rgba(52,211,153,0.1); border-left: 4px solid #22C55E; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #22C55E; margin-bottom: 8px;">📈 Bid Increments</div>
           <div style="font-size: 14px; line-height: 1.6;">
-            <strong>Base Price &lt; ₹200L:</strong> Bids increase by ₹10 lakh<br>
-            <strong>₹200L - ₹500L:</strong> Bids increase by ₹25 lakh<br>
-            <strong>₹500L+:</strong> Bids increase by ₹50 lakh<br>
+            <strong>Base Price &lt; ₹2.00 Cr:</strong> Bids increase by ₹0.10 Cr<br>
+            <strong>₹2.00 Cr - ₹5.00 Cr:</strong> Bids increase by ₹0.25 Cr<br>
+            <strong>₹5.00 Cr+:</strong> Bids increase by ₹0.50 Cr<br>
             Standard increments ensure realistic pricing.
           </div>
         </div>
@@ -1292,8 +1292,8 @@
       </div>
       
       <div style="margin-bottom: 22px;">
-        <label style="display: block; font-size: 15px; color: #64748B; margin-bottom: 8px;">Your Counter Bid (₹L) — must exceed RTM price</label>
-        <input type="number" id="newPriceInput" 
+        <label style="display: block; font-size: 15px; color: #64748B; margin-bottom: 8px;">Your Counter Bid (₹ Cr) — must exceed RTM price</label>
+        <input type="number" id="newPriceInput" step="0.05"
                style="width: 200px; padding: 12px; font-size: 20px; font-weight: 700; text-align: center; border: 2px solid #3B82F6; border-radius: 8px;">
       </div>
       
@@ -1392,7 +1392,7 @@
         <div class="result-team-section" id="resultTeamSection">
           <img class="result-team-logo-large" id="resultTeamLogo" src="" alt="">
           <div class="result-sub" id="resultSub">TO RCB</div>
-          <div class="result-price" id="resultPrice">₹1200L</div>
+          <div class="result-price" id="resultPrice">₹12.00 Cr</div>
         </div>
       </div>
 
@@ -1434,7 +1434,7 @@
               <div class="bid-label">CURRENT BID</div>
               <div class="current-bidder-box" id="bidderBox">
                 <img id="bidderTeamLogo" class="bidder-team-logo-img" src="" alt="" style="display:none;">
-                <div class="bid-amount">₹<span id="currPrice">0</span><span class="bid-unit">L</span></div>
+                <div class="bid-amount">₹<span id="currPrice">0.00</span><span class="bid-unit">Cr</span></div>
                 <span id="bidderText" style="font-size:14px;color:#475569;letter-spacing:1px;display:none;">Opening Bid</span>
               </div>
             </div>
@@ -1532,6 +1532,23 @@ let retainedPlayerNames = {};
 let setsRefreshInterval = null;
 let logRefreshInterval = null;
 
+// Display-only IPL currency formatter. Internal auction values remain in Lakhs.
+function formatAuctionMoney(lakhs) {
+  const value = Number(lakhs) || 0;
+  return `₹${(value / 100).toFixed(2)} Cr`;
+}
+
+function updateCurrentBidCurrency(lakhs) {
+  const amount = document.getElementById('currPrice');
+  const unit = document.querySelector('.bid-unit');
+  const symbol = amount && amount.parentElement ? amount.parentElement.childNodes[0] : null;
+  const value = Number(lakhs) || 0;
+  window._currentBidLakhs = value;
+  if (amount) amount.textContent = (value / 100).toFixed(2);
+  if (unit) unit.textContent = 'Cr';
+  if (symbol && symbol.nodeType === Node.TEXT_NODE) symbol.textContent = '₹';
+}
+
 // ── INIT ──────────────────────────────────────────────────────────────────
 async function init() {
   console.log('Initializing application...');
@@ -1603,7 +1620,7 @@ function buildSetupGrid() {
     teamBudget.style.color = colors.primary;
     teamBudget.style.fontSize = '11px';
     teamBudget.style.fontWeight = '700';
-    teamBudget.textContent = `₹${budget}L`;
+    teamBudget.textContent = `${formatAuctionMoney(budget)}`;
     
     const teamRetained = document.createElement('div');
     teamRetained.className = 'team-retained';
@@ -1636,8 +1653,9 @@ function buildSetupGrid() {
     grid.appendChild(card);
   });
   
-  // Default select RCB after a short delay
+  // Default select RCB after a short delay (only if not in multiplayer)
   setTimeout(() => {
+    if (window.mpState && window.mpState.active && window.mpState.team) return;
     const rcbCard = grid.querySelector('[data-team="RCB"]');
     if (rcbCard) {
       selectTeam('RCB', rcbCard);
@@ -1647,17 +1665,31 @@ function buildSetupGrid() {
 
 function selectTeam(team, card) {
   console.log('Selecting team:', team);
+  if (!team) return;
   if (!card) {
-    console.error('Card element not found for team:', team);
-    return;
+    card = document.querySelector(`.team-select-card[data-team="${team}"]`);
   }
   document.querySelectorAll('.team-select-card').forEach(c => c.classList.remove('selected'));
-  card.classList.add('selected');
+  if (card) card.classList.add('selected');
   userTeam = team;
+  const hdrEl = document.getElementById('hdrUserTeam');
+  if (hdrEl) {
+    hdrEl.textContent = userTeam;
+    hdrEl.style.color = teamColors[userTeam]?.primary || '#E8B84B';
+  }
   console.log('User team set to:', userTeam);
 }
 
 async function startAsTeam() {
+  if (window.mpState && window.mpState.active) {
+    if (!window.mpState.isHost) {
+      alert('Only the host can start the auction.');
+      return;
+    }
+    if (window.mpState.team) {
+      selectTeam(window.mpState.team);
+    }
+  }
   console.log('Starting auction as team:', userTeam);
   
   if (!userTeam) {
@@ -1692,6 +1724,12 @@ async function startAsTeam() {
 }
 
 async function proceedToAuction() {
+  if (window.mpState && window.mpState.active && !window.mpState.isHost) {
+    return;
+  }
+  if (window.mpState && window.mpState.active && window.mpState.team) {
+    userTeam = window.mpState.team;
+  }
   // Close rules modal
   document.getElementById('rulesModal').style.display = 'none';
   
@@ -1773,7 +1811,7 @@ function showRetainedPlayers(team) {
     
     const priceDiv = document.createElement('div');
     priceDiv.className = 'retained-player-price';
-    priceDiv.textContent = `₹${player.price || 0}L`;
+    priceDiv.textContent = `${formatAuctionMoney(player.price || 0)}`;
     
     card.appendChild(photoImg);
     card.appendChild(photoPlaceholder);
@@ -1820,7 +1858,7 @@ function updateTeamsUI(teams) {
     card.innerHTML = `
       <div class="team-card-header">
         <div class="team-abbr-badge" style="color:${colors.primary}">${t}</div>
-        <div class="team-budget ${budgetClass}" style="${budgetClass ? '' : `color:${colors.primary}`}">₹${budget}L</div>
+        <div class="team-budget ${budgetClass}" style="${budgetClass ? '' : `color:${colors.primary}`}">${formatAuctionMoney(budget)}</div>
       </div>
       <div class="team-card-stats">
         <span>👤 ${filled}/25</span>
@@ -1859,10 +1897,10 @@ async function loadSquad(team) {
   view.innerHTML = `
     <div class="squad-header" style="border-left:3px solid ${colors.primary}">
       <span style="font-weight:700;color:${colors.primary}">${team}</span>
-      <span style="color:#94A3B8">₹${data.budget}L left</span>
+      <span style="color:#94A3B8">${formatAuctionMoney(data.budget)} left</span>
     </div>
     <div style="font-size:10px;color:#475569;margin-bottom:12px;letter-spacing:1px;">
-      PLAYERS: ${data.total_players}/25 &nbsp;|&nbsp; OVERSEAS: ${data.overseas_count}/8 &nbsp;|&nbsp; SPENT: ₹${spent}L
+      PLAYERS: ${data.total_players}/25 &nbsp;|&nbsp; OVERSEAS: ${data.overseas_count}/8 &nbsp;|&nbsp; SPENT: ${formatAuctionMoney(spent)}
     </div>
   `;
   
@@ -1893,7 +1931,7 @@ async function loadSquad(team) {
             <div class="history-role">${p.role || ''}${p.country ? ' · ' + p.country : ''}</div>
           </div>
           ${isRetained && p.price > 0 ? '<span class="squad-retained-badge">RETAINED</span>' : ''}
-          <span class="squad-item-price" style="margin-left:auto">₹${p.price || 0}L</span>
+          <span class="squad-item-price" style="margin-left:auto">${formatAuctionMoney(p.price || 0)}</span>
         </div>
       `;
     });
@@ -1909,7 +1947,115 @@ async function loadSquad(team) {
 }
 
 // ── AUCTION FLOW ──────────────────────────────────────────────────────────
+function renderPlayerCardFromState(p, opts = {}) {
+  if (!p) return;
+  document.getElementById('waitScreen').style.display = 'none';
+  const wrap = document.getElementById('playerCardWrap');
+  if (wrap) wrap.style.display = 'flex';
+  document.getElementById('hdrAiStatus').style.display = 'none';
+
+  const isNewPlayer = window._lastRenderedPlayerName !== p.name;
+  window._lastRenderedPlayerName = p.name;
+  currentPlayer = p;
+
+  const colors = teamColors[userTeam] || {};
+  document.getElementById('cardBanner').style.background =
+    `linear-gradient(90deg, ${colors.primary || '#E8B84B'}, #fff, ${colors.primary || '#E8B84B'})`;
+  document.getElementById('pSet').textContent = p.set;
+  document.getElementById('pName').textContent = p.name;
+  document.getElementById('pIPL').textContent = p.stats?.ipl_matches || 0;
+  document.getElementById('pAge').textContent = p.age || '—';
+  document.getElementById('pLastTeam').textContent = p.stats?.last_team || '—';
+
+  const tagsEl = document.getElementById('pTags');
+  let rtmTag = '';
+  if (opts.rtm_eligible_team && opts.rtm_cards_available > 0) {
+    rtmTag = `<span class="player-tag" style="background: linear-gradient(135deg, #FF6B35, #F7931E); color: #fff; font-weight: 700;">🎯 ${opts.rtm_eligible_team} RTM (${opts.rtm_cards_available})</span>`;
+  }
+  tagsEl.innerHTML = `
+    <span class="player-tag role">${p.role}</span>
+    <span class="player-tag country${p.is_overseas ? ' overseas' : ''}">${p.country}</span>
+    ${p.is_overseas ? '<span class="player-tag overseas">OVERSEAS</span>' : ''}
+    ${p.is_capped ? '<span class="player-tag capped">CAPPED</span>' : '<span class="player-tag ipl">UNCAPPED</span>'}
+    ${p.stats?.ipl_matches > 50 ? '<span class="player-tag ipl">IPL VETERAN</span>' : ''}
+    ${rtmTag}
+  `;
+
+  if (isNewPlayer) {
+    userPassed = false;
+    const playerPhoto = document.getElementById('playerPhoto');
+    const photoUrl = getPlayerPhotoURL(p.name);
+    playerPhoto.src = photoUrl;
+    playerPhoto.style.display = 'block';
+    playerPhoto.dataset.attempt = '0';
+    playerPhoto.onerror = function() {
+      const altUrls = getAlternatePhotoURLs(p.name);
+      const attemptNum = parseInt(this.dataset.attempt || '0');
+      if (attemptNum < altUrls.length) {
+        this.dataset.attempt = (attemptNum + 1).toString();
+        this.src = altUrls[attemptNum];
+      } else {
+        this.style.display = 'none';
+      }
+    };
+  }
+
+  // Restore bid display structure (in case it was replaced by SOLD animation)
+  const bidderBox = document.getElementById('bidderBox');
+  if (bidderBox && !document.getElementById('currPrice')) {
+    bidderBox.innerHTML = `
+      <img id="bidderTeamLogo" class="bidder-team-logo-img" src="" alt="" style="display:none;">
+      <div class="bid-amount">₹<span id="currPrice">0.00</span><span class="bid-unit">Cr</span></div>
+      <span id="bidderText" style="font-size:14px;color:#475569;letter-spacing:1px;display:none;">Opening Bid</span>
+    `;
+  }
+
+  const bidLabel = document.querySelector('.bid-label');
+  if (bidLabel) {
+    bidLabel.textContent = 'CURRENT BID';
+    bidLabel.style.color = '';
+    bidLabel.style.fontSize = '';
+    bidLabel.style.fontWeight = '';
+  }
+
+  const currBid = opts.current_bid != null ? opts.current_bid : p.base_price;
+  const currBidder = opts.current_bidder || null;
+
+  if (currBidder) {
+    updateBidUI(currBid, currBidder, teamColors[currBidder]?.primary || '#22C55E');
+  } else {
+    updateCurrentBidCurrency(currBid);
+    const bidderTeamLogo = document.getElementById('bidderTeamLogo');
+    const bidderText = document.getElementById('bidderText');
+    if (bidderTeamLogo) bidderTeamLogo.style.display = 'none';
+    if (bidderText) {
+      bidderText.textContent = 'Opening Bid';
+      bidderText.style.color = '#475569';
+      bidderText.style.display = 'inline';
+    }
+    const bidBtn = document.getElementById('bidBtn');
+    const passBtn = document.getElementById('passBtn');
+    if (bidBtn) {
+      bidBtn.disabled = !!(userPassed || opts.paused);
+      bidBtn.dataset.nextBid = `BID ${formatAuctionMoney(currBid)}`;
+    }
+    if (passBtn) {
+      passBtn.disabled = !!(userPassed || opts.paused);
+      passBtn.textContent = userPassed ? 'PASSED' : 'PASS';
+    }
+  }
+  if (opts.paused) {
+    const bidBtn = document.getElementById('bidBtn');
+    const passBtn = document.getElementById('passBtn');
+    if (bidBtn) bidBtn.disabled = true;
+    if (passBtn) passBtn.disabled = true;
+  }
+}
+
 async function bringNextPlayer() {
+  if (window.mpState && window.mpState.active && !window.mpState.isHost) {
+    return;
+  }
   // Show loading state
   document.getElementById('waitScreen').style.display = 'none';
   const wrap = document.getElementById('playerCardWrap');
@@ -1993,7 +2139,7 @@ async function bringNextPlayer() {
   if (bidderBox) {
     bidderBox.innerHTML = `
       <img id="bidderTeamLogo" class="bidder-team-logo-img" src="" alt="" style="display:none;">
-      <div class="bid-amount">₹<span id="currPrice">0</span><span class="bid-unit">L</span></div>
+      <div class="bid-amount">₹<span id="currPrice">0.00</span><span class="bid-unit">Cr</span></div>
       <span id="bidderText" style="font-size:14px;color:#475569;letter-spacing:1px;display:none;">Opening Bid</span>
     `;
   }
@@ -2009,7 +2155,7 @@ async function bringNextPlayer() {
   
   // Set base price
   const currPriceEl = document.getElementById('currPrice');
-  if (currPriceEl) currPriceEl.textContent = p.base_price;
+  if (currPriceEl) updateCurrentBidCurrency(p.base_price);
   
   // Next bid info
   updateBidButton(p.base_price);
@@ -2025,7 +2171,8 @@ async function bringNextPlayer() {
   userPassed = false;
   
   // Reset timer
-  timerValue = 10;
+  window._lastRenderedPlayerName = p.name;
+  timerValue = (window.mpState && window.mpState.active) ? 15 : 10;
   isRunning = true;
   updateTimerDisplay();
   bidLog = [];
@@ -2043,20 +2190,11 @@ async function bringNextPlayer() {
 }
 
 function updateBidButton(currentBid) {
-  const bidderBox = document.getElementById('bidderBox');
-  const bidder = bidderBox ? bidderBox.textContent : '';
-  const isUserBidding = bidder.includes('YOU');
-  const nextBid = isUserBidding || currentBid === currentPlayer?.base_price 
-    ? (document.getElementById('current_bidder_is_null') ? currentBid : currentBid + getIncrement(currentBid))
-    : currentBid + getIncrement(currentBid);
-  
-  // Recalculate based on game state
-  const currPriceEl = document.getElementById('currPrice');
-  const cb = currPriceEl ? (parseInt(currPriceEl.textContent) || 0) : 0;
+  const cb = Number(currentBid ?? window._currentBidLakhs) || 0;
   const nb = cb > 0 ? cb + getIncrement(cb) : cb;
   const bidBtn = document.getElementById('bidBtn');
   if (bidBtn) {
-    bidBtn.dataset.nextBid = `PLACE ₹${nb > cb ? nb : cb}L BID`;
+    bidBtn.dataset.nextBid = `PLACE ${formatAuctionMoney(nb > cb ? nb : cb)} BID`;
   }
 }
 
@@ -2072,6 +2210,23 @@ function getIncrement(price) {
 // ── GAME LOOP ─────────────────────────────────────────────────────────────
 async function gameLoop() {
   if (!isRunning) return;
+  if (window.mpState && window.mpState.active) {
+    if (!window.mpState.isHost || window.mpState.paused) return;
+    const res = await fetch('/api/poll', {method: 'POST'});
+    const data = await res.json();
+    if (data.action === 'bid') {
+      updateBidUI(data.amount, data.team, data.team_color);
+      const card = document.getElementById(`teamcard-${data.team}`);
+      if (card) { card.classList.remove('bidding'); void card.offsetWidth; card.classList.add('bidding'); }
+      bidLog.unshift({team: data.team, amount: data.amount, color: data.team_color});
+      if (bidLog.length > 10) bidLog.pop();
+      updateBidHistory();
+      if (!userPassed) {
+        document.getElementById('bidBtn').disabled = false;
+      }
+    }
+    return;
+  }
   
   timerValue--;
   updateTimerDisplay();
@@ -2112,7 +2267,7 @@ async function userBid() {
   const data = await res.json();
   
   if (data.status === 'success') {
-    timerValue = 10;
+    timerValue = (window.mpState && window.mpState.active) ? 15 : 10;
     updateTimerDisplay();
     updateBidUI(data.bid, data.bidder, teamColors[data.bidder]?.primary || '#22C55E');
     
@@ -2121,7 +2276,7 @@ async function userBid() {
     updateBidHistory();
     
     // Keep bid button disabled since user is now leading
-    bidBtn.dataset.nextBid = `LEADING AT ₹${data.bid}L`;
+    bidBtn.dataset.nextBid = `LEADING AT ${formatAuctionMoney(data.bid)}`;
   } else {
     alert(data.msg);
     bidBtn.disabled = false;
@@ -2137,6 +2292,9 @@ async function userPass() {
 }
 
 async function finalizePlayer() {
+  if (window.mpState && window.mpState.active && !window.mpState.isHost) {
+    return;
+  }
   isRunning = false;
   clearInterval(auctionInterval);
   
@@ -2190,7 +2348,7 @@ async function finalizePlayer() {
       bidderBox.innerHTML = `
         <div style="font-size: 64px; animation: hammerDrop 0.5s ease;">🔨</div>
         <div style="font-family: 'Bebas Neue', sans-serif; font-size: 72px; color: var(--gold); line-height: 1;">
-          ₹${data.price}<span style="font-size: 24px; color: var(--gold-dim);">L</span>
+          ${formatAuctionMoney(data.price)}
         </div>
         <img src="${TEAM_LOGOS[data.winner]}" alt="${data.winner}" 
              style="height: 85px; width: auto; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.5)); animation: logoSpinIn 0.6s ease;">
@@ -2234,7 +2392,7 @@ function showRTMDecision(data) {
   document.getElementById('rtmPlayerName').textContent = playerName;
   document.getElementById('rtmTeamName').textContent = rtmTeam;
   document.getElementById('rtmHighestBidder').textContent = highestBidder;
-  document.getElementById('rtmPrice').textContent = `₹${price}L`;
+  document.getElementById('rtmPrice').textContent = `${formatAuctionMoney(price)}`;
   document.getElementById('rtmCardsLeft').textContent = `${data.rtm_cards_left} RTM cards left`;
   
   if (!data.can_afford) {
@@ -2268,7 +2426,7 @@ async function handleAIRTMFlow(data) {
           <span style="font-size:11px;letter-spacing:2px;color:#FF6B35;font-weight:700;text-transform:uppercase;">Right To Match</span>
           <span style="font-size:11px;color:#64748B;margin-left:auto;">${data.rtm_team || ''}</span>
         </div>
-        <div style="font-size:12px;color:#94A3B8;margin-bottom:8px;">Highest bid: <b style="color:#fff;">₹${data.highest_bid||0}L</b> by ${data.highest_bidder||'?'}</div>
+        <div style="font-size:12px;color:#94A3B8;margin-bottom:8px;">Highest bid: <b style="color:#fff;">${formatAuctionMoney(data.highest_bid||0)}</b> by ${data.highest_bidder||'?'}</div>
         <div id="rtmStepLog" style="display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto;"></div>
       </div>
     `;
@@ -2293,7 +2451,7 @@ async function handleAIRTMFlow(data) {
 
   if (result.status === 'rtm_ai_used_awaiting_user') {
     // Case C: AI RTM team used RTM, user (highest bidder) must decide counter
-    await addStep(`⚡ ${result.rtm_team} USES RTM! Raised bid to ₹${result.rtm_raised_price}L`, '#FF6B35', 900);
+    await addStep(`⚡ ${result.rtm_team} USES RTM! Raised bid to ${formatAuctionMoney(result.rtm_raised_price)}`, '#FF6B35', 900);
     await addStep(`Your turn — counter-raise or let ${result.rtm_team} have the player`, '#3B82F6', 700);
     showIncrementDecision({
       rtm_team: result.rtm_team,
@@ -2351,7 +2509,7 @@ async function handleAIIncrementDecision(data) {
       <div style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);border-radius:10px;padding:14px;text-align:center;">
         <div style="font-size:12px;color:#94A3B8;margin-bottom:6px;letter-spacing:1.5px;">COUNTER BID DECISION</div>
         <div style="font-size:16px;font-weight:700;color:#3B82F6;margin-bottom:8px;">${data.highest_bidder} deciding...</div>
-        <div style="font-size:12px;color:#64748B;margin-bottom:10px;">RTM price: <b>₹${data.current_price||0}L</b></div>
+        <div style="font-size:12px;color:#64748B;margin-bottom:10px;">RTM price: <b>${formatAuctionMoney(data.current_price||0)}</b></div>
         <div style="display:flex;gap:6px;justify-content:center;">
           <div style="width:8px;height:8px;border-radius:50%;background:#3B82F6;animation:pulse 0.7s infinite;"></div>
           <div style="width:8px;height:8px;border-radius:50%;background:#3B82F6;animation:pulse 0.7s 0.2s infinite;"></div>
@@ -2391,7 +2549,7 @@ async function handleAIFinalRTM(data) {
       <div style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);border-radius:10px;padding:14px;text-align:center;">
         <div style="font-size:12px;color:#94A3B8;margin-bottom:6px;letter-spacing:1.5px;">FINAL RTM DECISION</div>
         <div style="font-size:15px;font-weight:700;color:#EF4444;margin-bottom:4px;">${data.rtm_team} deciding...</div>
-        <div style="font-family:'Bebas Neue';font-size:38px;color:#EF4444;line-height:1.1;">₹${data.new_price}L</div>
+        <div style="font-family:'Bebas Neue';font-size:38px;color:#EF4444;line-height:1.1;">${formatAuctionMoney(data.new_price)}</div>
         <div style="display:flex;gap:6px;justify-content:center;margin-top:8px;">
           <div style="width:8px;height:8px;border-radius:50%;background:#EF4444;animation:pulse 0.7s infinite;"></div>
           <div style="width:8px;height:8px;border-radius:50%;background:#EF4444;animation:pulse 0.7s 0.2s infinite;"></div>
@@ -2425,10 +2583,10 @@ function showIncrementDecision(data) {
   
   if (elRtm) elRtm.textContent = rtmTeam;
   if (elBidder) elBidder.textContent = highestBidder;
-  if (elPrice) elPrice.textContent = `₹${currentPrice}L`;
+  if (elPrice) elPrice.textContent = `${formatAuctionMoney(currentPrice)}`;
   if (elInput) {
-    elInput.value = currentPrice + getIncrement(currentPrice);
-    elInput.min = currentPrice + 1;
+    elInput.value = ((currentPrice + getIncrement(currentPrice)) / 100).toFixed(2);
+    elInput.min = ((currentPrice + 1) / 100).toFixed(2);
   }
   
   modal.style.display = 'flex';
@@ -2440,7 +2598,7 @@ async function handleIncrementDecision(raiseBid) {
   
   let newPrice = 0;
   if (raiseBid) {
-    newPrice = parseInt(document.getElementById('newPriceInput').value);
+    newPrice = Math.round(parseFloat(document.getElementById('newPriceInput').value) * 100);
   }
   
   const res = await fetch('/api/rtm_increment', {
@@ -2474,7 +2632,7 @@ async function handleIncrementDecision(raiseBid) {
             ${data.rtm_team} Making Final Decision...
           </div>
           <div style="font-size: 18px; color: #64748B;">
-            Your raised bid: ₹${data.new_price}L
+            Your raised bid: ${formatAuctionMoney(data.new_price)}
           </div>
         `;
       }
@@ -2502,7 +2660,7 @@ function showFinalRTMDecision(data) {
   const newPrice = data.new_price;
   
   document.getElementById('finalRtmTeam').textContent = rtmTeam;
-  document.getElementById('finalPrice').textContent = `₹${newPrice}L`;
+  document.getElementById('finalPrice').textContent = `${formatAuctionMoney(newPrice)}`;
   
   if (!data.can_rtm_afford) {
     document.getElementById('finalMatchBtn').disabled = true;
@@ -2573,7 +2731,7 @@ function finalizeSale(data) {
     bidderBox.innerHTML = `
       <div style="font-size: 64px; animation: hammerDrop 0.5s ease;">🔨</div>
       <div style="font-family: 'Bebas Neue', sans-serif; font-size: 72px; color: var(--gold); line-height: 1;">
-        ₹${data.price}<span style="font-size: 24px; color: var(--gold-dim);">L</span>
+        ${formatAuctionMoney(data.price)}
       </div>
       <img src="${TEAM_LOGOS[data.winner]}" alt="${data.winner}" 
            style="height: 85px; width: auto; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.5)); animation: logoSpinIn 0.6s ease;">
@@ -2604,6 +2762,9 @@ function endAuction() {
 }
 
 async function resetGame() {
+  if (window.mpState && window.mpState.active && !window.mpState.isHost) {
+    return;
+  }
   await fetch('/api/reset', {method: 'POST'});
   location.reload();
 }
@@ -2611,7 +2772,7 @@ async function resetGame() {
 // ── UI HELPERS ────────────────────────────────────────────────────────────
 function updateBidUI(price, team, color) {
   const currPriceEl = document.getElementById('currPrice');
-  if (currPriceEl) currPriceEl.textContent = price;
+  if (currPriceEl) updateCurrentBidCurrency(price);
   
   const bidderText = document.getElementById('bidderText');
   const bidderTeamLogo = document.getElementById('bidderTeamLogo');
@@ -2636,13 +2797,13 @@ function updateBidUI(price, team, color) {
     if (team === userTeam) {
       // Disable bid button when user is leading
       bidBtn.disabled = true;
-      bidBtn.dataset.nextBid = `LEADING AT ₹${price}L`;
+      bidBtn.dataset.nextBid = `LEADING AT ${formatAuctionMoney(price)}`;
     } else {
       // Enable bid button when other team is leading
       if (!userPassed) {
         bidBtn.disabled = false;
         const nextBid = price + getIncrement(price);
-        bidBtn.dataset.nextBid = `BID ₹${nextBid}L`;
+        bidBtn.dataset.nextBid = `BID ${formatAuctionMoney(nextBid)}`;
       }
     }
   }
@@ -2653,14 +2814,22 @@ function updateTimerDisplay() {
   const text = document.getElementById('timerText');
   if (!fill || !text) return;
   
-  const pct = (timerValue / 10) * 100;
+  const maxTimer = (window.mpState && window.mpState.active) ? 15 : 10;
+  const pct = Math.max(0, Math.min(100, (timerValue / maxTimer) * 100));
   fill.style.width = pct + '%';
   
-  if (timerValue > 6) {
+  if (window.mpState && window.mpState.active && window.mpState.paused) {
+    fill.style.background = '#F59E0B';
+    text.style.color = '#F59E0B';
+    text.textContent = 'AUCTION PAUSED BY HOST';
+    return;
+  }
+  
+  if (timerValue > (maxTimer * 0.6)) {
     fill.style.background = '#22C55E';
     text.style.color = '#22C55E';
     text.textContent = 'BIDDING OPEN';
-  } else if (timerValue > 3) {
+  } else if (timerValue > (maxTimer * 0.3)) {
     fill.style.background = '#F59E0B';
     text.style.color = '#F59E0B';
     text.textContent = 'GOING ONCE...';
@@ -2688,7 +2857,7 @@ function updateBidHistory() {
     // Text only, no logos
     div.innerHTML = `
       <div class="bid-history-team-name" style="color:${entry.color}">${entry.team}</div>
-      <div class="bid-history-amount">₹${entry.amount}L</div>
+      <div class="bid-history-amount">${formatAuctionMoney(entry.amount)}</div>
     `;
     list.appendChild(div);
   });
@@ -2710,7 +2879,7 @@ function updateHistoryUI(history) {
       </div>
       <div style="text-align:right">
         <div class="history-team" style="color:${color}">${item.team}</div>
-        ${item.price > 0 ? `<div class="history-price">₹${item.price}L</div>` : '<div style="font-size:11px;color:#666">UNSOLD</div>'}
+        ${item.price > 0 ? `<div class="history-price">${formatAuctionMoney(item.price)}</div>` : '<div style="font-size:11px;color:#666">UNSOLD</div>'}
       </div>
     `;
     list.appendChild(div);
@@ -2752,7 +2921,7 @@ function updateOverviewTable() {
         <td class="team-col" style="color:${colors.primary}">${team}</td>
         <td>${data.total_players || 0}/25</td>
         <td>${data.overseas_count || 0}/8</td>
-        <td class="budget-col ${budgetClass}">₹${budget}L</td>
+        <td class="budget-col ${budgetClass}">${formatAuctionMoney(budget)}</td>
       </tr>
     `;
   });
@@ -2869,14 +3038,14 @@ async function showSetsView(setName = null) {
         const status = p.sold_to ? 'SOLD' : (p.is_current ? 'CURRENT' : 'REMAINING');
         const statusColor = p.sold_to ? '#22C55E' : (p.is_current ? '#E8B84B' : '#94A3B8');
         const team = p.sold_to || '—';
-        const price = p.sold_price ? `₹${p.sold_price}L` : '—';
+        const price = p.sold_price ? `${formatAuctionMoney(p.sold_price)}` : '—';
         
         html += `
           <tr style="${p.is_current ? 'background: rgba(232,184,75,0.1);' : ''}">
             <td style="font-weight: 600;">${p.name}</td>
             <td>${p.role}</td>
             <td>${p.country}</td>
-            <td>₹${p.base_price}L</td>
+            <td>${formatAuctionMoney(p.base_price)}</td>
             <td style="color: ${statusColor}; font-weight: 700;">${status}</td>
             <td style="color: ${p.sold_to ? (teamColors[p.sold_to]?.primary || '#fff') : '#666'};">${team}</td>
             <td style="font-family: 'Bebas Neue', sans-serif; font-size: 18px;">${price}</td>
@@ -2947,7 +3116,7 @@ async function showLiveLog() {
           // Show current player header
           html += `<div style="background: var(--bg-elevated); border-left: 4px solid var(--gold); padding: 12px; border-radius: 8px; margin-bottom: 10px;">
             <div style="font-weight: 700; font-size: 16px; color: var(--gold);">🎯 ${currentName}</div>
-            <div style="font-size: 12px; color: var(--text-secondary);">Base Price: ₹${currentPlayer.base_price}L</div>
+            <div style="font-size: 12px; color: var(--text-secondary);">Base Price: ${formatAuctionMoney(currentPlayer.base_price)}</div>
           </div>`;
 
           entries.reverse().forEach(entry => {
@@ -2959,7 +3128,7 @@ async function showLiveLog() {
                   <div style="font-size: 12px; color: var(--text-secondary);">${entry.action}</div>
                 </div>
                 <div style="text-align: right;">
-                  <div style="font-family: 'Bebas Neue'; font-size: 22px; color: ${teamColor}; font-weight: 700;">₹${entry.price}L</div>
+                  <div style="font-family: 'Bebas Neue'; font-size: 22px; color: ${teamColor}; font-weight: 700;">${formatAuctionMoney(entry.price)}</div>
                 </div>
               </div>
             `;
@@ -3131,7 +3300,10 @@ init();
     sid: null,
     isHost: false,
     team: null,
-    name: null
+    name: null,
+    paused: false,
+    _lastSoldCount: -1,
+    _enteredAuction: false
   };
 
   // Intercept /api/* fetch calls to attach multiplayer headers automatically
@@ -3248,31 +3420,39 @@ init();
     window.mpState.roomId = payload.room_id;
     window.mpState.sid = socket.id;
     window.mpState.isHost = (payload.host_sid === socket.id);
+    const me = (payload.participants || []).find(p => p.sid === socket.id);
+    if (me && me.team) {
+      window.mpState.team = me.team;
+    }
     closeMpModal();
     document.getElementById('mp-room-bar').style.display = 'flex';
     document.body.style.paddingTop = '48px';
     document.getElementById('mp-open-btn').style.display = 'none';
-    renderMpRoomState(payload);
     if (typeof selectTeam === 'function' && window.mpState.team) {
       try { selectTeam(window.mpState.team); } catch(e) {}
     }
+    renderMpRoomState(payload);
   });
 
   socket.on('room_state_update', (payload) => {
     if (!window.mpState.active) return;
     window.mpState.isHost = (payload.host_sid === socket.id);
+    const me = (payload.participants || []).find(p => p.sid === (window.mpState.sid || socket.id));
+    if (me && me.team) {
+      window.mpState.team = me.team;
+    }
     renderMpRoomState(payload);
   });
 
   socket.on('timer_tick', (data) => {
     if (!window.mpState.active) return;
+    window.mpState.paused = !!data.paused;
     const timerBadge = document.getElementById('mp-bar-timer');
     const timerVal = document.getElementById('mp-timer-val');
     timerBadge.style.display = 'inline-block';
     timerVal.textContent = data.timer_seconds;
-    // Sync main auction timer display if present
-    const mainTimer = document.getElementById('timer-display') || document.querySelector('.timer-value');
-    if (mainTimer) mainTimer.textContent = data.timer_seconds + 's';
+    timerValue = data.timer_seconds;
+    if (typeof updateTimerDisplay === 'function') updateTimerDisplay();
   });
 
   socket.on('timer_expired', () => {
@@ -3282,12 +3462,24 @@ init();
   });
 
   function renderMpRoomState(payload) {
+    window.mpState.paused = !!payload.paused;
+    if (window.mpState.team && typeof userTeam !== 'undefined' && userTeam !== window.mpState.team) {
+      selectTeam(window.mpState.team);
+    }
+
     document.getElementById('mp-bar-room-id').textContent = payload.room_id;
     document.getElementById('mp-bar-role').textContent = window.mpState.isHost
       ? `👑 HOST (${window.mpState.team || ''})`
       : `🎮 PLAYER (${window.mpState.team || ''})`;
     document.getElementById('mp-pause-btn').style.display = window.mpState.isHost ? 'inline-block' : 'none';
     document.getElementById('mp-pause-btn').textContent = payload.paused ? '▶ Resume' : '⏸ Pause';
+
+    const timerBadge = document.getElementById('mp-bar-timer');
+    const timerVal = document.getElementById('mp-timer-val');
+    if (timerBadge && timerVal && typeof payload.timer_seconds === 'number') {
+      timerBadge.style.display = 'inline-block';
+      timerVal.textContent = payload.timer_seconds;
+    }
 
     const pList = document.getElementById('mp-participants');
     pList.innerHTML = (payload.participants || []).map(p => `
@@ -3297,16 +3489,141 @@ init();
     `).join('');
 
     // Host-only control enforcement in UI
-    const hostBtns = document.querySelectorAll('#start-btn, #next-player-btn, #reset-btn, .host-only-ctrl');
+    const hostBtns = document.querySelectorAll('#start-btn, #next-player-btn, #reset-btn, .host-only-ctrl, .btn-start-auction, #bringBtn');
     hostBtns.forEach(btn => {
       btn.disabled = !window.mpState.isHost;
       btn.style.opacity = window.mpState.isHost ? '1' : '0.45';
       btn.title = window.mpState.isHost ? '' : 'Only the host can control the auction';
+      if (!window.mpState.isHost && btn.classList.contains('btn-start-auction')) {
+        btn.textContent = 'WAITING FOR HOST TO START...';
+      } else if (window.mpState.isHost && btn.classList.contains('btn-start-auction')) {
+        btn.textContent = 'START AUCTION';
+      }
     });
 
-    // Sync teams purse & squad if global render function exists
-    if (payload.auction && payload.auction.teams && typeof updateTeamsUI === 'function') {
-      try { updateTeamsUI(payload.auction.teams); } catch(e) {}
+    const auction = payload.auction;
+    if (!auction) return;
+
+    // Sync teams purse & squad
+    if (auction.teams && typeof updateTeamsUI === 'function') {
+      try {
+        updateTeamsUI(auction.teams);
+        if (typeof updateOverviewTable === 'function') updateOverviewTable();
+      } catch(e) {}
+    }
+
+    // Automatically enter live auction screen when host starts auction
+    if (auction.auction_started) {
+      const setupEl = document.getElementById('setupScreen');
+      const auctionEl = document.getElementById('auctionUI');
+      const rulesEl = document.getElementById('rulesModal');
+      if (rulesEl) rulesEl.style.display = 'none';
+      if (setupEl && !setupEl.classList.contains('hidden')) setupEl.classList.add('hidden');
+      if (auctionEl && !auctionEl.classList.contains('visible')) auctionEl.classList.add('visible');
+
+      const hdrEl = document.getElementById('hdrUserTeam');
+      if (hdrEl && window.mpState.team) {
+        hdrEl.textContent = window.mpState.team;
+        hdrEl.style.color = (typeof teamColors !== 'undefined' && teamColors[window.mpState.team]?.primary) || '#E8B84B';
+      }
+
+      if (!window.mpState._enteredAuction) {
+        window.mpState._enteredAuction = true;
+        if (typeof populateSquadSelect === 'function') populateSquadSelect();
+      }
+
+      // Sync header stats
+      const hdrRound = document.getElementById('hdrRound');
+      const hdrRemaining = document.getElementById('hdrRemaining');
+      const hdrSold = document.getElementById('hdrSold');
+      const nextPreviewEl = document.getElementById('nextPreview');
+      if (hdrRound) hdrRound.textContent = auction.round_num || 0;
+      if (hdrRemaining) hdrRemaining.textContent = auction.players_remaining ?? 0;
+      if (hdrSold) hdrSold.textContent = auction.total_sold || 0;
+      if (typeof totalSold !== 'undefined') totalSold = auction.total_sold || 0;
+      if (nextPreviewEl) {
+        nextPreviewEl.innerHTML = `<span>${auction.players_remaining ?? 0}</span> players remaining in pool`;
+      }
+
+      // Sync bid history
+      if (Array.isArray(auction.bid_history) && typeof updateBidHistory === 'function') {
+        bidLog = auction.bid_history.slice().reverse().map(b => ({
+          team: b.team,
+          amount: b.price,
+          color: (typeof teamColors !== 'undefined' && teamColors[b.team]?.primary) || '#E8B84B'
+        }));
+        updateBidHistory();
+      }
+
+      // Sync sold history & squad view when sold count changes
+      if (Array.isArray(auction.sold_history) && typeof updateHistoryUI === 'function') {
+        updateHistoryUI(auction.sold_history);
+      }
+      if (window.mpState._lastSoldCount !== (auction.total_sold || 0)) {
+        window.mpState._lastSoldCount = auction.total_sold || 0;
+        const squadSel = document.getElementById('squadTeamSelect');
+        if (squadSel && squadSel.value && typeof loadSquad === 'function') {
+          loadSquad(squadSel.value);
+        }
+      }
+
+      // Sync active player or last result
+      if (auction.current_player) {
+        if (typeof renderPlayerCardFromState === 'function') {
+          renderPlayerCardFromState(auction.current_player, {
+            current_bid: auction.current_bid,
+            current_bidder: auction.current_bidder,
+            rtm_eligible_team: auction.rtm_eligible_team,
+            rtm_cards_available: auction.rtm_cards_available,
+            paused: payload.paused
+          });
+        }
+        if (typeof payload.timer_seconds === 'number') {
+          timerValue = payload.timer_seconds;
+          if (typeof updateTimerDisplay === 'function') updateTimerDisplay();
+        }
+      } else if (auction.last_result && !window.mpState.isHost) {
+        const lr = auction.last_result;
+        const waitEl = document.getElementById('waitScreen');
+        const wrapEl = document.getElementById('playerCardWrap');
+        if (waitEl) waitEl.style.display = 'none';
+        if (wrapEl) wrapEl.style.display = 'flex';
+        const bidderBox = document.getElementById('bidderBox');
+        const bidLabel = document.querySelector('.bid-label');
+        if (lr.result_status === 'sold' && lr.winner) {
+          if (bidLabel) {
+            bidLabel.textContent = 'SOLD!';
+            bidLabel.style.color = '#22C55E';
+            bidLabel.style.fontSize = '16px';
+            bidLabel.style.fontWeight = '700';
+          }
+          if (bidderBox) {
+            bidderBox.innerHTML = `
+              <div style="font-size: 64px; animation: hammerDrop 0.5s ease;">🔨</div>
+              <div style="font-family: 'Bebas Neue', sans-serif; font-size: 72px; color: var(--gold); line-height: 1;">
+                ${formatAuctionMoney(lr.price)}
+              </div>
+              <img src="${TEAM_LOGOS[lr.winner]}" alt="${lr.winner}"
+                   style="height: 85px; width: auto; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.5)); animation: logoSpinIn 0.6s ease;">
+            `;
+          }
+        } else {
+          if (bidLabel) {
+            bidLabel.textContent = 'UNSOLD';
+            bidLabel.style.color = '#EF4444';
+            bidLabel.style.fontSize = '16px';
+            bidLabel.style.fontWeight = '700';
+          }
+          if (bidderBox) {
+            bidderBox.innerHTML = `
+              <div style="font-size: 48px; opacity: 0.5;">❌</div>
+              <div style="font-family: 'Bebas Neue', sans-serif; font-size: 32px; color: #EF4444;">NO BIDS</div>
+            `;
+          }
+        }
+      } else if (auction.players_remaining === 0 && !auction.current_player && typeof endAuction === 'function') {
+        endAuction();
+      }
     }
   }
 })();
