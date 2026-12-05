@@ -16,8 +16,16 @@ app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'ipl-auction-multiplayer-secr
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
 
 # --- CONFIGURATION ---
+if os.path.exists('.env'):
+    with open('.env', 'r', encoding='utf-8') as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if _line and not _line.startswith('#') and '=' in _line:
+                _k, _v = _line.split('=', 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 API_KEY = os.getenv('API_KEY')
-client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=API_KEY)
+client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=API_KEY) if API_KEY else None
 
 # ─── IPL 2025 REALISTIC RETAINED SQUADS ───────────────────────────────────────
 RETAINED_PLAYERS = {
@@ -1360,6 +1368,8 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     print(f"[DYNAMIC FACTORS] Teams' aggressive factors adjusted by budget & slots:")
     
     try:
+        if client is None:
+            raise RuntimeError("API_KEY not configured")
         completion = client.chat.completions.create(
             model="meta/llama-3.1-70b-instruct",
             messages=[{"role": "user", "content": prompt}],
