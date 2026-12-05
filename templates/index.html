@@ -1109,12 +1109,100 @@
     40% { opacity: 1; transform: scale(1.2); }
   }
 
+  /* Mobile nav bar (hidden on desktop) */
+  .mobile-nav-bar {
+    display: none;
+    background: #080d14;
+    border-bottom: 1px solid var(--border);
+    padding: 6px 8px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mobile-nav-btn {
+    flex: 1;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: var(--text-secondary);
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 1px;
+    padding: 8px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .mobile-nav-btn.active {
+    background: rgba(232,184,75,0.16);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
   /* Mobile guard */
   @media (max-width: 900px) {
-    .main-layout { grid-template-columns: 1fr; }
-    .left-panel, .right-panel { display: none; }
-    .player-name { font-size: 38px; }
-    .bid-amount { font-size: 56px; }
+    body { height: 100dvh; }
+    #auctionUI { height: 100%; }
+    .mobile-nav-bar { display: flex; }
+    .main-layout { grid-template-columns: 1fr; flex: 1; min-height: 0; }
+    .left-panel, .right-panel { display: none; width: 100%; border: none; }
+    .main-layout[data-mobile-tab="teams"] .left-panel { display: block; overflow-y: auto; padding-bottom: 24px; }
+    .main-layout[data-mobile-tab="teams"] .center-stage { display: none; }
+    .main-layout[data-mobile-tab="panel"] .right-panel { display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 24px; }
+    .main-layout[data-mobile-tab="panel"] .center-stage { display: none; }
+
+    /* Setup screen */
+    #setupScreen { gap: 16px; padding: 58px 12px 24px; }
+    .setup-logo { font-size: 40px; letter-spacing: 6px; margin-bottom: 6px; text-align: center; }
+    .setup-sub { font-size: 11px; letter-spacing: 3px; margin-top: -6px; margin-bottom: 8px; }
+    .setup-title { font-size: 16px; letter-spacing: 2px; }
+    .team-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .team-select-card { min-height: 140px; padding: 12px 8px; gap: 4px; }
+    .team-select-logo { height: 50px; max-width: 80px; }
+    .team-select-card .team-abbr { font-size: 24px; }
+    .btn-start-auction { width: 100%; max-width: 340px; padding: 14px 18px; font-size: 20px; }
+
+    /* Header */
+    .header { height: auto; flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
+    .header-logo { font-size: 18px; letter-spacing: 2px; gap: 6px; }
+    .header-logo img { height: 26px; }
+    .header-divider { display: none; }
+    .header-info {
+      order: 3; width: 100%; justify-content: space-between; gap: 8px;
+      border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px;
+    }
+    .header-stat { font-size: 11px; }
+    .header-stat span { font-size: 13px; }
+    .header-actions { margin-left: auto; gap: 6px; }
+    .btn-header-action { padding: 5px 8px; font-size: 10px; }
+    .user-team-badge { margin-left: 0; padding: 4px 10px; gap: 6px; }
+    .user-team-badge .label { font-size: 10px; }
+    .user-team-badge .team-name { font-size: 16px; }
+
+    /* Center auction stage */
+    .center-stage {
+      overflow-y: auto;
+      justify-content: flex-start;
+      padding: 12px 10px 28px;
+      gap: 10px;
+    }
+    .player-card-body { padding: 14px 12px; }
+    .player-photo { width: 72px; height: 72px; }
+    .player-name { font-size: 28px; line-height: 1.08; }
+    .player-tags { gap: 5px; flex-wrap: wrap; justify-content: center; }
+    .player-stats-row { gap: 8px; }
+    .player-stat-val { font-size: 18px; }
+    .bid-amount { font-size: 42px; }
+    .controls { width: 100%; gap: 10px; }
+    .btn-bid, .btn-pass { flex: 1; padding: 14px 10px; font-size: 16px; min-height: 48px; }
+    .btn-bring-player { width: 100%; max-width: 300px; padding: 14px 20px; font-size: 18px; }
+
+    /* Modals & Multiplayer bar */
+    .retained-modal-content { width: 95%; padding: 14px; max-height: 88dvh; overflow-y: auto; }
+    #mp-open-btn { top: 10px; right: 10px; padding: 6px 12px; font-size: 13px; }
+    #mp-room-bar { padding: 6px 10px; gap: 6px; }
+    #mp-participants { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+    #mp-modal { padding: 16px; max-height: 88dvh; }
+    .mp-input, .mp-select { min-width: 100%; font-size: 14px; }
   }
 </style>
 </head>
@@ -1375,8 +1463,15 @@
     </div>
   </div>
 
+  <!-- Mobile Tab Switcher -->
+  <div class="mobile-nav-bar" id="mobileNavBar">
+    <button class="mobile-nav-btn active" onclick="switchMobileTab('auction', this)">⚡ AUCTION</button>
+    <button class="mobile-nav-btn" onclick="switchMobileTab('teams', this)">🏏 TEAMS</button>
+    <button class="mobile-nav-btn" onclick="switchMobileTab('panel', this)">📊 SQUADS &amp; LOG</button>
+  </div>
+
   <!-- Main Layout -->
-  <div class="main-layout">
+  <div class="main-layout" data-mobile-tab="auction">
 
     <!-- LEFT: Teams -->
     <div class="left-panel">
@@ -2769,6 +2864,21 @@ async function resetGame() {
   location.reload();
 }
 
+function switchMobileTab(tab, btn) {
+  const layout = document.querySelector('.main-layout');
+  if (layout) layout.dataset.mobileTab = tab;
+  document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+
+function updateMpTopOffset() {
+  const bar = document.getElementById('mp-room-bar');
+  if (bar && bar.style.display !== 'none') {
+    document.body.style.paddingTop = bar.offsetHeight + 'px';
+  }
+}
+window.addEventListener('resize', updateMpTopOffset);
+
 // ── UI HELPERS ────────────────────────────────────────────────────────────
 function updateBidUI(price, team, color) {
   const currPriceEl = document.getElementById('currPrice');
@@ -3426,7 +3536,7 @@ init();
     }
     closeMpModal();
     document.getElementById('mp-room-bar').style.display = 'flex';
-    document.body.style.paddingTop = '48px';
+    updateMpTopOffset();
     document.getElementById('mp-open-btn').style.display = 'none';
     if (typeof selectTeam === 'function' && window.mpState.team) {
       try { selectTeam(window.mpState.team); } catch(e) {}
@@ -3487,6 +3597,7 @@ init();
         ${p.is_host ? '👑' : '•'} ${p.name} <strong style="color:#E8B84B;">${p.team || '?'}</strong>
       </span>
     `).join('');
+    if (typeof updateMpTopOffset === 'function') updateMpTopOffset();
 
     // Host-only control enforcement in UI
     const hostBtns = document.querySelectorAll('#start-btn, #next-player-btn, #reset-btn, .host-only-ctrl, .btn-start-auction, #bringBtn');
