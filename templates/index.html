@@ -1198,7 +1198,7 @@
 
     /* Modals & Multiplayer bar */
     .retained-modal-content { width: 95%; padding: 14px; max-height: 88dvh; overflow-y: auto; }
-    #mp-open-btn { top: 10px; right: 10px; padding: 6px 12px; font-size: 13px; }
+    #mp-open-btn { top: 10px; right: 10px; bottom: auto; height: auto; padding: 5px 10px; font-size: 11px; }
     #mp-room-bar { padding: 6px 10px; gap: 6px; }
     #mp-participants { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
     #mp-modal { padding: 16px; max-height: 88dvh; }
@@ -1827,6 +1827,8 @@ async function proceedToAuction() {
   }
   // Close rules modal
   document.getElementById('rulesModal').style.display = 'none';
+  const mpBtn = document.getElementById('mp-open-btn');
+  if (mpBtn) mpBtn.style.display = 'none';
   
   // Move to auction screen
   console.log('Proceeding to auction...');
@@ -3284,9 +3286,16 @@ init();
   #mp-open-btn {
     position: fixed; bottom: 18px; right: 18px; z-index: 9500;
     background: linear-gradient(135deg, #E8B84B, #b88928); color: #030508;
-    border: none; border-radius: 999px; padding: 10px 18px; font-family: 'Rajdhani', sans-serif;
-    font-weight: 700; font-size: 14px; letter-spacing: 0.5px; cursor: pointer;
-    box-shadow: 0 4px 20px rgba(232,184,75,0.35); transition: transform .15s;
+    border: none; border-radius: 999px; padding: 7px 13px; font-family: 'Rajdhani', sans-serif;
+    font-weight: 700; font-size: 12px; letter-spacing: 0.5px; cursor: pointer;
+    box-shadow: 0 4px 16px rgba(232,184,75,0.35); transition: transform .15s;
+    height: auto; width: auto;
+  }
+  @media (max-width: 900px) {
+    #mp-open-btn {
+      top: 10px; right: 10px; bottom: auto;
+      padding: 5px 10px; font-size: 11px;
+    }
   }
   #mp-open-btn:hover { transform: translateY(-2px); }
   #mp-room-bar {
