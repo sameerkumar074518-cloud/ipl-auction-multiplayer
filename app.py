@@ -1,12 +1,16 @@
 import os
+import csv
+import io
 import json
 import random
+import secrets
 import time
+import uuid
 import string
 import threading
 import contextvars
 import pandas as pd
-from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify, send_from_directory, Response
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from werkzeug.local import LocalProxy
 from openai import OpenAI
@@ -304,6 +308,10 @@ def build_initial_teams():
         }
     return teams
 
+def _normalize_player_name(name):
+    """Normalize player name by collapsing extra whitespace and lowercasing."""
+    return " ".join(str(name or "").split()).lower()
+
 def load_players(skip_retained=True):
     csv_path = 'ipl_auction.csv'
     if not os.path.exists(csv_path):
@@ -324,7 +332,7 @@ def load_players(skip_retained=True):
         try:
             fname = str(row.get('First Name', '')).strip()
             lname = str(row.get('Surname', '')).strip()
-            full_name = f"{fname} {lname}".strip()
+            full_name = " ".join(f"{fname} {lname}".split())
             full_lower = full_name.lower()
             
             # Skip retained players (exact full name match)
@@ -455,11 +463,91 @@ def build_empty_teams(purse):
         }
     return teams
 
-def load_supplementary_players():
-    """Hook for the missing 46 retained stars (needs a verified supplementary dataset).
-    Returns a list of player dicts in the same shape as load_players(). Currently empty:
-    no player information is invented."""
-    return []
+def load_supplementary_players(roster_path="previous_rosters.json"):
+    """Load eligible supplementary players from previous_rosters.json (or RETAINED_PLAYERS fallback)
+    in the same shape as load_players(), preserving metadata and using sensible defaults for nulls."""
+    raw = None
+    if roster_path and os.path.exists(roster_path):
+        with open(roster_path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if not isinstance(raw, dict):
+            raise ValueError("previous_rosters.json must map team codes to player lists")
+    else:
+        raw = RETAINED_PLAYERS
+
+    players = []
+    next_fallback_id = 1001
+    for team, team_list in raw.items():
+        if not isinstance(team_list, list):
+            continue
+        for rec in team_list:
+            if not isinstance(rec, dict):
+                continue
+            name = " ".join(str(rec.get("name") or "").split())
+            if not name:
+                continue
+            pid = rec.get("id")
+            if not isinstance(pid, int) or isinstance(pid, bool):
+                pid = next_fallback_id
+                next_fallback_id += 1
+            country = str(rec.get("country") or "India").strip() or "India"
+            is_overseas = rec.get("is_overseas")
+            if not isinstance(is_overseas, bool):
+                is_overseas = country.lower() != "india"
+            is_capped = rec.get("is_capped")
+            if not isinstance(is_capped, bool):
+                is_capped = True
+            raw_bp = rec.get("base_price")
+            try:
+                base_price = int(float(raw_bp)) if raw_bp not in (None, "", "nan") else (200 if is_capped else 30)
+            except (TypeError, ValueError):
+                base_price = 200 if is_capped else 30
+            if base_price <= 0:
+                base_price = 200 if is_capped else 30
+
+            raw_stats = rec.get("stats") if isinstance(rec.get("stats"), dict) else {}
+            raw_matches = raw_stats.get("ipl_matches")
+            try:
+                ipl_matches = int(float(raw_matches)) if raw_matches not in (None, "", "nan") else 0
+            except (TypeError, ValueError):
+                ipl_matches = 0
+
+            raw_set_no = rec.get("set_no")
+            try:
+                set_no = int(raw_set_no) if raw_set_no not in (None, "", "nan") else 0
+            except (TypeError, ValueError):
+                set_no = 0
+
+            bat_style = str(rec.get("bat_style") or "").strip()
+            bowl_style = str(rec.get("bowl_style") or "").strip()
+
+            player_obj = {
+                "id": pid,
+                "set": str(rec.get("set") or "RET").strip() or "RET",
+                "set_no": set_no,
+                "name": name,
+                "country": country,
+                "role": str(rec.get("role") or "All-Rounder").strip() or "All-Rounder",
+                "base_price": base_price,
+                "is_overseas": is_overseas,
+                "is_capped": is_capped,
+                "bat_style": bat_style if bat_style not in ("nan", "") else "RHB",
+                "bowl_style": bowl_style if bowl_style not in ("nan", "") else "",
+                "stats": {
+                    "ipl_matches": ipl_matches,
+                    "prev_teams": str(raw_stats.get("prev_teams") or team).strip(),
+                    "last_team": str(raw_stats.get("last_team") or team).strip(),
+                },
+                "age": str(rec.get("age") or "").strip(),
+            }
+            if team in TEAM_COLORS:
+                player_obj["prev_franchise"] = team
+            if rec.get("price") is not None:
+                player_obj["retention_price"] = rec.get("price")
+            if isinstance(rec.get("source"), dict):
+                player_obj["source"] = rec.get("source")
+            players.append(player_obj)
+    return players
 
 def validate_player_record(p):
     missing = [f for f in REQUIRED_PLAYER_FIELDS if f not in p]
@@ -470,17 +558,44 @@ def validate_player_record(p):
     return p
 
 def build_mega_player_pool():
-    """Full eligible pool for Mega: every CSV player (no retained-name filter) + validated supplementary players."""
-    pool = load_players(skip_retained=False)
-    ids = {p["id"] for p in pool}
-    names = {p["name"].lower() for p in pool}
+    """Full eligible pool for Mega: every CSV player (no retained-name filter) +
+    validated supplementary players from previous_rosters.json, with safe deduplication."""
+    csv_pool = load_players(skip_retained=False)
+    pool = []
+    ids = set()
+    # Track (normalized_name, country_lower) from CSV so same-named distinct players
+    # (e.g., different IDs/roles in CSV) are preserved while cross-source duplicates are prevented.
+    csv_name_country = set()
+    for p in csv_pool:
+        if p["id"] in ids:
+            continue
+        ids.add(p["id"])
+        csv_name_country.add((_normalize_player_name(p["name"]), str(p.get("country", "")).strip().lower()))
+        pool.append(p)
+
+    supp_ids = set()
+    supp_names = set()
     for extra in load_supplementary_players():
         validate_player_record(extra)
-        if extra["id"] in ids or extra["name"].lower() in names:
-            raise ValueError(f"Supplementary player {extra['name']!r} duplicates an existing player")
-        ids.add(extra["id"]); names.add(extra["name"].lower())
+        norm_name = _normalize_player_name(extra["name"])
+        name_country = (norm_name, str(extra.get("country", "")).strip().lower())
+        if extra["id"] in ids or extra["id"] in supp_ids or norm_name in supp_names or name_country in csv_name_country:
+            continue
+        ids.add(extra["id"])
+        supp_ids.add(extra["id"])
+        supp_names.add(norm_name)
         pool.append(extra)
-    return pool
+
+    from collections import defaultdict
+    set_groups = defaultdict(list)
+    for p in pool:
+        set_groups[p.get("set_no", 0)].append(p)
+    ordered = []
+    for sno in sorted(set_groups.keys()):
+        group = set_groups[sno]
+        random.shuffle(group)
+        ordered.extend(group)
+    return ordered
 
 def classify_rtm_player(player):
     """'capped', 'uncapped_indian', or None (not RTM-eligible / cannot be classified from existing data)."""
@@ -3681,6 +3796,163 @@ def get_live_log():
         'total_entries': len(log)
     })
 
+def _build_capped_lookup(gs):
+    """Build normalized-name -> is_capped lookup from sold_history, master pool, and supplementary roster."""
+    lookup = {}
+    for p in PLAYERS_POOL_MASTER:
+        lookup[_normalize_player_name(p.get('name'))] = bool(p.get('is_capped', False))
+    for p in load_supplementary_players():
+        lookup[_normalize_player_name(p.get('name'))] = bool(p.get('is_capped', False))
+    for entry in gs.get('sold_history', []):
+        pl = entry.get('player') or {}
+        if pl.get('name') and isinstance(pl.get('is_capped'), bool):
+            lookup[_normalize_player_name(pl['name'])] = pl['is_capped']
+    return lookup
+
+def _build_auction_results_payload(gs):
+    """Build room-safe auction results summary, franchise squads, and deduplicated sold/unsold lists."""
+    capped_lookup = _build_capped_lookup(gs)
+
+    final_by_name = {}
+    for entry in gs.get('sold_history', []):
+        pl = entry.get('player') or {}
+        name = entry.get('name') or pl.get('name') or ''
+        key = _normalize_player_name(name)
+        if not key or key in final_by_name:
+            continue
+        status = entry.get('status', 'sold' if entry.get('team') and entry.get('team') != 'UNSOLD' else 'unsold')
+        is_capped = pl.get('is_capped')
+        if not isinstance(is_capped, bool):
+            is_capped = capped_lookup.get(key, False)
+        is_overseas = entry.get('is_overseas', pl.get('is_overseas', False))
+        final_by_name[key] = {
+            "name": name,
+            "role": entry.get('role') or pl.get('role') or '',
+            "country": entry.get('country') or pl.get('country') or 'India',
+            "team": entry.get('team') if status == 'sold' else 'UNSOLD',
+            "price": int(entry.get('price') or 0) if status == 'sold' else 0,
+            "base_price": int(pl.get('base_price') or 0),
+            "is_overseas": bool(is_overseas),
+            "is_capped": bool(is_capped),
+            "status": status,
+        }
+
+    sold_players = [p for p in final_by_name.values() if p['status'] == 'sold']
+    unsold_players = [p for p in final_by_name.values() if p['status'] == 'unsold']
+
+    franchises = {}
+    total_remaining_purse = 0
+    total_squad_spent = 0
+    for team, tdata in gs.get('teams', {}).items():
+        rem = int(tdata.get('budget', 0))
+        total_remaining_purse += rem
+        squad_list = []
+        team_spent = 0
+        for sp in tdata.get('squad', []):
+            sp_price = int(sp.get('price') or 0)
+            team_spent += sp_price
+            sp_name = sp.get('name', '')
+            is_capped = sp.get('is_capped')
+            if not isinstance(is_capped, bool):
+                is_capped = capped_lookup.get(_normalize_player_name(sp_name), False)
+            squad_list.append({
+                "name": sp_name,
+                "role": sp.get('role', ''),
+                "country": sp.get('country', 'India'),
+                "price": sp_price,
+                "is_overseas": bool(sp.get('is_overseas', False)),
+                "is_capped": bool(is_capped),
+            })
+        total_squad_spent += team_spent
+        franchises[team] = {
+            "team": team,
+            "color": TEAM_COLORS.get(team, {}).get("primary", "#E8B84B"),
+            "total_players": int(tdata.get('total_players', len(squad_list))),
+            "overseas_count": int(tdata.get('overseas_count', 0)),
+            "remaining_purse": rem,
+            "total_spent": team_spent,
+            "squad": squad_list,
+        }
+
+    total_auction_spent = sum(p['price'] for p in sold_players)
+    return {
+        "total_sold": len(sold_players),
+        "total_unsold": len(unsold_players),
+        "total_spent": total_auction_spent,
+        "total_squad_spent": total_squad_spent,
+        "total_remaining_purse": total_remaining_purse,
+        "auction_completed": is_auction_completed(gs),
+        "franchises": franchises,
+        "sold_players": sold_players,
+        "unsold_players": unsold_players,
+    }
+
+@app.route('/api/auction_results', methods=['GET'])
+def api_auction_results():
+    """Return room-scoped (or single-player) auction results dashboard data."""
+    return jsonify(_build_auction_results_payload(game_state))
+
+@app.route('/api/export_results', methods=['GET'])
+def api_export_results():
+    """Export actual auction results, franchise squad, or unsold players as CSV."""
+    export_type = (request.args.get('type') or 'complete').strip().lower()
+    team = (request.args.get('team') or '').strip().upper()
+    results = _build_auction_results_payload(game_state)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+
+    if export_type == 'squad':
+        if team not in results['franchises']:
+            return jsonify({"status": "fail", "msg": "Invalid franchise selected"}), 400
+        f_data = results['franchises'][team]
+        writer.writerow(["Franchise", "Player Name", "Role", "Country", "Capped Status", "Overseas/Indian", "Sold Price (Lakhs)", "Sold Price (Cr)"])
+        for p in f_data['squad']:
+            writer.writerow([
+                team,
+                p['name'],
+                p['role'],
+                p['country'],
+                "Capped" if p['is_capped'] else "Uncapped",
+                "Overseas" if p['is_overseas'] else "Indian",
+                p['price'],
+                f"{p['price'] / 100:.2f}",
+            ])
+        filename = f"ipl_auction_{team.lower()}_squad.csv"
+    elif export_type == 'unsold':
+        writer.writerow(["Player Name", "Role", "Country", "Capped Status", "Overseas/Indian", "Base Price (Lakhs)"])
+        for p in results['unsold_players']:
+            writer.writerow([
+                p['name'],
+                p['role'],
+                p['country'],
+                "Capped" if p['is_capped'] else "Uncapped",
+                "Overseas" if p['is_overseas'] else "Indian",
+                p['base_price'],
+            ])
+        filename = "ipl_auction_unsold_players.csv"
+    else:
+        writer.writerow(["Player Name", "Status", "Franchise", "Role", "Country", "Capped Status", "Overseas/Indian", "Final Price (Lakhs)", "Final Price (Cr)"])
+        for p in results['sold_players'] + results['unsold_players']:
+            writer.writerow([
+                p['name'],
+                p['status'].upper(),
+                p['team'],
+                p['role'],
+                p['country'],
+                "Capped" if p['is_capped'] else "Uncapped",
+                "Overseas" if p['is_overseas'] else "Indian",
+                p['price'],
+                f"{p['price'] / 100:.2f}",
+            ])
+        filename = "ipl_auction_complete_results.csv"
+
+    return Response(
+        buf.getvalue(),
+        mimetype='text/csv',
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
 # ─── MULTIPLAYER ROOMS & REAL-TIME SYNC ──────────────────────────────────────
 
 rooms = {}
@@ -3693,6 +3965,17 @@ def generate_room_id():
         code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
         if code not in rooms:
             return code
+
+def is_auction_completed(gs):
+    """Return True if the room's auction has finished all pools and has no active player."""
+    if not gs or not gs.get('auction_started'):
+        return False
+    return (
+        gs.get('current_player') is None
+        and not gs.get('rtm_in_progress')
+        and len(gs.get('players_pool', [])) == 0
+        and len(gs.get('additional_set', [])) == 0
+    )
 
 def serialize_room_state(room):
     gs = room['game_state']
@@ -3717,7 +4000,10 @@ def serialize_room_state(room):
         "paused": room['paused'],
         "timer_seconds": room['timer_seconds'],
         "timer_running": room['timer_running'],
-        "participants": list(room['participants'].values()),
+        "participants": [
+            {k: v for k, v in p.items() if k != 'participant_token'}
+            for p in room['participants'].values()
+        ],
         "taken_teams": [p['team'] for p in room['participants'].values() if p.get('team')],
         "auction_mode": mode,
         "phase": phase,
@@ -3738,6 +4024,10 @@ def serialize_room_state(room):
             "last_result": gs.get('last_result'),
             "rtm_eligible_team": gs.get('rtm_eligible_team'),
             "rtm_cards_available": gs.get('rtm_cards_available', {}).get(gs.get('rtm_eligible_team'), 0) if gs.get('rtm_eligible_team') else 0,
+            "rtm_in_progress": bool(gs.get('rtm_in_progress', False)),
+            "rtm_highest_bidder": gs.get('rtm_highest_bidder'),
+            "rtm_highest_bid": gs.get('rtm_highest_bid', 0),
+            "auction_completed": is_auction_completed(gs),
             "teams": {k: {
                 "budget": v["budget"],
                 "overseas_count": v["overseas_count"],
@@ -3756,7 +4046,16 @@ def broadcast_room_state(room_id):
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
 
-RECONNECT_GRACE_SECONDS = 120
+def emit_auction_sound(room_id, sound_type):
+    """Emit a room-scoped auction sound event with a unique ID for deduplication."""
+    if not room_id or sound_type not in ('bid', 'sold'):
+        return
+    socketio.emit('auction_sound', {
+        "type": sound_type,
+        "event_id": uuid.uuid4().hex,
+    }, to=room_id)
+
+RECONNECT_GRACE_SECONDS = 600
 
 def _prune_disconnected_locked():
     """Release teams of owners who stayed disconnected past the grace period. Returns room ids changed."""
@@ -3818,6 +4117,7 @@ def room_timer_loop():
                         expired_rooms.append(rid)
         for rid in polled_rooms:
             broadcast_room_state(rid)
+            emit_auction_sound(rid, 'bid')
         for rid, secs, paused in tick_payloads:
             socketio.emit('timer_tick', {"timer_seconds": secs, "paused": paused}, to=rid)
         for rid in expired_rooms:
@@ -3857,12 +4157,24 @@ def sync_room_after_request(response):
     room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
     if room_id and request.path in SYNC_PATHS and response.status_code == 200:
         should_broadcast = True
+        sound_type = None
+        data = response.get_json(silent=True) or {}
         if request.path == '/api/poll':
-            try:
-                data = response.get_json(silent=True) or {}
-                should_broadcast = (data.get('action') == 'bid')
-            except Exception:
-                should_broadcast = False
+            should_broadcast = (data.get('action') == 'bid')
+            if should_broadcast:
+                sound_type = 'bid'
+        elif request.path == '/api/place_bid':
+            if data.get('status') == 'success':
+                sound_type = 'bid'
+        elif request.path in {
+            '/api/finalize', '/api/rtm_exercise', '/api/rtm_increment',
+            '/api/rtm_final_match', '/api/rtm_ai_decide', '/api/rtm_ai_counter', '/api/rtm_ai_final'
+        }:
+            if data.get('status') == 'completed' and (
+                data.get('result_status') == 'sold'
+                or (data.get('result_status') is None and data.get('winner'))
+            ):
+                sound_type = 'sold'
         if should_broadcast:
             with rooms_lock:
                 room = rooms.get(room_id)
@@ -3874,6 +4186,8 @@ def sync_room_after_request(response):
                         room['timer_running'] = False
                         room['timer_seconds'] = 15
             broadcast_room_state(room_id)
+            if sound_type:
+                emit_auction_sound(room_id, sound_type)
     return response
 
 @socketio.on('connect')
@@ -3919,13 +4233,22 @@ def on_create_room(data):
             gs['_human_teams'].add(team)
         if mode == 'mini':
             run_ai_retention(gs)
+        host_token = secrets.token_urlsafe(24)
         rooms[room_id] = {
             "id": room_id,
             "name": room_name,
             "is_public": is_public,
             "host_sid": request.sid,
+            "original_host_token": host_token,
             "participants": {
-                request.sid: {"sid": request.sid, "name": display_name, "team": team, "is_host": True}
+                request.sid: {
+                    "sid": request.sid,
+                    "name": display_name,
+                    "team": team,
+                    "is_host": True,
+                    "connected": True,
+                    "participant_token": host_token,
+                }
             },
             "game_state": gs,
             "timer_seconds": 15,
@@ -3938,46 +4261,81 @@ def on_create_room(data):
         payload = serialize_room_state(rooms[room_id])
 
     join_room(room_id)
-    emit('room_joined', payload)
+    emit('room_joined', {**payload, "participant_token": host_token})
+
+def _reclaim_participant_locked(room, room_id, old_sid, new_sid):
+    """Move an existing participant seat to a new Socket.IO sid without resetting auction state."""
+    old = room['participants'].pop(old_sid)
+    sid_to_room.pop(old_sid, None)
+    old.update({"sid": new_sid, "connected": True})
+    old.pop('disconnected_at', None)
+    room['participants'][new_sid] = old
+    is_orig_host = (
+        room.get('original_host_token')
+        and old.get('participant_token') == room.get('original_host_token')
+    )
+    if room['host_sid'] == old_sid or is_orig_host:
+        room['host_sid'] = new_sid
+        for s, p in room['participants'].items():
+            p['is_host'] = (s == new_sid)
+        team = old.get('team')
+        if team and team in room['game_state']['teams']:
+            room['game_state']['user_team'] = team
+    if old.get('team'):
+        room['game_state']['_human_teams'].add(old['team'])
+        _sync_mini_retention_ownership(room['game_state'], newly_human_team=old['team'])
+    sid_to_room[new_sid] = room_id
+    return old
 
 @socketio.on('join_room_event')
 def on_join_room(data):
     ensure_timer_thread()
+    data = data or {}
     room_id = (data.get('room_id') or '').strip().upper()
     display_name = (data.get('name') or 'Player').strip()[:24]
-    team = data.get('team')
+    team = (data.get('team') or '').strip().upper() or None
+    token = (data.get('token') or data.get('participant_token') or '').strip()
 
     with rooms_lock:
         room = rooms.get(room_id)
         if not room:
-            emit('room_error', {"msg": f"Room '{room_id}' not found."})
+            emit('room_error', {"msg": f"Room '{room_id}' not found or has expired."})
             return
-        # Reclaim: same display name + same franchise whose owner is currently disconnected
-        reclaim_sid = next((sid for sid, p in room['participants'].items()
-                            if p.get('connected') is False and team and p.get('team') == team
-                            and p.get('name') == display_name), None)
-        if reclaim_sid:
-            old = room['participants'].pop(reclaim_sid)
-            old.update({"sid": request.sid, "connected": True})
-            old.pop('disconnected_at', None)
-            room['participants'][request.sid] = old
-            if room['host_sid'] == reclaim_sid:
-                room['host_sid'] = request.sid
-            sid_to_room[request.sid] = room_id
-            payload = serialize_room_state(room)
-            join_room(room_id)
-            emit('room_joined', payload)
-            socketio.emit('room_state_update', payload, to=room_id)
+        if is_auction_completed(room['game_state']):
+            emit('room_error', {"msg": f"Room '{room_id}' auction has already completed."})
             return
+        if team and team not in room['game_state']['teams']:
+            emit('room_error', {"msg": f"Invalid franchise '{team}'."})
+            return
+
+        # Token-verified reclaim (handles reconnects / refreshes safely without name-only auth)
+        if token and team:
+            reclaim_sid = next(
+                (sid for sid, p in room['participants'].items()
+                 if p.get('team') == team and p.get('participant_token') == token),
+                None
+            )
+            if reclaim_sid:
+                old = _reclaim_participant_locked(room, room_id, reclaim_sid, request.sid)
+                payload = serialize_room_state(room)
+                join_room(room_id)
+                emit('room_joined', {**payload, "participant_token": old.get('participant_token')})
+                socketio.emit('room_state_update', payload, to=room_id)
+                return
+
         taken = {p['team'] for p in room['participants'].values() if p.get('team')}
         if team and team in taken:
-            emit('room_error', {"msg": f"Franchise {team} is already taken in this room."})
+            emit('room_error', {"msg": f"Franchise {team} is already occupied in this room."})
             return
+
+        new_token = secrets.token_urlsafe(24)
         room['participants'][request.sid] = {
             "sid": request.sid,
             "name": display_name,
             "team": team,
-            "is_host": False
+            "is_host": False,
+            "connected": True,
+            "participant_token": new_token,
         }
         if team:
             room['game_state']['_human_teams'].add(team)
@@ -3986,7 +4344,58 @@ def on_join_room(data):
         payload = serialize_room_state(room)
 
     join_room(room_id)
-    emit('room_joined', payload)
+    emit('room_joined', {**payload, "participant_token": new_token})
+    socketio.emit('room_state_update', payload, to=room_id)
+
+@socketio.on('rejoin_room_event')
+def on_rejoin_room(data):
+    """Explicitly rejoin an existing auction room using Room ID, Franchise, and session token."""
+    ensure_timer_thread()
+    data = data or {}
+    room_id = (data.get('room_id') or '').strip().upper()
+    team = (data.get('team') or '').strip().upper()
+    token = (data.get('token') or data.get('participant_token') or '').strip()
+
+    if not room_id:
+        emit('room_error', {"msg": "Please enter a valid Room ID to rejoin."})
+        return
+    if not team:
+        emit('room_error', {"msg": "Please select your previously assigned franchise."})
+        return
+
+    with rooms_lock:
+        room = rooms.get(room_id)
+        if not room:
+            emit('room_error', {"msg": f"Room '{room_id}' not found or has expired."})
+            return
+        if is_auction_completed(room['game_state']):
+            emit('room_error', {"msg": f"Auction in room '{room_id}' has already completed."})
+            return
+        if team not in room['game_state']['teams']:
+            emit('room_error', {"msg": f"Invalid franchise '{team}'."})
+            return
+
+        existing = [
+            (sid, p) for sid, p in room['participants'].items()
+            if p.get('team') == team
+        ]
+        if not existing:
+            emit('room_error', {"msg": f"No active or disconnected seat found for {team} in room '{room_id}'."})
+            return
+
+        owner_sid, owner = existing[0]
+        if not token or owner.get('participant_token') != token:
+            if owner.get('connected', True):
+                emit('room_error', {"msg": f"Franchise {team} is currently occupied by another participant."})
+            else:
+                emit('room_error', {"msg": f"Ownership verification failed for {team}. Rejoin from the original browser/session."})
+            return
+
+        restored = _reclaim_participant_locked(room, room_id, owner_sid, request.sid)
+        payload = serialize_room_state(room)
+
+    join_room(room_id)
+    emit('room_joined', {**payload, "participant_token": restored.get('participant_token')})
     socketio.emit('room_state_update', payload, to=room_id)
 
 @socketio.on('select_team')
