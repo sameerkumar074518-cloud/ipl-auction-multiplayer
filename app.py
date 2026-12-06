@@ -623,6 +623,16 @@ def get_human_teams(gs):
     return {ut} if ut in teams else set()
 
 
+def is_human_team(gs, team):
+    """True if `team` is controlled by a human. In multiplayer rooms only _human_teams counts
+    (user_team is just the host's team and may be stale or None)."""
+    if not team:
+        return False
+    if gs.get("_is_multiplayer_room"):
+        return team in get_human_teams(gs)
+    return team == gs.get("user_team") or team in gs.get("_human_teams", set())
+
+
 def _retention_reserve_warning(retained_count, remaining_purse):
     if retained_count >= 18:
         return []
@@ -1270,7 +1280,7 @@ def generate_ai_valuations(player):
     # ── Pre-compute squad analysis for all teams ──
     team_analyses = {}
     for team in game_state['teams']:
-        if team == game_state['user_team'] or team in game_state.get('_human_teams', set()):
+        if is_human_team(game_state, team):
             continue
         team_analyses[team] = analyse_squad(team)
     
@@ -1393,7 +1403,7 @@ def generate_ai_valuations(player):
     if not teams_context:
         result = dict(hard_zeros)
         for t in game_state['teams']:
-            if t != game_state['user_team'] and t not in result:
+            if not is_human_team(game_state, t) and t not in result:
                 result[t] = 0
         return result
 
@@ -1929,8 +1939,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
             
             # Merge: use LLM values where available, fallback elsewhere
             merged = dict(default_result)
-            human_teams = set(game_state.get('_human_teams', set()))
-            human_teams.add(game_state['user_team'])
+            human_teams = {t for t in game_state['teams'] if is_human_team(game_state, t)}
             for team, llm_val in parsed.items():
                 if team in merged and team not in human_teams:
                     t_data = game_state['teams'].get(team, {})
@@ -1979,8 +1988,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     except Exception as e:
         print(f"[AI Error] {e} — using fallback valuations")
     
-    human_teams = set(game_state.get('_human_teams', set()))
-    human_teams.add(game_state['user_team'])
+    human_teams = {t for t in game_state['teams'] if is_human_team(game_state, t)}
     # Make sure every non-user team has a fallback value
     for t in game_state['teams']:
         if t not in human_teams and t not in default_result:
@@ -2063,6 +2071,7 @@ def start_player():
         return jsonify({"status": "fail", "msg": "Cannot start auction while Mini retention is in progress"}), 409
     # Check if main pool is empty
     game_state['last_result'] = None
+    game_state['_passed_teams'] = set()
     if not game_state['players_pool']:
         # Try additional set (unsold players)
         if game_state['additional_set']:
@@ -2130,10 +2139,18 @@ def place_bid():
             room = rooms.get(room_id)
             if room and sid in room['participants']:
                 team = room['participants'][sid].get('team')
-    if not team:
+    if room_id:
+        # Multiplayer: the team comes ONLY from the server-side participant record (never a client header)
+        if not team:
+            return jsonify({"status": "fail", "msg": "You are not seated as an owner in this room (reconnect or pick a franchise)"}), 403
+        if not is_human_team(game_state, team):
+            return jsonify({"status": "fail", "msg": f"{team} is not a human-controlled team"}), 403
+    elif not team:
         team = request.headers.get('X-Team') or game_state['user_team']
     if team not in game_state['teams']:
         return jsonify({"status": "fail", "msg": "Invalid team selected"})
+    if room_id and team in game_state.get('_passed_teams', set()):
+        return jsonify({"status": "fail", "msg": f"{team} has passed on this player"})
     t_data = game_state['teams'][team]
     p = game_state['current_player']
     
@@ -2185,7 +2202,17 @@ def place_bid():
 
 @app.route('/api/user_pass', methods=['POST'])
 def user_pass():
-    game_state['user_passed'] = True
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    if room_id:
+        sid = request.headers.get('X-Participant-Id')
+        with rooms_lock:
+            room = rooms.get(room_id)
+            team = room['participants'].get(sid, {}).get('team') if room else None
+        if not team:
+            return jsonify({"status": "fail", "msg": "Not an owner in this room"}), 403
+        game_state.setdefault('_passed_teams', set()).add(team)
+    else:
+        game_state['user_passed'] = True
     return jsonify({"status": "ok"})
 
 @app.route('/api/poll', methods=['POST'])
@@ -2212,7 +2239,7 @@ def poll_auction():
     for team, max_val in game_state['ai_valuations'].items():
         if team == current_bidder:
             continue
-        if team == game_state['user_team'] or team in game_state.get('_human_teams', set()):
+        if is_human_team(game_state, team):
             continue
         
         t_data = game_state['teams'][team]
@@ -2240,7 +2267,7 @@ def poll_auction():
     # ── SQUAD COMPLETION FALLBACK: Only for opening bid if no AI wanted player at base price ──
     if not candidates and current_bidder is None:
         for team in game_state['ai_valuations']:
-            if team == game_state['user_team'] or team in game_state.get('_human_teams', set()):
+            if is_human_team(game_state, team):
                 continue
             
             t_data = game_state['teams'][team]
@@ -2357,10 +2384,17 @@ def poll_auction():
     
     # Check if user can still counter
     user_next = next_bid + get_increment(next_bid)
-    user_can_bid = (
-        user_next <= game_state['teams'][game_state['user_team']]['budget'] and
-        not game_state['user_passed']
-    )
+    if game_state.get('_is_multiplayer_room'):
+        passed = game_state.get('_passed_teams', set())
+        user_can_bid = any(
+            t != winner and t not in passed and user_next <= game_state['teams'][t]['budget']
+            for t in get_human_teams(game_state)
+        )
+    else:
+        user_can_bid = (
+            user_next <= game_state['teams'][game_state['user_team']]['budget'] and
+            not game_state['user_passed']
+        )
     
     return jsonify({
         "action": "bid",
@@ -3282,8 +3316,10 @@ def reset_game():
     game_state['ai_valuations']      = {}
     game_state['sold_history']       = []
     game_state['unsold_players']     = []
-    game_state['user_team']          = "RCB"
+    if not game_state.get('_is_multiplayer_room'):
+        game_state['user_team']      = "RCB"
     game_state['user_passed']        = False
+    game_state['_passed_teams']      = set()
     game_state['total_sold']         = 0
     game_state['total_unsold']       = 0
     game_state['auction_started']    = False
@@ -3720,12 +3756,35 @@ def broadcast_room_state(room_id):
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
 
+RECONNECT_GRACE_SECONDS = 120
+
+def _prune_disconnected_locked():
+    """Release teams of owners who stayed disconnected past the grace period. Returns room ids changed."""
+    changed = []
+    now = time.time()
+    for rid, room in list(rooms.items()):
+        stale = [sid for sid, p in room['participants'].items()
+                 if p.get('connected') is False and now - p.get('disconnected_at', now) > RECONNECT_GRACE_SECONDS]
+        for sid in stale:
+            part = room['participants'].pop(sid)
+            if part.get('team'):
+                room['game_state']['_human_teams'].discard(part['team'])
+                _sync_mini_retention_ownership(room['game_state'], newly_ai_team=part['team'])
+        if stale:
+            if not room['participants']:
+                rooms.pop(rid, None)
+            else:
+                changed.append(rid)
+    return changed
+
 def room_timer_loop():
     while True:
         socketio.sleep(1)
         expired_rooms = []
         tick_payloads = []
         with rooms_lock:
+            for rid in _prune_disconnected_locked():
+                pass
             for rid, room in list(rooms.items()):
                 if room['timer_running'] and not room['paused'] and room['game_state'].get('current_player'):
                     room['timer_seconds'] = max(0, room['timer_seconds'] - 1)
@@ -3803,7 +3862,7 @@ def on_list_public_rooms():
             {
                 "room_id": r['id'],
                 "room_name": r['name'],
-                "participants_count": len(r['participants']),
+                "participants_count": len([p for p in r['participants'].values() if p.get('connected', True)]),
                 "auction_started": r['game_state'].get('auction_started', False),
                 "host_name": r['participants'].get(r['host_sid'], {}).get('name', 'Host')
             }
@@ -3866,6 +3925,23 @@ def on_join_room(data):
         room = rooms.get(room_id)
         if not room:
             emit('room_error', {"msg": f"Room '{room_id}' not found."})
+            return
+        # Reclaim: same display name + same franchise whose owner is currently disconnected
+        reclaim_sid = next((sid for sid, p in room['participants'].items()
+                            if p.get('connected') is False and team and p.get('team') == team
+                            and p.get('name') == display_name), None)
+        if reclaim_sid:
+            old = room['participants'].pop(reclaim_sid)
+            old.update({"sid": request.sid, "connected": True})
+            old.pop('disconnected_at', None)
+            room['participants'][request.sid] = old
+            if room['host_sid'] == reclaim_sid:
+                room['host_sid'] = request.sid
+            sid_to_room[request.sid] = room_id
+            payload = serialize_room_state(room)
+            join_room(room_id)
+            emit('room_joined', payload)
+            socketio.emit('room_state_update', payload, to=room_id)
             return
         taken = {p['team'] for p in room['participants'].values() if p.get('team')}
         if team and team in taken:
@@ -3935,20 +4011,24 @@ def on_disconnect():
         room = rooms.get(room_id)
         if not room:
             return
-        participant = room['participants'].pop(request.sid, None)
-        if participant and participant.get('team'):
-            room['game_state']['_human_teams'].discard(participant['team'])
-            if room['participants']:
-                _sync_mini_retention_ownership(room['game_state'], newly_ai_team=participant['team'])
-        if not room['participants']:
-            rooms.pop(room_id, None)
+        participant = room['participants'].get(request.sid)
+        if participant:
+            # Keep the seat (and the franchise as human-controlled) for a grace period so a
+            # refresh / phone sleep / network blip does not hand the team to the AI.
+            participant['connected'] = False
+            participant['disconnected_at'] = time.time()
+        connected = [sid for sid, p in room['participants'].items() if p.get('connected', True)]
+        if not connected:
+            # nobody online: keep the room alive for the grace period; prune loop will clean up
             return
         if room['host_sid'] == request.sid:
-            new_host_sid = next(iter(room['participants']))
+            new_host_sid = connected[0]
             room['host_sid'] = new_host_sid
-            room['participants'][new_host_sid]['is_host'] = True
+            for sid, p in room['participants'].items():
+                p['is_host'] = (sid == new_host_sid)
             new_host_team = room['participants'][new_host_sid].get('team')
-            room['game_state']['user_team'] = new_host_team if new_host_team in room['game_state']['teams'] else None
+            if new_host_team in room['game_state']['teams']:
+                room['game_state']['user_team'] = new_host_team
         payload = serialize_room_state(room)
     leave_room(room_id)
     socketio.emit('room_state_update', payload, to=room_id)

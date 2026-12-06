@@ -3585,7 +3585,26 @@ init();
 
   socket.on('connect', () => {
     window.mpState.sid = socket.id;
+    // Auto-rejoin the same room/franchise after a refresh, sleep or network blip
+    if (window.mpState.active && window.mpState.roomId && window.mpState.team) {
+      socket.emit('join_room_event', {
+        room_id: window.mpState.roomId,
+        name: window.mpState.name,
+        team: window.mpState.team
+      });
+    }
   });
+
+  // If the host changes (or the host reconnects), the new host's browser must drive the AI poll loop
+  function ensureHostLoop(payload) {
+    const a = payload && payload.auction;
+    if (!window.mpState.isHost || !a || !a.current_player) return;
+    if (typeof isRunning !== 'undefined' && !isRunning && typeof gameLoop === 'function') {
+      isRunning = true;
+      if (auctionInterval) clearInterval(auctionInterval);
+      auctionInterval = setInterval(gameLoop, 1000);
+    }
+  }
 
   window.openMpModal = function() {
     document.getElementById('mp-modal-overlay').style.display = 'flex';
@@ -3699,6 +3718,7 @@ init();
       try { selectTeam(window.mpState.team); } catch(e) {}
     }
     renderMpRoomState(payload);
+    ensureHostLoop(payload);
   });
 
   socket.on('room_state_update', (payload) => {
@@ -3709,6 +3729,7 @@ init();
       window.mpState.team = me.team;
     }
     renderMpRoomState(payload);
+    ensureHostLoop(payload);
   });
 
   socket.on('timer_tick', (data) => {
