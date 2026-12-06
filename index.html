@@ -1138,6 +1138,26 @@
     color: var(--gold);
   }
 
+  /* ── HOME: teams only + auction-type picker ── */
+  .team-select-card { min-height: 150px; justify-content: center; }
+  .mode-opt {
+    display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    background: var(--bg-elevated); color: var(--text-primary);
+    border: 2px solid var(--border-bright); border-radius: 12px; padding: 14px;
+    cursor: pointer; font-family: 'Rajdhani', sans-serif; transition: border-color .15s, background .15s;
+  }
+  .mode-opt:hover { border-color: var(--gold-dim); }
+  .mode-opt.selected { border-color: var(--gold); background: rgba(232,184,75,0.10); }
+  .mode-opt .mode-ico { font-size: 26px; flex-shrink: 0; }
+  .mode-opt .mode-name { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1.5px; color: var(--gold); line-height: 1.1; }
+  .mode-opt .mode-desc { font-size: 14px; color: var(--text-secondary); font-weight: 500; line-height: 1.25; }
+  .mode-opt .mode-tick { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-bright); flex-shrink: 0; }
+  .mode-opt.selected .mode-tick { border-color: var(--gold); background: var(--gold); box-shadow: inset 0 0 0 4px var(--bg-card); }
+  #modeModal .retained-modal-content { max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
+  #modeModal .mode-title { font-family: 'Bebas Neue', sans-serif; font-size: 30px; letter-spacing: 3px; color: var(--text-primary); text-align: center; padding-right: 20px; }
+  #modeModal .mode-team { text-align: center; font-size: 14px; color: var(--text-secondary); margin-top: -6px; margin-bottom: 4px; }
+  #modeModal .mode-go { margin-top: 6px; width: 100%; max-width: none; }
+
   /* Mobile guard */
   @media (max-width: 900px) {
     body { height: 100dvh; }
@@ -1155,11 +1175,13 @@
     .setup-logo { font-size: 40px; letter-spacing: 6px; margin-bottom: 6px; text-align: center; }
     .setup-sub { font-size: 11px; letter-spacing: 3px; margin-top: -6px; margin-bottom: 8px; }
     .setup-title { font-size: 16px; letter-spacing: 2px; }
-    .team-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-    .team-select-card { min-height: 140px; padding: 12px 8px; gap: 4px; }
-    .team-select-logo { height: 50px; max-width: 80px; }
-    .team-select-card .team-abbr { font-size: 24px; }
+    .team-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .team-select-card { min-height: 104px; padding: 10px 4px; gap: 2px; }
+    .team-select-logo { height: 52px; max-width: 72px; }
+    .team-select-card .team-abbr { font-size: 22px; margin-bottom: 0; }
+    #setupScreen > .btn-start-auction { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
     .btn-start-auction { width: 100%; max-width: 340px; padding: 14px 18px; font-size: 20px; }
+    .mode-opt { padding: 12px; }
 
     /* Header */
     .header { height: auto; flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
@@ -1301,6 +1323,31 @@
       <div id="retFinishStatus" style="font-size:14px; color:#94a3b8; font-weight:600;">Waiting for human owners to confirm...</div>
       <button id="retFinishBtn" class="mp-btn" style="display:none; padding:11px 22px; font-size:15px;" onclick="finishMiniRetention()">🚀 Finish Retention &amp; Start Auction</button>
     </div>
+  </div>
+</div>
+
+<!-- Auction type picker (solo) -->
+<div class="retained-modal" id="modeModal">
+  <div class="retained-modal-content">
+    <button class="retained-modal-close" onclick="closeModeModal()" aria-label="Close">&times;</button>
+    <div class="mode-title">CHOOSE AUCTION TYPE</div>
+    <div class="mode-team" id="modeTeamLine"></div>
+    <button type="button" class="mode-opt selected" data-mode="legacy" onclick="pickSoloMode('legacy')">
+      <span class="mode-ico">🏆</span>
+      <span><div class="mode-name">LEGACY</div><div class="mode-desc">Real 2025 retained squads and remaining purses</div></span>
+      <span class="mode-tick"></span>
+    </button>
+    <button type="button" class="mode-opt" data-mode="mega" onclick="pickSoloMode('mega')">
+      <span class="mode-ico">🔥</span>
+      <span><div class="mode-name">MEGA AUCTION</div><div class="mode-desc">Empty squads, ₹120 Cr purse, all 574 players</div></span>
+      <span class="mode-tick"></span>
+    </button>
+    <button type="button" class="mode-opt" data-mode="mini" onclick="pickSoloMode('mini')">
+      <span class="mode-ico">⚡</span>
+      <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹120 Cr</div></span>
+      <span class="mode-tick"></span>
+    </button>
+    <button type="button" class="btn-start-auction mode-go" id="modeGoBtn" onclick="confirmSoloMode()">START</button>
   </div>
 </div>
 
@@ -1786,8 +1833,6 @@ function buildSetupGrid() {
   grid.innerHTML = '';
   TEAM_LIST.forEach(t => {
     const colors = teamColors[t] || {primary: '#fff'};
-    const budget = teamsState[t]?.budget || 0;
-    const retained = RETAINED_COUNTS[t] || 0;
     const card = document.createElement('div');
     card.className = 'team-select-card';
     card.dataset.team = t;
@@ -1805,38 +1850,11 @@ function buildSetupGrid() {
     const teamAbbr = document.createElement('div');
     teamAbbr.className = 'team-abbr';
     teamAbbr.style.color = colors.primary;
-    teamAbbr.style.fontSize = '28px';
     teamAbbr.textContent = t;
-    
-    const teamBudget = document.createElement('div');
-    teamBudget.className = 'team-budget';
-    teamBudget.style.color = colors.primary;
-    teamBudget.style.fontSize = '11px';
-    teamBudget.style.fontWeight = '700';
-    teamBudget.textContent = `${formatAuctionMoney(budget)}`;
-    
-    const teamRetained = document.createElement('div');
-    teamRetained.className = 'team-retained';
-    teamRetained.style.fontSize = '10px';
-    teamRetained.style.marginTop = '-2px';
-    teamRetained.textContent = `${retained} retained`;
-    
-    const viewRetainedBtn = document.createElement('button');
-    viewRetainedBtn.className = 'btn-view-retained';
-    viewRetainedBtn.textContent = 'View Retained';
-    viewRetainedBtn.onclick = function(e) {
-      e.stopPropagation();
-      showRetainedPlayers(t);
-    };
     
     card.appendChild(logoImg);
     card.appendChild(teamAbbr);
-    card.appendChild(teamBudget);
-    card.appendChild(teamRetained);
-    if (retained > 0) {
-      card.appendChild(viewRetainedBtn);
-    }
-    
+
     card.onclick = function(e) {
       e.preventDefault();
       console.log('Team clicked:', t);
@@ -1889,7 +1907,16 @@ async function startAsTeam() {
     alert('Please select a team first!');
     return;
   }
-  
+
+  // Solo play: choose the auction type first, then launch
+  if (!(window.mpState && window.mpState.active)) {
+    openModeModal();
+    return;
+  }
+  return launchAuctionSetup();
+}
+
+async function launchAuctionSetup() {
   // Check network connectivity
   if (!navigator.onLine) {
     alert('No internet connection detected. Please connect to the internet to proceed.');
@@ -1913,6 +1940,56 @@ async function startAsTeam() {
     console.error('Error starting auction:', error);
     alert('Error starting auction. Please try again.');
     return;
+  }
+}
+
+// ── SOLO: AUCTION TYPE PICKER ─────────────────────────────────────────────
+let soloMode = 'legacy';
+function openModeModal() {
+  const line = document.getElementById('modeTeamLine');
+  if (line) line.textContent = 'Playing as ' + userTeam;
+  pickSoloMode(soloMode);
+  document.getElementById('modeModal').style.display = 'flex';
+}
+function closeModeModal() {
+  document.getElementById('modeModal').style.display = 'none';
+}
+function pickSoloMode(mode) {
+  soloMode = mode;
+  document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+}
+async function confirmSoloMode() {
+  const mode = soloMode;
+  const btn = document.getElementById('modeGoBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'STARTING…'; }
+  try {
+    if (mode === 'mini') {
+      // Mini has a retention phase: run it in a private one-person room so the
+      // existing retention screen + server-side AI retentions are reused.
+      closeModeModal();
+      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam);
+      return;
+    }
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode})});
+    if (!r.ok) throw new Error('reset failed');
+    const res = await fetch('/api/init');
+    if (!res.ok) throw new Error('init failed');
+    const data = await res.json();
+    teamsState = data.teams;
+    teamColors = data.team_colors;
+    retainedPlayerNames = {};
+    if (mode === 'legacy') {
+      for (const team in teamsState) {
+        retainedPlayerNames[team] = (teamsState[team].squad || []).slice(0, RETAINED_COUNTS[team] || 0).map(p => p.name);
+      }
+    }
+    closeModeModal();
+    await launchAuctionSetup();
+  } catch (err) {
+    console.error('Error starting solo auction:', err);
+    alert('Could not start the auction. Please try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'START'; }
   }
 }
 
@@ -3722,6 +3799,16 @@ init();
       mode: mode,
       room_name: document.getElementById('mp-room-name').value.trim(),
       room_id: document.getElementById('mp-custom-id').value.trim()
+    });
+  };
+
+  // Solo Mini: private, one-person room (all other franchises stay AI-controlled)
+  window.startSoloMini = function(team) {
+    if (!team) return;
+    window.mpState.name = 'You';
+    window.mpState.team = team;
+    socket.emit('create_room', {
+      name: 'You', team: team, is_public: false, mode: 'mini', room_name: 'Solo Mini Auction'
     });
   };
 
