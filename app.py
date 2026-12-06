@@ -423,12 +423,19 @@ RTM_CARDS_INITIAL = {team: max(0, 6 - count) for team, count in RETAINED_COUNTS.
 # ─── AUCTION MODES (Phase 1: Mega backend) ────────────────────────────────────
 # "legacy" = the original working auction (hardcoded 2025 retained squads, post-retention purses).
 # "mega"   = 2025-rules Mega Auction: empty squads, full purse, no retention, full CSV pool.
+# "mini"   = Mini Auction: previous-season rosters, retention phase, then auction with 0 RTM cards.
 # Mega and legacy rules are kept separate; nothing below changes legacy behaviour.
-AUCTION_MODES = ("legacy", "mega")
+AUCTION_MODES = ("legacy", "mega", "mini")
 MEGA_PURSE = 12000            # Rs 120 Cr in lakhs (2025 Mega Auction purse)
+MINI_PURSE = 12000            # Rs 120 Cr in lakhs (Mini Auction base purse)
+MINI_MAX_RETENTIONS = 6
+MINI_MAX_CAPPED_RETENTIONS = 5
+MINI_MAX_UNCAPPED_RETENTIONS = 2
 MEGA_RTM_CARDS = 6            # max retentions + RTMs combined (2025 rules); no retention here, so 6 RTM cards
 MEGA_RTM_MAX_CAPPED = 5       # max capped players via RTM
 MEGA_RTM_MAX_UNCAPPED = 2     # max uncapped players via RTM (must be Indian)
+
+retention_lock = threading.RLock()
 
 REQUIRED_PLAYER_FIELDS = ("id", "set", "set_no", "name", "country", "role", "base_price",
                           "is_overseas", "is_capped", "bat_style", "bowl_style", "stats", "age")
@@ -531,6 +538,403 @@ def complete_rtm(gs, team, player):
         gs["rtm_used_uncapped"][team] = gs["rtm_used_uncapped"].get(team, 0) + 1
     gs["rtm_cards_available"][team] = max(0, gs["rtm_cards_available"].get(team, 0) - 1)
 
+def validate_roster_record(record, team, seen_names=None):
+    """Validate a previous-season roster record without inventing missing attributes.
+    Incomplete records (missing any REQUIRED_PLAYER_FIELDS or valid stats) are marked
+    seed_incomplete=True so they are excluded from the auction pool."""
+    if team not in TEAM_COLORS:
+        raise ValueError(f"Invalid team assignment: {team!r}")
+    if not isinstance(record, dict):
+        raise ValueError(f"Roster record for {team} must be a dict")
+    name = record.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"Roster record in {team} missing valid 'name'")
+    name = name.strip()
+    if seen_names is not None:
+        key = name.lower()
+        if key in seen_names:
+            raise ValueError(f"Duplicate roster player {name!r}")
+        seen_names.add(key)
+
+    price = record.get("price", record.get("contract_price"))
+    if isinstance(price, bool) or not isinstance(price, (int, float)) or price < 0:
+        raise ValueError(f"Invalid contract price for {name!r} in {team}: {price!r}")
+
+    role = record.get("role")
+    if not isinstance(role, str) or not role.strip():
+        raise ValueError(f"Invalid role for {name!r} in {team}")
+
+    is_overseas = record.get("is_overseas")
+    if not isinstance(is_overseas, bool):
+        raise ValueError(f"Invalid is_overseas flag for {name!r} in {team}")
+
+    has_complete_fields = all(f in record and record[f] is not None for f in REQUIRED_PLAYER_FIELDS)
+    stats = record.get("stats")
+    has_valid_stats = (
+        isinstance(stats, dict)
+        and all(k in stats for k in ("ipl_matches", "prev_teams", "last_team"))
+    )
+
+    rec = dict(record)
+    rec["name"] = name
+    rec["price"] = int(price)
+    rec["team"] = team
+    rec["seed_incomplete"] = not (has_complete_fields and has_valid_stats)
+    rec["pool_eligible"] = not rec["seed_incomplete"]
+    return rec
+
+
+def load_previous_rosters(path="previous_rosters.json"):
+    """Load previous-season rosters from previous_rosters.json if present,
+    otherwise from the RETAINED_PLAYERS seed data. Marks incomplete records as
+    seed_incomplete=True without inventing missing attributes."""
+    raw = None
+    if path and os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if not isinstance(raw, dict):
+            raise ValueError("previous_rosters.json must map team codes to player lists")
+    else:
+        raw = RETAINED_PLAYERS
+
+    rosters = {}
+    seen_names = set()
+    for team in TEAM_COLORS:
+        team_list = raw.get(team, [])
+        if not isinstance(team_list, list):
+            raise ValueError(f"Roster for {team} must be a list")
+        rosters[team] = [validate_roster_record(rec, team, seen_names) for rec in team_list]
+    for extra_team in raw:
+        if extra_team not in TEAM_COLORS:
+            raise ValueError(f"Unknown team in roster data: {extra_team!r}")
+    return rosters
+
+
+def get_human_teams(gs):
+    """Return the set of human-owned teams using _human_teams or user_team fallback.
+    In active multiplayer rooms (_is_multiplayer_room=True), never fall back to a stale user_team."""
+    teams = gs.get("teams", {})
+    human = gs.get("_human_teams")
+    if human:
+        return {t for t in human if t in teams}
+    if gs.get("_is_multiplayer_room"):
+        return set()
+    ut = gs.get("user_team")
+    return {ut} if ut in teams else set()
+
+
+def _retention_reserve_warning(retained_count, remaining_purse):
+    if retained_count >= 18:
+        return []
+    slots_to_18 = max(0, 18 - retained_count)
+    _reserve_mult = 30 if retained_count >= 10 else (50 if retained_count >= 5 else 25)
+    min_reserve = slots_to_18 * _reserve_mult
+    if remaining_purse < min_reserve:
+        return [
+            f"Remaining purse (₹{remaining_purse}L) is below the ₹{min_reserve}L reserve "
+            f"recommended for {slots_to_18} remaining slots to reach an 18-player squad."
+        ]
+    return []
+
+
+def validate_retention(gs, team, player_names):
+    """Validate retention selections for `team` against its server-side previous roster."""
+    if team not in gs.get("teams", {}):
+        return {"valid": False, "error": f"Unknown team: {team!r}"}
+    retention = gs.get("retention") or {}
+    roster = retention.get("rosters", {}).get(team, [])
+    if not isinstance(player_names, list):
+        return {"valid": False, "error": "retained_players must be a list of player names"}
+
+    roster_by_name = {p["name"].lower(): p for p in roster}
+    seen = set()
+    selected = []
+    for item in player_names:
+        if not isinstance(item, str) or not item.strip():
+            return {"valid": False, "error": "Each retained player must be a non-empty player name string"}
+        key = item.strip().lower()
+        if key in seen:
+            return {"valid": False, "error": f"Duplicate player selection: {item.strip()}"}
+        if key not in roster_by_name:
+            return {"valid": False, "error": f"Player {item.strip()!r} is not on {team}'s previous roster"}
+        seen.add(key)
+        selected.append(roster_by_name[key])
+
+    if len(selected) > 25:
+        return {"valid": False, "error": "Cannot retain more than 25 players"}
+    os_count = sum(1 for p in selected if p.get("is_overseas"))
+    if os_count > 8:
+        return {"valid": False, "error": "Cannot retain more than 8 overseas players"}
+    if len(selected) > MINI_MAX_RETENTIONS:
+        return {"valid": False, "error": f"Cannot retain more than {MINI_MAX_RETENTIONS} players"}
+
+    capped_count = 0
+    uncapped_indian_count = 0
+    for p in selected:
+        if not isinstance(p.get("is_capped"), bool) or not isinstance(p.get("is_overseas"), bool):
+            return {"valid": False, "error": f"Player {p['name']!r} is missing valid retention eligibility classification"}
+        cat = classify_rtm_player(p)
+        if cat is None:
+            return {"valid": False, "error": f"Uncapped overseas player {p['name']!r} is not eligible for retention"}
+        if cat == "capped":
+            capped_count += 1
+        else:
+            uncapped_indian_count += 1
+    if capped_count > MINI_MAX_CAPPED_RETENTIONS:
+        return {"valid": False, "error": f"Cannot retain more than {MINI_MAX_CAPPED_RETENTIONS} capped players"}
+    if uncapped_indian_count > MINI_MAX_UNCAPPED_RETENTIONS:
+        return {"valid": False, "error": f"Cannot retain more than {MINI_MAX_UNCAPPED_RETENTIONS} uncapped Indian players"}
+
+    base_purse = retention.get("base_purse", MINI_PURSE)
+    total_cost = sum(p["price"] for p in selected)
+    if total_cost > base_purse:
+        return {
+            "valid": False,
+            "error": f"Total retention cost (₹{total_cost}L) exceeds base purse (₹{base_purse}L)"
+        }
+
+    remaining_purse = base_purse - total_cost
+    warnings = _retention_reserve_warning(len(selected), remaining_purse)
+    return {
+        "valid": True,
+        "error": None,
+        "selected": selected,
+        "player_names": [p["name"] for p in selected],
+        "total_cost": total_cost,
+        "remaining_purse": remaining_purse,
+        "overseas_count": os_count,
+        "warnings": warnings,
+    }
+
+
+def retention_summary(gs, team=None):
+    """Build retention summary for one team or all teams."""
+    retention = gs.get("retention") or {}
+    human_teams = get_human_teams(gs)
+    base_purse = retention.get("base_purse", MINI_PURSE)
+
+    def _one(t):
+        names = retention.get("selections", {}).get(t, [])
+        res = validate_retention(gs, t, names)
+        selected = res["selected"] if res["valid"] else []
+        total_cost = res["total_cost"] if res["valid"] else 0
+        remaining = res["remaining_purse"] if res["valid"] else base_purse
+        os_count = res["overseas_count"] if res["valid"] else 0
+        warnings = res["warnings"] if res["valid"] else []
+        return {
+            "team": t,
+            "is_human": t in human_teams,
+            "confirmed": bool(retention.get("confirmed", {}).get(t, False)),
+            "base_purse": base_purse,
+            "retained_players": [
+                {
+                    "name": p["name"],
+                    "price": p["price"],
+                    "role": p["role"],
+                    "is_overseas": p["is_overseas"],
+                    "seed_incomplete": p.get("seed_incomplete", True),
+                }
+                for p in selected
+            ],
+            "retained_count": len(selected),
+            "overseas_count": os_count,
+            "total_cost": total_cost,
+            "remaining_purse": remaining,
+            "warnings": warnings,
+            "roster": [
+                {
+                    "name": p["name"],
+                    "price": p["price"],
+                    "role": p["role"],
+                    "is_overseas": p["is_overseas"],
+                    "seed_incomplete": p.get("seed_incomplete", True),
+                }
+                for p in retention.get("rosters", {}).get(t, [])
+            ],
+        }
+
+    if team is not None:
+        return _one(team)
+    return {t: _one(t) for t in gs.get("teams", {})}
+
+
+def ai_select_retentions(gs, team):
+    """Select retentions for an AI-owned team: prefer higher contract price first,
+    respecting Mini retention caps (6 total, 5 capped, 2 uncapped Indian, no uncapped overseas),
+    squad (25), overseas (8), purse, and 18-player reserve limits."""
+    retention = gs.get("retention") or {}
+    roster = list(retention.get("rosters", {}).get(team, []))
+    base_purse = retention.get("base_purse", MINI_PURSE)
+    candidates = sorted(roster, key=lambda p: p["price"], reverse=True)
+
+    selected = []
+    total_cost = 0
+    os_count = 0
+    capped_count = 0
+    uncapped_count = 0
+    for p in candidates:
+        if len(selected) >= MINI_MAX_RETENTIONS:
+            break
+        cat = classify_rtm_player(p)
+        if cat is None:
+            continue
+        if cat == "capped" and capped_count >= MINI_MAX_CAPPED_RETENTIONS:
+            continue
+        if cat == "uncapped_indian" and uncapped_count >= MINI_MAX_UNCAPPED_RETENTIONS:
+            continue
+        if p.get("is_overseas") and os_count >= 8:
+            continue
+        new_cost = total_cost + p["price"]
+        if new_cost > base_purse:
+            continue
+        new_count = len(selected) + 1
+        remaining = base_purse - new_cost
+        if _retention_reserve_warning(new_count, remaining):
+            continue
+        selected.append(p["name"])
+        total_cost = new_cost
+        if p.get("is_overseas"):
+            os_count += 1
+        if cat == "capped":
+            capped_count += 1
+        else:
+            uncapped_count += 1
+    return selected
+
+
+def run_ai_retention(gs):
+    """Automatically select and confirm retentions for all AI-owned teams."""
+    human_teams = get_human_teams(gs)
+    retention = gs["retention"]
+    for team in gs["teams"]:
+        if team in human_teams:
+            continue
+        selected = ai_select_retentions(gs, team)
+        res = validate_retention(gs, team, selected)
+        if not res["valid"]:
+            raise ValueError(f"AI retention invalid for {team}: {res['error']}")
+        retention["selections"][team] = res["player_names"]
+        retention["confirmed"][team] = True
+        retention["warnings"][team] = res["warnings"]
+    retention["ai_done"] = True
+
+
+def _sync_mini_retention_ownership(gs, newly_human_team=None, newly_ai_team=None):
+    """Update Mini retention state when a team changes between human and AI ownership."""
+    if gs.get("auction_mode") != "mini" or gs.get("phase") != "retention":
+        return
+    retention = gs.get("retention") or {}
+    human_teams = get_human_teams(gs)
+    if newly_human_team and newly_human_team in gs["teams"]:
+        retention["selections"][newly_human_team] = []
+        retention["confirmed"][newly_human_team] = False
+        retention["warnings"][newly_human_team] = []
+    if newly_ai_team and newly_ai_team in gs["teams"] and newly_ai_team not in human_teams:
+        selected = ai_select_retentions(gs, newly_ai_team)
+        res = validate_retention(gs, newly_ai_team, selected)
+        if res["valid"]:
+            retention["selections"][newly_ai_team] = res["player_names"]
+            retention["confirmed"][newly_ai_team] = True
+            retention["warnings"][newly_ai_team] = res["warnings"]
+
+
+def apply_retention(gs):
+    """Apply confirmed retention selections to team squads and deduct contract prices."""
+    retention = gs["retention"]
+    base_purse = retention.get("base_purse", MINI_PURSE)
+    for team, t_data in gs["teams"].items():
+        names = retention["selections"].get(team, [])
+        res = validate_retention(gs, team, names)
+        if not res["valid"]:
+            raise ValueError(f"Invalid retention for {team}: {res['error']}")
+        t_data["squad"] = []
+        t_data["total_players"] = 0
+        t_data["overseas_count"] = 0
+        t_data["budget"] = base_purse
+        for p in res["selected"]:
+            entry = {
+                "name": p["name"],
+                "price": p["price"],
+                "role": p["role"],
+                "is_overseas": p["is_overseas"],
+                "bat_style": p.get("bat_style", ""),
+                "bowl_style": p.get("bowl_style", ""),
+            }
+            if p.get("country"):
+                entry["country"] = p["country"]
+            t_data["squad"].append(entry)
+            t_data["total_players"] += 1
+            if p["is_overseas"]:
+                t_data["overseas_count"] += 1
+            t_data["budget"] -= p["price"]
+
+
+def build_mini_pool(gs):
+    """Build Mini Auction pool from the 574 CSV players excluding retained players,
+    plus released previous-season players that have complete player data."""
+    retention = gs.get("retention") or {}
+    retained_names = {
+        name.lower()
+        for names in retention.get("selections", {}).values()
+        for name in names
+    }
+    base_csv = load_players(skip_retained=False)
+    pool = []
+    seen_ids = set()
+    for p in base_csv:
+        key = p["name"].lower()
+        pid = p["id"]
+        if key in retained_names or pid in seen_ids:
+            continue
+        seen_ids.add(pid)
+        pool.append(p)
+
+    for team, roster in retention.get("rosters", {}).items():
+        for rec in roster:
+            key = rec["name"].lower()
+            if key in retained_names:
+                continue
+            if rec.get("seed_incomplete", True):
+                continue
+            if rec.get("id") in seen_ids:
+                continue
+            player_obj = {k: rec[k] for k in REQUIRED_PLAYER_FIELDS}
+            validate_player_record(player_obj)
+            seen_ids.add(player_obj["id"])
+            pool.append(player_obj)
+    return pool
+
+
+def finalize_retention(gs):
+    """Finalize Mini Auction retention: run AI retention, verify all human owners confirmed,
+    apply squads/purses, build mini pool, zero RTM cards, and transition to auction phase."""
+    with retention_lock:
+        if gs.get("auction_mode") != "mini":
+            raise ValueError("Retention finalization is only valid in mini mode")
+        if gs.get("phase") != "retention":
+            raise ValueError("Retention has already been finalized")
+
+        run_ai_retention(gs)
+
+        human_teams = get_human_teams(gs)
+        unconfirmed = [
+            t for t in sorted(human_teams)
+            if not gs["retention"]["confirmed"].get(t, False)
+        ]
+        if unconfirmed:
+            raise PermissionError(
+                f"Cannot finalize retention while human teams have not confirmed: {', '.join(unconfirmed)}"
+            )
+
+        apply_retention(gs)
+        gs["players_pool"] = build_mini_pool(gs)
+        gs["rtm_cards_available"] = {t: 0 for t in gs["teams"]}
+        gs["phase"] = "auction"
+        gs["retention"]["phase"] = "auction"
+        gs["retention"]["finalized"] = True
+    return gs
+
+
 def create_fresh_game_state(mode="legacy"):
     if mode not in AUCTION_MODES:
         raise ValueError(f"Unknown auction mode: {mode!r}")
@@ -569,6 +973,22 @@ def create_fresh_game_state(mode="legacy"):
         state["rtm_cards_available"] = {t: MEGA_RTM_CARDS for t in state["teams"]}
         state["rtm_used_capped"] = {t: 0 for t in state["teams"]}
         state["rtm_used_uncapped"] = {t: 0 for t in state["teams"]}
+    elif mode == "mini":
+        state["teams"] = build_empty_teams(MINI_PURSE)
+        state["players_pool"] = []
+        state["rtm_cards_available"] = {t: 0 for t in state["teams"]}
+        state["phase"] = "retention"
+        rosters = load_previous_rosters()
+        state["retention"] = {
+            "phase": "retention",
+            "base_purse": MINI_PURSE,
+            "rosters": rosters,
+            "selections": {t: [] for t in state["teams"]},
+            "confirmed": {t: False for t in state["teams"]},
+            "warnings": {t: [] for t in state["teams"]},
+            "ai_done": False,
+            "finalized": False,
+        }
     return state
 
 _current_game_state = contextvars.ContextVar('current_game_state', default=None)
@@ -1639,6 +2059,8 @@ def set_team():
 
 @app.route('/api/start_player', methods=['POST'])
 def start_player():
+    if game_state.get('auction_mode') == 'mini' and game_state.get('phase') == 'retention':
+        return jsonify({"status": "fail", "msg": "Cannot start auction while Mini retention is in progress"}), 409
     # Check if main pool is empty
     game_state['last_result'] = None
     if not game_state['players_pool']:
@@ -2841,10 +3263,14 @@ def reset_game():
     _mode = _req.get('mode', _cur_mode)
     if _mode not in AUCTION_MODES:
         return jsonify({"status": "fail", "msg": f"Unknown auction mode: {_mode}"}), 400
-    if _mode == 'mega' or _cur_mode == 'mega':
+    if _mode in ('mega', 'mini') or _cur_mode in ('mega', 'mini'):
         _fresh = create_fresh_game_state(_mode)
         _fresh['_human_teams'] = set(game_state.get('_human_teams', set()))
         _fresh['user_team'] = game_state.get('user_team', _fresh['user_team'])
+        if game_state.get('_is_multiplayer_room'):
+            _fresh['_is_multiplayer_room'] = True
+            if _mode == 'mini':
+                run_ai_retention(_fresh)
         game_state.clear()
         game_state.update(_fresh)
         return jsonify({"status": "reset_ok", "mode": _mode})
@@ -2869,6 +3295,155 @@ def reset_game():
     game_state['rtm_highest_bidder'] = None
     game_state['rtm_highest_bid']    = 0
     return jsonify({"status": "reset_ok"})
+
+
+def _resolve_retention_actor(gs):
+    """Resolve (is_host, actor_team, error_response) for retention endpoints."""
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    if room_id:
+        with rooms_lock:
+            room = rooms.get(room_id)
+            if not room:
+                return False, None, (jsonify({"status": "fail", "msg": "Room not found"}), 404)
+            sid = request.headers.get('X-Participant-Id')
+            if not sid or sid not in room['participants']:
+                return False, None, (jsonify({"status": "fail", "msg": "Unauthorized participant"}), 403)
+            is_host = (sid == room['host_sid'])
+            actor_team = room['participants'][sid].get('team')
+            return is_host, actor_team, None
+    actor_team = request.headers.get('X-Team') or gs.get('user_team')
+    return True, actor_team, None
+
+
+@app.route('/api/retention/state', methods=['GET'])
+def api_retention_state():
+    if game_state.get('auction_mode') != 'mini':
+        return jsonify({"status": "fail", "msg": "Retention is only available in mini auction mode"}), 400
+    with retention_lock:
+        retention = game_state.get('retention') or {}
+        return jsonify({
+            "status": "ok",
+            "mode": "mini",
+            "phase": game_state.get('phase', 'retention'),
+            "finalized": bool(retention.get('finalized', False)),
+            "human_teams": sorted(get_human_teams(game_state)),
+            "summary": retention_summary(game_state),
+        })
+
+
+@app.route('/api/retention/select', methods=['POST'])
+def api_retention_select():
+    if game_state.get('auction_mode') != 'mini':
+        return jsonify({"status": "fail", "msg": "Retention is only available in mini auction mode"}), 400
+    if game_state.get('phase') != 'retention':
+        return jsonify({"status": "fail", "msg": "Retention phase has already ended"}), 400
+
+    is_host, actor_team, err = _resolve_retention_actor(game_state)
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
+    if 'prices' in data or 'budget' in data:
+        return jsonify({"status": "fail", "msg": "Client-supplied prices or budget overrides are not allowed"}), 400
+
+    team = data.get('team') or actor_team
+    if team not in game_state['teams']:
+        return jsonify({"status": "fail", "msg": f"Invalid team: {team!r}"}), 400
+
+    human_teams = get_human_teams(game_state)
+    if team not in human_teams:
+        return jsonify({"status": "fail", "msg": f"Team {team} is AI-controlled"}), 403
+    if actor_team != team:
+        return jsonify({"status": "fail", "msg": f"You cannot modify another owner's team ({team})"}), 403
+
+    raw_players = data.get('players', data.get('retained_players', []))
+    if not isinstance(raw_players, list):
+        return jsonify({"status": "fail", "msg": "players must be a list"}), 400
+
+    player_names = []
+    for item in raw_players:
+        if isinstance(item, dict):
+            if any(k in item for k in ('price', 'contract_price', 'budget')):
+                return jsonify({"status": "fail", "msg": "Client-supplied player prices are not allowed"}), 400
+            player_names.append(item.get('name'))
+        else:
+            player_names.append(item)
+
+    with retention_lock:
+        if game_state.get('phase') != 'retention':
+            return jsonify({"status": "fail", "msg": "Retention phase has already ended"}), 400
+        res = validate_retention(game_state, team, player_names)
+        if not res['valid']:
+            return jsonify({"status": "fail", "msg": res['error']}), 400
+        game_state['retention']['selections'][team] = res['player_names']
+        game_state['retention']['confirmed'][team] = False
+        game_state['retention']['warnings'][team] = res['warnings']
+        summary = retention_summary(game_state, team)
+    return jsonify({"status": "ok", "team": team, "summary": summary, "warnings": res['warnings']})
+
+
+@app.route('/api/retention/confirm', methods=['POST'])
+def api_retention_confirm():
+    if game_state.get('auction_mode') != 'mini':
+        return jsonify({"status": "fail", "msg": "Retention is only available in mini auction mode"}), 400
+    if game_state.get('phase') != 'retention':
+        return jsonify({"status": "fail", "msg": "Retention phase has already ended"}), 400
+
+    is_host, actor_team, err = _resolve_retention_actor(game_state)
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
+    team = data.get('team') or actor_team
+    if team not in game_state['teams']:
+        return jsonify({"status": "fail", "msg": f"Invalid team: {team!r}"}), 400
+
+    human_teams = get_human_teams(game_state)
+    if team not in human_teams:
+        return jsonify({"status": "fail", "msg": f"Team {team} is AI-controlled"}), 403
+    if actor_team != team:
+        return jsonify({"status": "fail", "msg": f"You cannot confirm another owner's team ({team})"}), 403
+
+    with retention_lock:
+        if game_state.get('phase') != 'retention':
+            return jsonify({"status": "fail", "msg": "Retention phase has already ended"}), 400
+        names = game_state['retention']['selections'].get(team, [])
+        res = validate_retention(game_state, team, names)
+        if not res['valid']:
+            return jsonify({"status": "fail", "msg": res['error']}), 400
+        game_state['retention']['confirmed'][team] = True
+        game_state['retention']['warnings'][team] = res['warnings']
+        summary = retention_summary(game_state, team)
+    return jsonify({"status": "ok", "team": team, "confirmed": True, "summary": summary})
+
+
+@app.route('/api/retention/finish', methods=['POST'])
+def api_retention_finish():
+    if game_state.get('auction_mode') != 'mini':
+        return jsonify({"status": "fail", "msg": "Retention is only available in mini auction mode"}), 400
+    if game_state.get('phase') != 'retention':
+        return jsonify({"status": "fail", "msg": "Retention has already been finalized"}), 400
+
+    is_host, _, err = _resolve_retention_actor(game_state)
+    if err:
+        return err
+    if not is_host:
+        return jsonify({"status": "fail", "msg": "Only the host can finish retention"}), 403
+
+    try:
+        finalize_retention(game_state)
+    except PermissionError as exc:
+        return jsonify({"status": "fail", "msg": str(exc)}), 409
+    except ValueError as exc:
+        return jsonify({"status": "fail", "msg": str(exc)}), 400
+
+    return jsonify({
+        "status": "ok",
+        "phase": game_state['phase'],
+        "pool_size": len(game_state['players_pool']),
+        "rtm_cards_available": game_state['rtm_cards_available'],
+        "summary": retention_summary(game_state),
+    })
 
 @app.route('/api/get_sets_data', methods=['GET'])
 def get_sets_data():
@@ -3085,6 +3660,19 @@ def generate_room_id():
 
 def serialize_room_state(room):
     gs = room['game_state']
+    mode = gs.get('auction_mode', 'legacy')
+    phase = gs.get('phase', 'auction')
+    retention_payload = None
+    if mode == 'mini':
+        ret = gs.get('retention') or {}
+        retention_payload = {
+            "phase": phase,
+            "finalized": bool(ret.get('finalized', False)),
+            "human_teams": sorted(get_human_teams(gs)),
+            "selections": {t: list(v) for t, v in ret.get('selections', {}).items()},
+            "confirmed": {t: bool(v) for t, v in ret.get('confirmed', {}).items()},
+            "teams": retention_summary(gs),
+        }
     return {
         "room_id": room['id'],
         "room_name": room['name'],
@@ -3095,7 +3683,12 @@ def serialize_room_state(room):
         "timer_running": room['timer_running'],
         "participants": list(room['participants'].values()),
         "taken_teams": [p['team'] for p in room['participants'].values() if p.get('team')],
+        "auction_mode": mode,
+        "phase": phase,
+        "retention": retention_payload,
         "auction": {
+            "auction_mode": mode,
+            "phase": phase,
             "auction_started": gs.get('auction_started', False),
             "current_player": gs.get('current_player'),
             "current_bid": gs.get('current_bid', 0),
@@ -3151,9 +3744,10 @@ def ensure_timer_thread():
         _timer_thread_started = True
         socketio.start_background_task(room_timer_loop)
 
-HOST_ONLY_PATHS = {'/api/start_player', '/api/finalize', '/api/reset', '/api/poll', '/api/set_team'}
+HOST_ONLY_PATHS = {'/api/start_player', '/api/finalize', '/api/reset', '/api/poll', '/api/set_team', '/api/retention/finish'}
 SYNC_PATHS = {'/api/start_player', '/api/place_bid', '/api/user_pass', '/api/finalize', '/api/reset', '/api/poll',
-              '/api/rtm_exercise', '/api/rtm_increment', '/api/rtm_final_match', '/api/rtm_ai_decide', '/api/rtm_ai_counter', '/api/rtm_ai_final'}
+              '/api/rtm_exercise', '/api/rtm_increment', '/api/rtm_final_match', '/api/rtm_ai_decide', '/api/rtm_ai_counter', '/api/rtm_ai_final',
+              '/api/retention/select', '/api/retention/confirm', '/api/retention/finish'}
 
 @app.before_request
 def bind_room_context():
@@ -3220,18 +3814,27 @@ def on_list_public_rooms():
 @socketio.on('create_room')
 def on_create_room(data):
     ensure_timer_thread()
+    data = data or {}
     display_name = (data.get('name') or 'Host').strip()[:24]
     room_name = (data.get('room_name') or f"{display_name}'s Auction").strip()[:36]
     is_public = bool(data.get('is_public', False))
     custom_id = (data.get('room_id') or '').strip().upper()[:12]
     team = data.get('team')
+    raw_mode = data.get('mode')
+    mode = raw_mode.strip().lower() if isinstance(raw_mode, str) and raw_mode.strip() else 'legacy'
+    if mode not in AUCTION_MODES:
+        emit('room_error', {"msg": f"Invalid auction mode: {mode}"})
+        return
 
     with rooms_lock:
         room_id = custom_id if (custom_id and custom_id not in rooms) else generate_room_id()
-        gs = create_fresh_game_state()
+        gs = create_fresh_game_state(mode)
+        gs['_is_multiplayer_room'] = True
         if team:
             gs['user_team'] = team
             gs['_human_teams'].add(team)
+        if mode == 'mini':
+            run_ai_retention(gs)
         rooms[room_id] = {
             "id": room_id,
             "name": room_name,
@@ -3276,6 +3879,7 @@ def on_join_room(data):
         }
         if team:
             room['game_state']['_human_teams'].add(team)
+            _sync_mini_retention_ownership(room['game_state'], newly_human_team=team)
         sid_to_room[request.sid] = room_id
         payload = serialize_room_state(room)
 
@@ -3305,6 +3909,7 @@ def on_select_team(data):
             room['game_state']['_human_teams'].add(team)
         if room['participants'][request.sid]['is_host'] and team:
             room['game_state']['user_team'] = team
+        _sync_mini_retention_ownership(room['game_state'], newly_human_team=team, newly_ai_team=old_team)
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
 
@@ -3333,6 +3938,8 @@ def on_disconnect():
         participant = room['participants'].pop(request.sid, None)
         if participant and participant.get('team'):
             room['game_state']['_human_teams'].discard(participant['team'])
+            if room['participants']:
+                _sync_mini_retention_ownership(room['game_state'], newly_ai_team=participant['team'])
         if not room['participants']:
             rooms.pop(room_id, None)
             return
@@ -3340,6 +3947,8 @@ def on_disconnect():
             new_host_sid = next(iter(room['participants']))
             room['host_sid'] = new_host_sid
             room['participants'][new_host_sid]['is_host'] = True
+            new_host_team = room['participants'][new_host_sid].get('team')
+            room['game_state']['user_team'] = new_host_team if new_host_team in room['game_state']['teams'] else None
         payload = serialize_room_state(room)
     leave_room(room_id)
     socketio.emit('room_state_update', payload, to=room_id)

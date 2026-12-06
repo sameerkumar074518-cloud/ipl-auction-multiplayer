@@ -1,6 +1,6 @@
-# 🏏 IPL 2026 Mega Auction Simulator
+# 🏏 IPL 2026 Auction Simulator (Legacy, Mega & Mini + Multiplayer)
 
-> **A fully AI-powered, real-time IPL auction simulator where you manage one of 10 franchises while 9 intelligent AI agents — each with unique personalities, strategies, and squad intelligence — compete against you in a live bidding environment.**
+> **A full-stack, AI-powered, real-time IPL auction simulator supporting Legacy, 2025-rules Mega Auction, and Mini Auction (with Retention Phase) across single-player and live Flask-SocketIO multiplayer rooms.**
 
 ---
 
@@ -26,7 +26,7 @@
 
 ## 🌟 Overview
 
-This project simulates the **IPL 2026 Mega Auction** with full fidelity to real-world rules, team strategies, player valuations, and bidding dynamics. You pick one of 10 IPL franchises and participate in a live auction against 9 AI-driven opponents.
+This project simulates the **IPL Auction** across three modes — **Legacy**, **Mega Auction**, and **Mini Auction** — with full fidelity to real-world rules, team strategies, player valuations, retention constraints, and live multiplayer synchronization. You can play solo against 9 AI franchises or host/join a **live multiplayer room** via Flask-SocketIO where multiple human owners compete alongside AI-controlled teams.
 
 What makes this unique is the **multi-layer AI decision engine** — each AI team is not a simple rule-based bot. Instead, every player going under the hammer triggers a **full LLM-powered valuation call**, where the model is given:
 
@@ -37,19 +37,27 @@ What makes this unique is the **multi-layer AI decision engine** — each AI tea
 - Team personality and spending philosophy
 - Real 2025 IPL auction prices as ground truth
 
-The entire frontend is a **Flask Based web app** built with vanilla JavaScript, polling Flask APIs continuously to animate the auction live.
+The frontend is a **Flask + Flask-SocketIO web app** built with vanilla JavaScript, combining REST APIs with real-time WebSocket (`room_state_update`, `timer_tick`, `timer_expired`) synchronization and Crore-formatted pricing (`₹120.00 Cr`).
 
 ---
 
 ## ✨ Features
 
-### 🎮 Gameplay
-- **Play as any of 10 IPL franchises** with real 2025 retained squads and post-retention budgets
+### 🎮 Gameplay & Auction Modes
+- **Three Auction Modes**:
+  - **Legacy Mode**: Classic 2025 pre-retained squads, post-retention purses, and `6 − retentions` RTM cards.
+  - **Mega Auction Mode**: All 10 teams start with **empty squads** and **₹120.00 Cr** purse, bidding on the full **574-player** CSV pool with no retention phase and up to **6 RTM cards** (max 5 capped, max 2 uncapped Indian; uncapped overseas ineligible).
+  - **Mini Auction Mode**: All 10 teams start with **₹120.00 Cr** and enter a **Retention Phase** before bidding:
+    - Server-enforced retention rules: max **6** retained players, max **5** capped, max **2** uncapped Indian, **0** uncapped overseas, max **25** squad / **8** overseas, and total cost `<= ₹120.00 Cr` using trusted server-side prices from `previous_rosters.json`.
+    - Supports 0, 1, or up to 6 retentions; AI teams automatically select and confirm valid retentions.
+    - Complete released players enter the auction pool alongside all 574 CSV entries (deduplicated by unique player ID); incomplete seed records remain excluded.
+- **Live Multiplayer Rooms (Flask-SocketIO)**:
+  - Create public or private rooms, share Room IDs, pick franchises, and play with multiple human owners while remaining teams are AI-controlled.
+  - Per-owner isolation for retention and bidding, host-only finalization/auction controls, and live synchronized timers (`15s` countdown + pause/resume).
 - **Live bidding interface** — place bids, pass, or watch AI teams battle
-- **RTM (Right to Match) Cards** — each team gets RTMs based on how many players they retained (6 − retentions)
 - **Player sets** — auction follows IPL format: Marquee Set 1 → Marquee Set 2 → Batters → Wicket-Keepers → All-Rounders → Pacers → Spinners → Additional
 - **Unsold players return** in an Additional Set for a second chance
-- **Squad limits enforced**: 18-25 players, 6-8 max overseas per team
+- **Squad limits enforced**: 18-25 players, max 8 overseas per team
 
 ### 🤖 AI Intelligence
 - **9 unique AI agents**, one per team, each with distinct persona and bidding behaviour
@@ -478,15 +486,16 @@ RTM cards per team:
 
 | Layer | Technology |
 |-------|-----------|
-| **Backend** | Python 3.10, Flask |
+| **Backend** | Python 3.10+, Flask, Flask-SocketIO |
 | **AI / LLM** | `meta/llama-3.1-70b-instruct` via NVIDIA NIM API |
 | **LLM Client** | `openai` Python SDK (NVIDIA-compatible endpoint) |
-| **Data** | Pandas — player pool loaded from `ipl_auction.csv` |
+| **Data** | Pandas — player pool loaded from `ipl_auction.csv`, rosters from `previous_rosters.json` |
 | **Player parsing** | `pdfplumber` — `auction_parser.py` can parse official auction PDFs |
-| **Frontend** | Vanilla JS, HTML5, CSS3 (no framework) |
-| **Communication** | REST polling (fetch API) |
+| **Frontend** | Vanilla JS, HTML5, CSS3, Socket.IO client |
+| **Communication** | REST APIs + Flask-SocketIO real-time room sync |
+| **Testing** | `pytest` (`tests/test_phase1.py` through `tests/test_phase5b.py`) |
 | **Fonts** | Google Fonts — Bebas Neue, Inter |
-| **Hosting** | Flask dev server (`python app.py`) |
+| **Hosting** | Flask-SocketIO server (`python app.py`) |
 
 ---
 
@@ -514,25 +523,27 @@ myenv\Scripts\activate
 source myenv/bin/activate
 
 # 3. Install dependencies
-pip install -r requirements.txt
+pip install -r requirement.txt
 
 # 4. INSERT your NVIDIA LLM API key
-# Open .env and replace the API_KEY value on line 12:
-API_KEY = "your-nvapi-key-here"
+# Open .env and set API_KEY:
+API_KEY="your-nvapi-key-here"
 
 # 5. Run the app
 python app.py
 
-# 6. Open in browser
+# 6. Run the automated test suite (optional)
+python -m pytest tests/ -v
+
+# 7. Open in browser
 # http://127.0.0.1:5000
 ```
 
 ### First-time flow
-1. Select your franchise on the setup screen
-2. Read the rules modal (RTM rules, squad limits, bidding increments)
-3. View retained players for your team
-4. Click **START AUCTION**
-5. First player appears — place bids or pass; watch 9 AI agents compete in real time
+1. Choose **Solo** or **Multiplayer** (Create/Join Room) and select your **Auction Mode** (`Legacy`, `Mega`, or `Mini`)
+2. Select your franchise on the setup screen
+3. In **Mini** mode, select and confirm your retained players (or confirm 0 retentions), then the host clicks **Finish Retention & Start Auction**
+4. In **Legacy** / **Mega** mode, proceed directly to the live auction — place bids, use RTM cards, or pass while AI and human owners compete in real time
 
 ---
 
@@ -541,22 +552,23 @@ python app.py
 ```
 ipl-auction-simulator/
 │
-├── app.py                  # Main Flask app —backend logic 
-|
-|
-├── auction.pdf      # Full player list data of all 574 players registered for IPL AUCTION 2025 
-│
-├── auction_parser.py       # PDF parser for IPL auction documents (pdfplumber)
-│
-├── ipl_auction.csv         # Full player pool Data with stats, roles, countries, base prices
-│
+├── app.py                    # Main Flask + Flask-SocketIO backend (Legacy, Mega, Mini, AI engine)
+├── auction.pdf               # Full player list data of all 574 players registered for IPL AUCTION 2025
+├── auction_parser.py         # PDF parser for IPL auction documents (pdfplumber)
+├── audit_rosters.py          # Audit script for previous_rosters.json vs ipl_auction.csv
+├── ipl_auction.csv           # Full 574-player pool data with stats, roles, countries, base prices
+├── previous_rosters.json     # Previous-season franchise rosters & eligibility metadata for Mini Auction
+├── requirement.txt           # Python dependencies
 ├── templates/
-│   └── index.html          # Frontend (~3000 lines)
-│                           # Setup screen → Team select → Auction UI
-│                           # Real-time bidding controls, squad panels, logs
-│
-|
-└── README.md               # This file
+│   └── index.html            # Single-page frontend (Mode selector, Multiplayer lobby, Retention UI, Live Auction)
+├── tests/
+│   ├── test_phase1.py        # Mega Auction backend & legacy regression tests
+│   ├── test_phase2.py        # Mini Auction retention, ownership, purse & pool tests
+│   ├── test_phase3a.py       # Multiplayer room creation, retention sync & host transfer tests
+│   ├── test_phase3b.py       # Live room AI retention, join/disconnect & frontend UI checks
+│   ├── test_phase4a.py       # previous_rosters.json audit & 574-player ID-deduplication tests
+│   └── test_phase5b.py       # Mini Auction retention eligibility rules regression tests
+└── README.md                 # This file
 ```
 
 ---

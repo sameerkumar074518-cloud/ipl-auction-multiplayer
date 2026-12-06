@@ -1264,6 +1264,46 @@
 
 </div>
 
+<!-- ── MINI AUCTION RETENTION SCREEN ── -->
+<div id="retentionScreen" style="display:none; position:fixed; inset:0; z-index:990; background:radial-gradient(ellipse at 50% 20%, #0a1930 0%, #030508 75%); overflow-y:auto; padding:64px 16px 32px; flex-direction:column; align-items:center; gap:18px;">
+  <div style="width:100%; max-width:1100px; display:flex; flex-direction:column; gap:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(232,184,75,0.25); padding-bottom:12px;">
+      <div>
+        <div style="font-family:'Bebas Neue',sans-serif; font-size:34px; letter-spacing:4px; color:#E8B84B; line-height:1;">MINI AUCTION — RETENTION PHASE</div>
+        <div style="font-size:13px; color:#94a3b8; letter-spacing:1px;">Select players to retain from your previous-season roster. AI teams auto-select for unowned franchises.</div>
+      </div>
+      <div id="retMyTeamBadge" style="background:#0d1520; border:1px solid rgba(232,184,75,0.4); border-radius:10px; padding:8px 14px; font-weight:700; color:#E8B84B; font-size:15px;">
+        YOUR TEAM: —
+      </div>
+    </div>
+
+    <div id="retMySummary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;"></div>
+    <div id="retWarnings" style="display:none; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); color:#FCD34D; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+    <div id="retError" style="display:none; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); color:#FCA5A5; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+
+    <div style="background:#080d14; border:1px solid rgba(232,184,75,0.28); border-radius:12px; padding:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:#f8fafc;">YOUR PREVIOUS ROSTER</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="retClearBtn" class="mp-btn secondary" onclick="clearMyRetention()">Clear (0 Retained)</button>
+          <button id="retConfirmBtn" class="mp-btn" onclick="confirmMyRetention()">✓ Confirm Retention</button>
+        </div>
+      </div>
+      <div id="retMyRosterList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;"></div>
+    </div>
+
+    <div style="background:#080d14; border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:14px;">
+      <div style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:#E8B84B; margin-bottom:10px;">ALL FRANCHISES RETENTION STATUS</div>
+      <div id="retAllTeamsGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px;"></div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#0d1520; border:1px solid rgba(232,184,75,0.25); border-radius:12px; padding:14px;">
+      <div id="retFinishStatus" style="font-size:14px; color:#94a3b8; font-weight:600;">Waiting for human owners to confirm...</div>
+      <button id="retFinishBtn" class="mp-btn" style="display:none; padding:11px 22px; font-size:15px;" onclick="finishMiniRetention()">🚀 Finish Retention &amp; Start Auction</button>
+    </div>
+  </div>
+</div>
+
 <!-- Retained Players Modal -->
 <div class="retained-modal" id="retainedModal">
   <div class="retained-modal-content">
@@ -3482,6 +3522,11 @@ init();
       <div class="mp-row">
         <input id="mp-room-name" class="mp-input" placeholder="Room Name (optional)" maxlength="36">
         <input id="mp-custom-id" class="mp-input" placeholder="Custom ID (optional)" maxlength="12" style="max-width:150px;">
+        <select id="mp-mode-select" class="mp-select" style="min-width:170px;">
+          <option value="legacy">Legacy Auction</option>
+          <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
+          <option value="mini">Mini Auction (Retention + 0 RTM)</option>
+        </select>
       </div>
       <div class="mp-row">
         <button class="mp-btn" onclick="createMpRoom(false)">🔒 Create Private Room</button>
@@ -3518,6 +3563,8 @@ init();
     isHost: false,
     team: null,
     name: null,
+    mode: 'legacy',
+    phase: 'auction',
     paused: false,
     _lastSoldCount: -1,
     _enteredAuction: false
@@ -3584,10 +3631,13 @@ init();
     if (!info) return;
     window.mpState.name = info.name;
     window.mpState.team = info.team;
+    const modeEl = document.getElementById('mp-mode-select');
+    const mode = modeEl ? modeEl.value : 'legacy';
     socket.emit('create_room', {
       name: info.name,
       team: info.team,
       is_public: isPublic,
+      mode: mode,
       room_name: document.getElementById('mp-room-name').value.trim(),
       room_id: document.getElementById('mp-custom-id').value.trim()
     });
@@ -3722,6 +3772,9 @@ init();
     const auction = payload.auction;
     if (!auction) return;
 
+    window.mpState.mode = payload.auction_mode || auction.auction_mode || 'legacy';
+    window.mpState.phase = payload.phase || auction.phase || 'auction';
+
     // Sync teams purse & squad
     if (auction.teams && typeof updateTeamsUI === 'function') {
       try {
@@ -3730,11 +3783,32 @@ init();
       } catch(e) {}
     }
 
-    // Automatically enter live auction screen when host starts auction
-    if (auction.auction_started) {
+    // Mini Auction: Retention Phase
+    const retScreen = document.getElementById('retentionScreen');
+    if (window.mpState.mode === 'mini' && window.mpState.phase === 'retention' && payload.retention) {
       const setupEl = document.getElementById('setupScreen');
       const auctionEl = document.getElementById('auctionUI');
       const rulesEl = document.getElementById('rulesModal');
+      if (rulesEl) rulesEl.style.display = 'none';
+      if (setupEl) setupEl.classList.add('hidden');
+      if (auctionEl) auctionEl.classList.remove('visible');
+      if (retScreen) {
+        retScreen.style.display = 'flex';
+        retScreen.style.paddingTop = ((document.getElementById('mp-room-bar')?.offsetHeight || 48) + 16) + 'px';
+      }
+      renderRetentionScreen(payload);
+      return;
+    } else if (retScreen) {
+      retScreen.style.display = 'none';
+    }
+
+    // Automatically enter live auction screen when host starts auction OR Mini retention finalizes
+    if (auction.auction_started || (window.mpState.mode === 'mini' && window.mpState.phase === 'auction')) {
+      const setupEl = document.getElementById('setupScreen');
+      const auctionEl = document.getElementById('auctionUI');
+      const rulesEl = document.getElementById('rulesModal');
+      const mpOpenBtn = document.getElementById('mp-open-btn');
+      if (mpOpenBtn) mpOpenBtn.style.display = 'none';
       if (rulesEl) rulesEl.style.display = 'none';
       if (setupEl && !setupEl.classList.contains('hidden')) setupEl.classList.add('hidden');
       if (auctionEl && !auctionEl.classList.contains('visible')) auctionEl.classList.add('visible');
@@ -3844,6 +3918,204 @@ init();
       }
     }
   }
+
+  let _latestRetentionState = null;
+
+  function showRetentionError(msg) {
+    const errEl = document.getElementById('retError');
+    if (!errEl) return;
+    if (msg) {
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    } else {
+      errEl.style.display = 'none';
+    }
+  }
+
+  function renderRetentionScreen(payload) {
+    const ret = payload.retention;
+    if (!ret || !ret.teams) return;
+    _latestRetentionState = ret;
+    showRetentionError('');
+
+    const myTeam = window.mpState.team;
+    const myData = myTeam ? ret.teams[myTeam] : null;
+    const badge = document.getElementById('retMyTeamBadge');
+    if (badge) {
+      badge.textContent = myTeam ? `YOUR TEAM: ${myTeam}` : 'SPECTATOR';
+      badge.style.color = (typeof teamColors !== 'undefined' && teamColors[myTeam]?.primary) || '#E8B84B';
+    }
+
+    const summaryEl = document.getElementById('retMySummary');
+    const warnEl = document.getElementById('retWarnings');
+    const rosterEl = document.getElementById('retMyRosterList');
+    const confirmBtn = document.getElementById('retConfirmBtn');
+    const clearBtn = document.getElementById('retClearBtn');
+
+    if (myData && summaryEl && rosterEl) {
+      const statCard = (lbl, val, color = '#f8fafc') => `
+        <div style="background:#0d1520; border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:10px 12px;">
+          <div style="font-size:11px; color:#94a3b8; letter-spacing:1px;">${lbl}</div>
+          <div style="font-family:'Bebas Neue',sans-serif; font-size:24px; color:${color}; line-height:1.1; margin-top:2px;">${val}</div>
+        </div>
+      `;
+      summaryEl.innerHTML = [
+        statCard('STARTING PURSE', formatAuctionMoney(myData.base_purse), '#94a3b8'),
+        statCard('REMAINING PURSE', formatAuctionMoney(myData.remaining_purse), '#E8B84B'),
+        statCard('RETAINED', `${myData.retained_count} / 25`, '#22C55E'),
+        statCard('OVERSEAS', `${myData.overseas_count} / 8`, '#60A5FA'),
+        statCard('STATUS', myData.confirmed ? 'CONFIRMED' : 'PENDING', myData.confirmed ? '#22C55E' : '#F59E0B'),
+      ].join('');
+
+      if (warnEl) {
+        if (myData.warnings && myData.warnings.length > 0) {
+          warnEl.innerHTML = myData.warnings.map(w => `⚠️ ${w}`).join('<br>');
+          warnEl.style.display = 'block';
+        } else {
+          warnEl.style.display = 'none';
+        }
+      }
+
+      const selectedSet = new Set((ret.selections && ret.selections[myTeam]) || []);
+      if (confirmBtn) {
+        confirmBtn.disabled = !!myData.confirmed;
+        confirmBtn.textContent = myData.confirmed ? '✓ Confirmed' : '✓ Confirm Retention';
+        confirmBtn.style.opacity = myData.confirmed ? '0.6' : '1';
+      }
+      if (clearBtn) {
+        clearBtn.disabled = !!myData.confirmed;
+        clearBtn.style.opacity = myData.confirmed ? '0.5' : '1';
+      }
+
+      const roster = myData.roster || [];
+      if (roster.length === 0) {
+        rosterEl.innerHTML = '<div style="color:#64748b; font-size:14px;">No previous-season players found for this franchise.</div>';
+      } else {
+        rosterEl.innerHTML = roster.map(p => {
+          const isSel = selectedSet.has(p.name);
+          const safeName = p.name.replace(/'/g, "\\'");
+          return `
+            <div onclick="${myData.confirmed ? '' : `toggleRetentionPlayer('${safeName}')`}"
+                 style="cursor:${myData.confirmed ? 'default' : 'pointer'}; background:${isSel ? 'rgba(232,184,75,0.12)' : '#0d1520'}; border:1px solid ${isSel ? '#E8B84B' : 'rgba(255,255,255,0.1)'}; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div>
+                <div style="font-weight:700; font-size:14px; color:#f8fafc;">${p.is_overseas ? '✈️ ' : ''}${p.name}</div>
+                <div style="font-size:12px; color:#94a3b8;">${p.role} • ${formatAuctionMoney(p.price)}</div>
+              </div>
+              <input type="checkbox" ${isSel ? 'checked' : ''} ${myData.confirmed ? 'disabled' : ''} onclick="event.stopPropagation(); ${myData.confirmed ? '' : `toggleRetentionPlayer('${safeName}')`}" style="width:18px; height:18px; accent-color:#E8B84B; cursor:pointer;">
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // All 10 teams overview (read-only)
+    const allGrid = document.getElementById('retAllTeamsGrid');
+    if (allGrid) {
+      const order = (typeof TEAM_LIST !== 'undefined') ? TEAM_LIST : Object.keys(ret.teams);
+      allGrid.innerHTML = order.map(t => {
+        const td = ret.teams[t];
+        if (!td) return '';
+        const tColor = (typeof teamColors !== 'undefined' && teamColors[t]?.primary) || '#E8B84B';
+        const roleTag = td.is_human
+          ? `<span style="background:rgba(59,130,246,0.2); color:#93C5FD; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700;">HUMAN</span>`
+          : `<span style="background:rgba(148,163,184,0.15); color:#94A3B8; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700;">AI</span>`;
+        const confTag = td.confirmed
+          ? `<span style="color:#22C55E; font-size:11px; font-weight:700;">✓ Confirmed</span>`
+          : `<span style="color:#F59E0B; font-size:11px; font-weight:700;">⏳ Pending</span>`;
+        const playersHtml = (td.retained_players || []).length === 0
+          ? `<div style="font-size:12px; color:#64748b;">0 retained</div>`
+          : td.retained_players.map(rp => `
+              <div style="display:flex; justify-content:space-between; font-size:12px; color:#e2e8f0; padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
+                <span>${rp.is_overseas ? '✈️ ' : ''}${rp.name}</span>
+                <span style="color:#E8B84B; font-weight:600;">${formatAuctionMoney(rp.price)}</span>
+              </div>
+            `).join('');
+        return `
+          <div style="background:#0d1520; border:1px solid ${t === myTeam ? tColor : 'rgba(255,255,255,0.08)'}; border-radius:10px; padding:10px 12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span style="font-family:'Bebas Neue',sans-serif; font-size:20px; color:${tColor};">${t}</span>
+              ${roleTag}
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:6px;">
+              <span style="color:#E8B84B; font-weight:700;">${formatAuctionMoney(td.remaining_purse)} left</span>
+              ${confTag}
+            </div>
+            <div style="max-height:110px; overflow-y:auto;">${playersHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Host finish button state
+    const finishBtn = document.getElementById('retFinishBtn');
+    const finishStatus = document.getElementById('retFinishStatus');
+    const humans = ret.human_teams || [];
+    const unconfirmed = humans.filter(t => !(ret.confirmed && ret.confirmed[t]));
+    const allConfirmed = unconfirmed.length === 0;
+
+    if (finishStatus) {
+      finishStatus.textContent = allConfirmed
+        ? (window.mpState.isHost ? 'All human owners confirmed! Ready to start Mini Auction.' : 'All human owners confirmed! Waiting for host to finish retention...')
+        : `Waiting for confirmation from: ${unconfirmed.join(', ')}`;
+      finishStatus.style.color = allConfirmed ? '#22C55E' : '#F59E0B';
+    }
+    if (finishBtn) {
+      finishBtn.style.display = window.mpState.isHost ? 'inline-block' : 'none';
+      finishBtn.disabled = !allConfirmed;
+      finishBtn.style.opacity = allConfirmed ? '1' : '0.45';
+    }
+  }
+
+  window.toggleRetentionPlayer = async function(playerName) {
+    if (!window.mpState.active || !window.mpState.team || !_latestRetentionState) return;
+    const myTeam = window.mpState.team;
+    const current = new Set((_latestRetentionState.selections && _latestRetentionState.selections[myTeam]) || []);
+    if (current.has(playerName)) current.delete(playerName);
+    else current.add(playerName);
+
+    const res = await fetch('/api/retention/select', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ team: myTeam, players: Array.from(current) })
+    });
+    const data = await res.json();
+    if (!res.ok) showRetentionError(data.msg || 'Selection rejected');
+    else showRetentionError('');
+  };
+
+  window.clearMyRetention = async function() {
+    if (!window.mpState.active || !window.mpState.team) return;
+    const myTeam = window.mpState.team;
+    const res = await fetch('/api/retention/select', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ team: myTeam, players: [] })
+    });
+    const data = await res.json();
+    if (!res.ok) showRetentionError(data.msg || 'Failed to clear');
+    else showRetentionError('');
+  };
+
+  window.confirmMyRetention = async function() {
+    if (!window.mpState.active || !window.mpState.team) return;
+    const myTeam = window.mpState.team;
+    const res = await fetch('/api/retention/confirm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ team: myTeam })
+    });
+    const data = await res.json();
+    if (!res.ok) showRetentionError(data.msg || 'Failed to confirm');
+    else showRetentionError('');
+  };
+
+  window.finishMiniRetention = async function() {
+    if (!window.mpState.active || !window.mpState.isHost) return;
+    const res = await fetch('/api/retention/finish', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) showRetentionError(data.msg || 'Cannot finish retention yet');
+    else showRetentionError('');
+  };
 })();
 </script>
 </body>
