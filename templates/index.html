@@ -1573,7 +1573,7 @@
     <div class="header-info">
       <div class="header-stat">ROUND <span id="hdrRound">—</span></div>
       <div class="header-stat">SOLD <span id="hdrSold">0</span></div>
-      <div class="header-stat">REMAINING <span id="hdrRemaining">—</span></div>
+      <div class="header-stat"><span class="lbl-full">REMAINING</span><span class="lbl-short">LEFT</span> <span id="hdrRemaining">—</span></div>
       <div class="header-stat" id="hdrAiStatus" style="display:none">
         <div class="ai-thinking">
           <div class="ai-dot"></div><div class="ai-dot"></div><div class="ai-dot"></div>
@@ -1582,8 +1582,8 @@
       </div>
     </div>
     <div class="header-actions">
-      <button class="btn-header-action" onclick="showSetsView()">📋 VIEW SETS</button>
-      <button class="btn-header-action" onclick="showLiveLog()">📊 LIVE LOG</button>
+      <button class="btn-header-action" onclick="showSetsView()" aria-label="View sets"><span class="hdr-ico">📋</span><span class="hdr-txt"> VIEW SETS</span></button>
+      <button class="btn-header-action" onclick="showLiveLog()" aria-label="Live log"><span class="hdr-ico">📊</span><span class="hdr-txt"> LIVE LOG</span></button>
     </div>
     <div class="user-team-badge">
       <span class="label">YOUR TEAM</span>
@@ -3620,13 +3620,99 @@ init();
     background: #080d14; border: 1px solid rgba(255,255,255,0.08);
     padding: 8px 12px; border-radius: 8px; margin-bottom: 6px;
   }
+  /* ═══ MOBILE POLISH (phones / small tablets) ═══ */
+  .lbl-short, .mp-copy-ico { display: none; }
+  @media (max-width: 900px) {
+    .lbl-full { display: none; }
+    .lbl-short, .mp-copy-ico { display: inline; }
+
+    /* 1 · Room bar: one slim row (Room · timer ........ Pause · Leave) */
+    #mp-room-bar { padding: 5px 10px; gap: 8px; flex-wrap: nowrap; }
+    #mp-room-bar > div:first-child { gap: 6px !important; flex-wrap: nowrap !important; min-width: 0; }
+    #mp-room-bar > div:first-child > button,
+    #mp-room-bar #mp-bar-role,
+    #mp-room-bar #mp-participants { display: none !important; }
+    #mp-room-bar .mp-badge { font-size: 12px; padding: 3px 8px; white-space: nowrap; }
+    #mp-room-bar > div:last-child { margin-left: auto; gap: 6px !important; flex-shrink: 0; }
+    #mp-room-bar .mp-btn { padding: 5px 10px !important; font-size: 12px !important; min-height: 28px; }
+
+    /* 2 · App header: one row (team · stats · icon buttons) */
+    .header { height: auto; min-height: 44px; flex-wrap: nowrap; padding: 6px 10px; gap: 8px; align-items: center; }
+    .header-logo, .header-divider { display: none; }
+    .user-team-badge { order: 0; margin-left: 0; padding: 4px 10px; flex-shrink: 0; }
+    .user-team-badge .label { display: none; }
+    .user-team-badge .team-name { font-size: 20px; line-height: 1; }
+    .header-info { order: 1; flex: 1; width: auto; min-width: 0; border-top: 0; padding-top: 0; justify-content: space-around; gap: 6px; }
+    .header-stat { font-size: 10px; letter-spacing: .5px; white-space: nowrap; }
+    .header-stat span { font-size: 13px; }
+    #hdrAiStatus .ai-thinking span { display: none; }
+    .header-actions { order: 2; margin-left: 0; gap: 6px; flex-shrink: 0; }
+    .btn-header-action { width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .btn-header-action .hdr-txt { display: none; }
+
+    /* 3 · Tabs */
+    .mobile-nav-bar { padding: 5px 8px; gap: 6px; }
+    .mobile-nav-btn { padding: 7px 4px; font-size: 11px; letter-spacing: .3px; white-space: nowrap; border-radius: 8px; }
+
+    /* 4 · Auction stage: compact card so BID / PASS stay on screen */
+    .center-stage { padding: 8px 10px 14px; gap: 8px; justify-content: flex-start; }
+    #playerCardWrap { gap: 8px !important; max-width: 100% !important; }
+    .player-card { max-width: 100%; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+    .player-card-banner { height: 4px; }
+    .player-card-body { padding: 12px; }
+    .player-set-badge { top: 10px; right: 10px; padding: 3px 8px; font-size: 10px; }
+    .player-name { font-size: 26px; line-height: 1; letter-spacing: 1px; margin-bottom: 6px; padding-right: 54px; text-align: left; }
+    .player-card-body:has(.player-photo[style*="block"]) .player-name { padding-right: 108px; }
+    .player-photo, .player-photo-placeholder { width: 44px; height: 44px; top: 10px; right: 56px; border-width: 2px; font-size: 20px; }
+    .player-tags { gap: 4px; margin-bottom: 10px; justify-content: flex-start; }
+    .player-tag { font-size: 10px; padding: 3px 8px; }
+    .player-stats-row { margin-bottom: 10px; gap: 1px; }
+    .player-stat { padding: 6px 4px; }
+    .player-stat-val { font-size: 18px; }
+    .player-stat-lbl { font-size: 9px; }
+    .bid-display { padding: 8px 10px; gap: 2px; border-radius: 10px; }
+    .bid-label { font-size: 10px; letter-spacing: 2px; }
+    .current-bidder-box { min-height: 56px; gap: 14px; padding: 0; }
+    .bidder-team-logo-img { height: 48px; }
+    .bid-amount { font-size: 44px; }
+    .bid-unit { font-size: 16px; }
+    .timer-track { max-width: 100%; height: 5px; }
+    .timer-text { font-size: 11px; height: 16px; letter-spacing: 1.5px; }
+
+    /* 5 · BID / PASS pinned to the bottom of the screen */
+    .controls {
+      position: sticky; bottom: 0; z-index: 20; max-width: 100%; gap: 10px;
+      padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(to top, var(--bg-deep) 70%, transparent);
+    }
+    .btn-bid, .btn-pass { padding: 8px; min-height: 54px; font-size: 22px; letter-spacing: 2px; border-radius: 12px; }
+    .btn-bid::after { font-size: 11px; margin-top: -2px; }
+    .next-player-preview { font-size: 11px; max-width: 100%; }
+    #chatHead { padding: 8px 12px; }
+    /* 6 · Teams tab: compact 2-column grid */
+    .left-panel { padding: 8px; }
+    .left-panel-title { padding: 2px 4px 8px; }
+    #teamsList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .team-card { margin-bottom: 0; padding: 8px 8px 8px 10px; }
+    .team-card-header { margin-bottom: 4px; gap: 4px; }
+    .team-abbr-badge { font-size: 17px; min-width: 0; }
+    .team-budget { font-size: 12px; }
+    .team-card-stats { gap: 8px; font-size: 11px; }
+  }
+  @media (max-width: 380px) {
+    .header-stat { font-size: 9px; }
+    .header-stat span { font-size: 12px; }
+    .player-name { font-size: 23px; }
+    .bid-amount { font-size: 38px; }
+    .mobile-nav-btn { font-size: 10px; }
+  }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
 
 <div id="mp-room-bar">
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <span class="mp-badge">ROOM: <span id="mp-bar-room-id">------</span></span>
+    <span class="mp-badge" onclick="copyRoomId()" style="cursor:pointer;">ROOM: <span id="mp-bar-room-id">------</span><span class="mp-copy-ico"> 📋</span></span>
     <button class="mp-btn secondary" style="padding:3px 8px;font-size:12px;" onclick="copyRoomId()">Copy ID</button>
     <span id="mp-bar-role" style="font-size:13px;font-weight:700;color:#22C55E;"></span>
     <span id="mp-bar-timer" class="mp-badge" style="display:none;">⏱ <span id="mp-timer-val">15</span>s</span>
