@@ -2253,6 +2253,11 @@ async function bringNextPlayer() {
   
   document.getElementById('hdrAiStatus').style.display = 'none';
   
+  if (res.status === 409) {
+    alert(data.msg || 'Auction is paused');
+    return;
+  }
+  
   if (data.status === 'game_over') {
     endAuction();
     return;
@@ -2389,20 +2394,7 @@ function getIncrement(price) {
 async function gameLoop() {
   if (!isRunning) return;
   if (window.mpState && window.mpState.active) {
-    if (!window.mpState.isHost || window.mpState.paused) return;
-    const res = await fetch('/api/poll', {method: 'POST'});
-    const data = await res.json();
-    if (data.action === 'bid') {
-      updateBidUI(data.amount, data.team, data.team_color);
-      const card = document.getElementById(`teamcard-${data.team}`);
-      if (card) { card.classList.remove('bidding'); void card.offsetWidth; card.classList.add('bidding'); }
-      bidLog.unshift({team: data.team, amount: data.amount, color: data.team_color});
-      if (bidLog.length > 10) bidLog.pop();
-      updateBidHistory();
-      if (!userPassed) {
-        document.getElementById('bidBtn').disabled = false;
-      }
-    }
+    // In rooms the SERVER runs AI bidding and broadcasts room_state_update; nothing to poll here.
     return;
   }
   

@@ -3782,9 +3782,33 @@ def room_timer_loop():
         socketio.sleep(1)
         expired_rooms = []
         tick_payloads = []
+        polled_rooms = []
         with rooms_lock:
             for rid in _prune_disconnected_locked():
                 pass
+            # Server-driven AI bidding: independent of any browser tab (no throttling / host sleep issues)
+            for rid, room in list(rooms.items()):
+                gs = room['game_state']
+                if (room['timer_running'] and not room['paused'] and gs.get('current_player')
+                        and not gs.get('rtm_in_progress')):
+                    token = _current_game_state.set(gs)
+                    try:
+                        with app.app_context():
+                            resp = poll_auction()
+                            data = resp.get_json(silent=True) or {}
+                    except Exception as e:
+                        print(f"[room poll error] {rid}: {e}")
+                        data = {}
+                    finally:
+                        _current_game_state.reset(token)
+                    if data.get('action') == 'bid':
+                        room['timer_seconds'] = 15
+                        polled_rooms.append(rid)
+                    else:
+                        humans = get_human_teams(gs)
+                        if humans and humans <= gs.get('_passed_teams', set()):
+                            # every human owner passed and no AI wants it: wrap up quickly
+                            room['timer_seconds'] = min(room['timer_seconds'], 3)
             for rid, room in list(rooms.items()):
                 if room['timer_running'] and not room['paused'] and room['game_state'].get('current_player'):
                     room['timer_seconds'] = max(0, room['timer_seconds'] - 1)
@@ -3792,6 +3816,8 @@ def room_timer_loop():
                     if room['timer_seconds'] <= 0:
                         room['timer_running'] = False
                         expired_rooms.append(rid)
+        for rid in polled_rooms:
+            broadcast_room_state(rid)
         for rid, secs, paused in tick_payloads:
             socketio.emit('timer_tick', {"timer_seconds": secs, "paused": paused}, to=rid)
         for rid in expired_rooms:
@@ -3820,7 +3846,7 @@ def bind_room_context():
             if request.path in HOST_ONLY_PATHS and sid != room['host_sid']:
                 return jsonify({"status": "fail", "msg": "Only the host can control the auction"}), 403
             if room.get('paused'):
-                if request.path == '/api/place_bid':
+                if request.path in ('/api/place_bid', '/api/start_player', '/api/user_pass'):
                     return jsonify({"status": "fail", "msg": "Auction is paused by host"}), 409
                 if request.path == '/api/poll':
                     return jsonify({"action": "wait", "paused": True})
@@ -3844,7 +3870,6 @@ def sync_room_after_request(response):
                     if request.path in {'/api/start_player', '/api/place_bid'} or (request.path == '/api/poll'):
                         room['timer_seconds'] = 15
                         room['timer_running'] = True
-                        room['paused'] = False
                     elif request.path in {'/api/finalize', '/api/reset'}:
                         room['timer_running'] = False
                         room['timer_seconds'] = 15
