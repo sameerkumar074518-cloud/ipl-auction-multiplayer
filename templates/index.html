@@ -1138,6 +1138,26 @@
     color: var(--gold);
   }
 
+  /* ── HOME: teams only + auction-type picker ── */
+  .team-select-card { min-height: 150px; justify-content: center; }
+  .mode-opt {
+    display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    background: var(--bg-elevated); color: var(--text-primary);
+    border: 2px solid var(--border-bright); border-radius: 12px; padding: 14px;
+    cursor: pointer; font-family: 'Rajdhani', sans-serif; transition: border-color .15s, background .15s;
+  }
+  .mode-opt:hover { border-color: var(--gold-dim); }
+  .mode-opt.selected { border-color: var(--gold); background: rgba(232,184,75,0.10); }
+  .mode-opt .mode-ico { font-size: 26px; flex-shrink: 0; }
+  .mode-opt .mode-name { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1.5px; color: var(--gold); line-height: 1.1; }
+  .mode-opt .mode-desc { font-size: 14px; color: var(--text-secondary); font-weight: 500; line-height: 1.25; }
+  .mode-opt .mode-tick { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-bright); flex-shrink: 0; }
+  .mode-opt.selected .mode-tick { border-color: var(--gold); background: var(--gold); box-shadow: inset 0 0 0 4px var(--bg-card); }
+  #modeModal .retained-modal-content { max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
+  #modeModal .mode-title { font-family: 'Bebas Neue', sans-serif; font-size: 30px; letter-spacing: 3px; color: var(--text-primary); text-align: center; padding-right: 20px; }
+  #modeModal .mode-team { text-align: center; font-size: 14px; color: var(--text-secondary); margin-top: -6px; margin-bottom: 4px; }
+  #modeModal .mode-go { margin-top: 6px; width: 100%; max-width: none; }
+
   /* Mobile guard */
   @media (max-width: 900px) {
     body { height: 100dvh; }
@@ -1155,11 +1175,13 @@
     .setup-logo { font-size: 40px; letter-spacing: 6px; margin-bottom: 6px; text-align: center; }
     .setup-sub { font-size: 11px; letter-spacing: 3px; margin-top: -6px; margin-bottom: 8px; }
     .setup-title { font-size: 16px; letter-spacing: 2px; }
-    .team-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-    .team-select-card { min-height: 140px; padding: 12px 8px; gap: 4px; }
-    .team-select-logo { height: 50px; max-width: 80px; }
-    .team-select-card .team-abbr { font-size: 24px; }
+    .team-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .team-select-card { min-height: 104px; padding: 10px 4px; gap: 2px; }
+    .team-select-logo { height: 52px; max-width: 72px; }
+    .team-select-card .team-abbr { font-size: 22px; margin-bottom: 0; }
+    #setupScreen > .btn-start-auction { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
     .btn-start-auction { width: 100%; max-width: 340px; padding: 14px 18px; font-size: 20px; }
+    .mode-opt { padding: 12px; }
 
     /* Header */
     .header { height: auto; flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
@@ -1301,6 +1323,31 @@
       <div id="retFinishStatus" style="font-size:14px; color:#94a3b8; font-weight:600;">Waiting for human owners to confirm...</div>
       <button id="retFinishBtn" class="mp-btn" style="display:none; padding:11px 22px; font-size:15px;" onclick="finishMiniRetention()">🚀 Finish Retention &amp; Start Auction</button>
     </div>
+  </div>
+</div>
+
+<!-- Auction type picker (solo) -->
+<div class="retained-modal" id="modeModal">
+  <div class="retained-modal-content">
+    <button class="retained-modal-close" onclick="closeModeModal()" aria-label="Close">&times;</button>
+    <div class="mode-title">CHOOSE AUCTION TYPE</div>
+    <div class="mode-team" id="modeTeamLine"></div>
+    <button type="button" class="mode-opt selected" data-mode="legacy" onclick="pickSoloMode('legacy')">
+      <span class="mode-ico">🏆</span>
+      <span><div class="mode-name">LEGACY</div><div class="mode-desc">Real 2025 retained squads and remaining purses</div></span>
+      <span class="mode-tick"></span>
+    </button>
+    <button type="button" class="mode-opt" data-mode="mega" onclick="pickSoloMode('mega')">
+      <span class="mode-ico">🔥</span>
+      <span><div class="mode-name">MEGA AUCTION</div><div class="mode-desc">Empty squads, ₹120 Cr purse, all 574 players</div></span>
+      <span class="mode-tick"></span>
+    </button>
+    <button type="button" class="mode-opt" data-mode="mini" onclick="pickSoloMode('mini')">
+      <span class="mode-ico">⚡</span>
+      <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹120 Cr</div></span>
+      <span class="mode-tick"></span>
+    </button>
+    <button type="button" class="btn-start-auction mode-go" id="modeGoBtn" onclick="confirmSoloMode()">START</button>
   </div>
 </div>
 
@@ -1637,6 +1684,23 @@
         <div class="next-player-preview" id="nextPreview"></div>
       </div>
 
+      <!-- Live chat (multiplayer rooms only) -->
+      <div id="chatDock">
+        <button type="button" id="chatHead" aria-expanded="false">
+          <span class="chat-title">💬 CHAT</span>
+          <span class="chat-peek" id="chatPeek">Say something to the room…</span>
+          <span class="chat-badge" id="chatBadge">0</span>
+          <span class="chat-caret">▾</span>
+        </button>
+        <div id="chatBody">
+          <div id="chatList"><div class="chat-empty">No messages yet. Say hi 👋</div></div>
+          <form id="chatForm" autocomplete="off">
+            <input id="chatInput" type="text" maxlength="200" placeholder="Message everyone…" enterkeyhint="send">
+            <button id="chatSend" type="submit">SEND</button>
+          </form>
+        </div>
+      </div>
+
       <!-- Bid history panel -->
       <div class="bid-history-panel" id="bidHistoryPanel" style="display:none;">
         <div class="bid-history-title">Live Bidding</div>
@@ -1769,8 +1833,6 @@ function buildSetupGrid() {
   grid.innerHTML = '';
   TEAM_LIST.forEach(t => {
     const colors = teamColors[t] || {primary: '#fff'};
-    const budget = teamsState[t]?.budget || 0;
-    const retained = RETAINED_COUNTS[t] || 0;
     const card = document.createElement('div');
     card.className = 'team-select-card';
     card.dataset.team = t;
@@ -1788,38 +1850,11 @@ function buildSetupGrid() {
     const teamAbbr = document.createElement('div');
     teamAbbr.className = 'team-abbr';
     teamAbbr.style.color = colors.primary;
-    teamAbbr.style.fontSize = '28px';
     teamAbbr.textContent = t;
-    
-    const teamBudget = document.createElement('div');
-    teamBudget.className = 'team-budget';
-    teamBudget.style.color = colors.primary;
-    teamBudget.style.fontSize = '11px';
-    teamBudget.style.fontWeight = '700';
-    teamBudget.textContent = `${formatAuctionMoney(budget)}`;
-    
-    const teamRetained = document.createElement('div');
-    teamRetained.className = 'team-retained';
-    teamRetained.style.fontSize = '10px';
-    teamRetained.style.marginTop = '-2px';
-    teamRetained.textContent = `${retained} retained`;
-    
-    const viewRetainedBtn = document.createElement('button');
-    viewRetainedBtn.className = 'btn-view-retained';
-    viewRetainedBtn.textContent = 'View Retained';
-    viewRetainedBtn.onclick = function(e) {
-      e.stopPropagation();
-      showRetainedPlayers(t);
-    };
     
     card.appendChild(logoImg);
     card.appendChild(teamAbbr);
-    card.appendChild(teamBudget);
-    card.appendChild(teamRetained);
-    if (retained > 0) {
-      card.appendChild(viewRetainedBtn);
-    }
-    
+
     card.onclick = function(e) {
       e.preventDefault();
       console.log('Team clicked:', t);
@@ -1872,7 +1907,16 @@ async function startAsTeam() {
     alert('Please select a team first!');
     return;
   }
-  
+
+  // Solo play: choose the auction type first, then launch
+  if (!(window.mpState && window.mpState.active)) {
+    openModeModal();
+    return;
+  }
+  return launchAuctionSetup();
+}
+
+async function launchAuctionSetup() {
   // Check network connectivity
   if (!navigator.onLine) {
     alert('No internet connection detected. Please connect to the internet to proceed.');
@@ -1896,6 +1940,56 @@ async function startAsTeam() {
     console.error('Error starting auction:', error);
     alert('Error starting auction. Please try again.');
     return;
+  }
+}
+
+// ── SOLO: AUCTION TYPE PICKER ─────────────────────────────────────────────
+let soloMode = 'legacy';
+function openModeModal() {
+  const line = document.getElementById('modeTeamLine');
+  if (line) line.textContent = 'Playing as ' + userTeam;
+  pickSoloMode(soloMode);
+  document.getElementById('modeModal').style.display = 'flex';
+}
+function closeModeModal() {
+  document.getElementById('modeModal').style.display = 'none';
+}
+function pickSoloMode(mode) {
+  soloMode = mode;
+  document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+}
+async function confirmSoloMode() {
+  const mode = soloMode;
+  const btn = document.getElementById('modeGoBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'STARTING…'; }
+  try {
+    if (mode === 'mini') {
+      // Mini has a retention phase: run it in a private one-person room so the
+      // existing retention screen + server-side AI retentions are reused.
+      closeModeModal();
+      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam);
+      return;
+    }
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode})});
+    if (!r.ok) throw new Error('reset failed');
+    const res = await fetch('/api/init');
+    if (!res.ok) throw new Error('init failed');
+    const data = await res.json();
+    teamsState = data.teams;
+    teamColors = data.team_colors;
+    retainedPlayerNames = {};
+    if (mode === 'legacy') {
+      for (const team in teamsState) {
+        retainedPlayerNames[team] = (teamsState[team].squad || []).slice(0, RETAINED_COUNTS[team] || 0).map(p => p.name);
+      }
+    }
+    closeModeModal();
+    await launchAuctionSetup();
+  } catch (err) {
+    console.error('Error starting solo auction:', err);
+    alert('Could not start the auction. Please try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'START'; }
   }
 }
 
@@ -3406,6 +3500,60 @@ init();
   fill: currentColor;
 }
 
+/* ── LIVE CHAT (multiplayer) ── */
+#chatDock {
+  display: none; width: 100%; max-width: 520px; flex-shrink: 0;
+  background: var(--bg-card); border: 1px solid var(--border-bright);
+  border-radius: 12px; overflow: hidden; position: relative; z-index: 2;
+}
+#chatDock.active { display: flex; flex-direction: column; }
+#chatHead {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer;
+  background: var(--bg-elevated); border: 0; width: 100%; color: var(--text-primary);
+  font-family: 'Rajdhani', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 1px; text-align: left;
+}
+#chatHead .chat-title { flex-shrink: 0; color: var(--gold); }
+#chatHead .chat-peek {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-secondary); font-weight: 500; letter-spacing: 0; font-size: 13px;
+}
+#chatHead .chat-badge {
+  display: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: var(--red); color: #fff; font-size: 12px; line-height: 20px; text-align: center;
+}
+#chatHead .chat-caret { color: var(--text-dim); transition: transform .2s; }
+#chatDock.open #chatHead .chat-caret { transform: rotate(180deg); }
+#chatDock.open #chatHead .chat-peek { display: none; }
+#chatBody { display: none; flex-direction: column; }
+#chatDock.open #chatBody { display: flex; }
+#chatList {
+  height: 190px; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.chat-empty { margin: auto; color: var(--text-dim); font-size: 13px; text-align: center; }
+.chat-msg { font-size: 14px; line-height: 1.3; word-break: break-word; color: var(--text-primary); }
+.chat-msg .chat-who { font-weight: 700; margin-right: 6px; }
+.chat-msg .chat-time { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+.chat-msg.mine .chat-who { color: var(--gold); }
+#chatForm { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); }
+#chatInput {
+  flex: 1; min-width: 0; background: var(--bg-deep); color: var(--text-primary);
+  border: 1px solid var(--border-bright); border-radius: 8px; padding: 10px 12px;
+  font-family: 'Rajdhani', sans-serif; font-size: 16px; /* 16px stops iOS zoom-on-focus */
+}
+#chatInput:focus { outline: none; border-color: var(--gold); }
+#chatSend {
+  background: var(--gold); color: #1a1405; border: 0; border-radius: 8px; padding: 0 16px;
+  font-family: 'Bebas Neue', sans-serif; font-size: 18px; letter-spacing: 1px; cursor: pointer; min-height: 44px;
+}
+@media (min-width: 901px) {
+  .center-stage { overflow-y: auto; justify-content: safe center; }
+}
+@media (max-width: 900px) {
+  #chatDock { max-width: 100%; }
+  #chatList { height: min(34dvh, 220px); }
+}
+
 @media (max-width: 480px) {
   .creator-socials {
     gap: 16px;
@@ -3654,6 +3802,16 @@ init();
     });
   };
 
+  // Solo Mini: private, one-person room (all other franchises stay AI-controlled)
+  window.startSoloMini = function(team) {
+    if (!team) return;
+    window.mpState.name = 'You';
+    window.mpState.team = team;
+    socket.emit('create_room', {
+      name: 'You', team: team, is_public: false, mode: 'mini', room_name: 'Solo Mini Auction'
+    });
+  };
+
   window.joinMpRoomById = function() {
     const info = getUserInputs();
     if (!info) return;
@@ -3734,6 +3892,96 @@ init();
     timerValue = data.timer_seconds;
     if (typeof updateTimerDisplay === 'function') updateTimerDisplay();
   });
+
+  // ── LIVE CHAT ──────────────────────────────────────────────────────────
+  const chat = { open: false, unread: 0, seen: new Set(), lastId: 0 };
+  const $chat = id => document.getElementById(id);
+  const isMobileView = () => window.matchMedia('(max-width: 900px)').matches;
+
+  function chatTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  function chatNearBottom(list) {
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  }
+  function chatAppend(msg, opts) {
+    if (!msg || chat.seen.has(msg.id)) return;
+    chat.seen.add(msg.id);
+    const list = $chat('chatList');
+    const empty = list.querySelector('.chat-empty');
+    if (empty) empty.remove();
+    const stick = chatNearBottom(list) || msg.sid === window.mpState.sid;
+
+    const row = document.createElement('div');
+    row.className = 'chat-msg' + (msg.sid === window.mpState.sid ? ' mine' : '');
+    const who = document.createElement('span');
+    who.className = 'chat-who';
+    let colors = null;
+    try { colors = teamColors[msg.team] && teamColors[msg.team].accent; } catch (e) {}
+    if (colors && msg.sid !== window.mpState.sid) who.style.color = colors;
+    who.textContent = msg.name + (msg.team ? ' · ' + msg.team : '');
+    const body = document.createElement('span');
+    body.textContent = msg.text;                       // textContent = no HTML injection
+    const time = document.createElement('span');
+    time.className = 'chat-time';
+    time.textContent = chatTime(msg.ts);
+    row.append(who, body, time);
+    list.appendChild(row);
+    while (list.children.length > 100) list.removeChild(list.firstChild);
+    if (stick) list.scrollTop = list.scrollHeight;
+
+    $chat('chatPeek').textContent = msg.name + ': ' + msg.text;
+    if (!(opts && opts.silent) && !chat.open && msg.sid !== window.mpState.sid) {
+      chat.unread++;
+      chatRenderBadge();
+    }
+  }
+  function chatRenderBadge() {
+    const b = $chat('chatBadge');
+    b.style.display = chat.unread ? 'inline-block' : 'none';
+    b.textContent = chat.unread > 9 ? '9+' : chat.unread;
+  }
+  function chatSetOpen(open) {
+    chat.open = open;
+    $chat('chatDock').classList.toggle('open', open);
+    $chat('chatHead').setAttribute('aria-expanded', String(open));
+    if (open) {
+      chat.unread = 0; chatRenderBadge();
+      const list = $chat('chatList');
+      requestAnimationFrame(() => {
+        list.scrollTop = list.scrollHeight;
+        $chat('chatDock').scrollIntoView({ block: 'end', behavior: 'smooth' });  // keep input visible on phones
+      });
+    }
+  }
+  function chatActivate() {
+    const dock = $chat('chatDock');
+    if (dock.classList.contains('active')) return;
+    dock.classList.add('active');
+    chatSetOpen(!isMobileView());        // desktop: open, phone: collapsed (keeps screen clean)
+    socket.emit('chat_history');
+  }
+
+  $chat('chatHead').addEventListener('click', () => chatSetOpen(!chat.open));
+  $chat('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $chat('chatInput');
+    const text = input.value.trim();
+    if (!text || !window.mpState.active) return;
+    socket.emit('chat_message', { text });
+    input.value = '';
+    input.focus();                        // keep keyboard open for rapid replies
+  });
+  socket.on('chat_history', (data) => {
+    const list = $chat('chatList');
+    list.innerHTML = '<div class="chat-empty">No messages yet. Say hi 👋</div>';
+    chat.seen.clear();
+    (data.messages || []).forEach(m => chatAppend(m, { silent: true }));
+    list.scrollTop = list.scrollHeight;
+  });
+  socket.on('chat_message', (msg) => { if (window.mpState.active) chatAppend(msg); });
+  socket.on('room_joined', chatActivate);
 
   socket.on('timer_expired', () => {
     if (window.mpState.active && window.mpState.isHost && typeof finalizePlayer === 'function') {
