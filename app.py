@@ -3932,6 +3932,7 @@ def on_create_room(data):
             "timer_running": False,
             "paused": False,
             "created_at": time.time(),
+            "chat": [],
         }
         sid_to_room[request.sid] = room_id
         payload = serialize_room_state(rooms[room_id])
@@ -4026,6 +4027,63 @@ def on_toggle_pause():
         room['paused'] = not room['paused']
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
+
+# ─── LIVE ROOM CHAT ───────────────────────────────────────────────────────────
+CHAT_MAX_LEN = 200
+CHAT_HISTORY_LIMIT = 100
+CHAT_MIN_INTERVAL = 0.6   # seconds between messages per participant (anti-spam)
+
+def _chat_history_payload(room):
+    return {"messages": list(room.get('chat', []))[-CHAT_HISTORY_LIMIT:]}
+
+@socketio.on('chat_history')
+def on_chat_history():
+    room_id = sid_to_room.get(request.sid)
+    if not room_id:
+        return
+    with rooms_lock:
+        room = rooms.get(room_id)
+        if not room or request.sid not in room['participants']:
+            return
+        payload = _chat_history_payload(room)
+    emit('chat_history', payload)
+
+@socketio.on('chat_message')
+def on_chat_message(data):
+    room_id = sid_to_room.get(request.sid)
+    if not room_id:
+        return
+    text = ''
+    if isinstance(data, dict):
+        text = data.get('text') or ''
+    text = ' '.join(str(text).split())[:CHAT_MAX_LEN]   # collapse whitespace, cap length
+    if not text:
+        return
+    with rooms_lock:
+        room = rooms.get(room_id)
+        if not room:
+            return
+        part = room['participants'].get(request.sid)
+        if not part:
+            return
+        now = time.time()
+        if now - part.get('_last_chat', 0) < CHAT_MIN_INTERVAL:
+            return
+        part['_last_chat'] = now
+        room['_chat_seq'] = room.get('_chat_seq', 0) + 1
+        msg = {
+            "id": room['_chat_seq'],
+            "sid": request.sid,
+            "name": part.get('name') or 'Player',
+            "team": part.get('team'),
+            "text": text,
+            "ts": int(now * 1000),
+        }
+        chat = room.setdefault('chat', [])
+        chat.append(msg)
+        if len(chat) > CHAT_HISTORY_LIMIT:
+            del chat[:len(chat) - CHAT_HISTORY_LIMIT]
+    socketio.emit('chat_message', msg, to=room_id)
 
 @socketio.on('disconnect')
 def on_disconnect():
