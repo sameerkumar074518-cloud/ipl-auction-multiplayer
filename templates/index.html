@@ -1609,6 +1609,7 @@
       <button type="button" class="res-tab-btn active" onclick="switchResultsTab('overview', this)">Franchise Overview &amp; Squads</button>
       <button type="button" class="res-tab-btn" onclick="switchResultsTab('sold', this)">All Sold Players</button>
       <button type="button" class="res-tab-btn" onclick="switchResultsTab('unsold', this)">All Unsold Players</button>
+      <button type="button" class="res-tab-btn" onclick="switchResultsTab('trades', this)">Completed Trades</button>
     </div>
 
     <div id="resTabOverview">
@@ -1647,6 +1648,69 @@
       </div>
       <div class="res-table-wrap" id="resUnsoldTableWrap"></div>
     </div>
+
+    <div id="resTabTrades" style="display:none;">
+      <div class="res-table-wrap" id="resTradesTableWrap"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Trade Center Modal -->
+<div class="retained-modal" id="tradeCenterModal">
+  <div class="retained-modal-content res-modal-box">
+    <button class="retained-modal-close" onclick="closeTradeCenter()" aria-label="Close Trade Center">&times;</button>
+    <div class="retained-modal-title">🤝 IPL FRANCHISE TRADE CENTER</div>
+
+    <div id="tradeNotifBanner" class="trd-notif"></div>
+
+    <div class="res-tabs">
+      <button type="button" class="res-tab-btn active" onclick="switchTradeTab('create', this)">Create Offer</button>
+      <button type="button" class="res-tab-btn" id="trdTabIncomingBtn" onclick="switchTradeTab('incoming', this)">Incoming (0)</button>
+      <button type="button" class="res-tab-btn" id="trdTabPendingBtn" onclick="switchTradeTab('pending', this)">Outgoing &amp; Pending (0)</button>
+      <button type="button" class="res-tab-btn" id="trdTabHistoryBtn" onclick="switchTradeTab('history', this)">Trade History (0)</button>
+    </div>
+
+    <div id="trdPaneCreate">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;">
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Your Franchise</label>
+          <input id="trdFromTeam" class="res-input" style="width:100%;" readonly>
+        </div>
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Trade Partner Franchise</label>
+          <select id="trdToTeam" class="res-select" style="width:100%;" onchange="populateTradePlayerDropdowns()"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;">
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Player You Give</label>
+          <select id="trdGivePlayer" class="res-select" style="width:100%;"></select>
+        </div>
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Player You Receive</label>
+          <select id="trdReceivePlayer" class="res-select" style="width:100%;"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Cash Adjustment (Optional)</label>
+          <select id="trdCashDir" class="res-select" style="width:100%;" onchange="toggleTradeCashInput()">
+            <option value="none">No Cash Adjustment (Player Swap)</option>
+            <option value="from_to">Your Franchise Pays Cash</option>
+            <option value="to_from">Partner Franchise Pays Cash</option>
+          </select>
+        </div>
+        <div id="trdCashAmountWrap" style="display:none;">
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Cash Amount (₹ in Lakhs, e.g. 200 = ₹2 Cr)</label>
+          <input id="trdCashAmount" type="number" min="0" step="25" value="0" class="res-input" style="width:100%;">
+        </div>
+      </div>
+      <button type="button" class="res-dl-btn" style="width:100%;padding:11px;font-size:15px;" onclick="submitTradeOffer()">🤝 Send Trade Offer</button>
+    </div>
+
+    <div id="trdPaneIncoming" style="display:none;"></div>
+    <div id="trdPanePending" style="display:none;"></div>
+    <div id="trdPaneHistory" style="display:none;"></div>
   </div>
 </div>
 
@@ -1673,6 +1737,7 @@
     </div>
     <div class="header-actions">
       <button id="soundToggleBtn" class="btn-header-action" onclick="toggleAuctionSound()" aria-label="Toggle auction sound" aria-pressed="true" title="Auction Sound: ON"><span class="hdr-ico" id="soundToggleIcon">🔊</span><span class="hdr-txt" id="soundToggleText"> SOUND</span></button>
+      <button id="tradeCenterBtn" class="btn-header-action" onclick="openTradeCenter()" aria-label="Trade Center" title="Trade Center"><span class="hdr-ico">🤝</span><span class="hdr-txt"> TRADE</span><span id="tradePendingBadge" style="display:none;margin-left:4px;background:#EF4444;color:#fff;border-radius:999px;padding:0 5px;font-size:10px;">0</span></button>
       <button class="btn-header-action" onclick="showSetsView()" aria-label="View sets"><span class="hdr-ico">📋</span><span class="hdr-txt"> VIEW SETS</span></button>
       <button class="btn-header-action" onclick="showLiveLog()" aria-label="Live log"><span class="hdr-ico">📊</span><span class="hdr-txt"> LIVE LOG</span></button>
     </div>
@@ -3368,6 +3433,7 @@ function endAuction() {
       <div style="margin-top:20px; font-size:16px; color:#94A3B8;">View complete franchise squads, sold/unsold lists, and CSV reports</div>
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
         <button class="btn-bring-player" onclick="openResultsDashboard()">📊 VIEW AUCTION RESULTS</button>
+        <button class="btn-bring-player" style="background:rgba(232,184,75,0.16); color:var(--gold); border:1px solid var(--gold);" onclick="openTradeCenter()">🤝 TRADE CENTER</button>
         <button class="btn-bring-player" style="background:#1E293B; color:#E2E8F0; border:1px solid rgba(255,255,255,0.2);" onclick="resetGame()">RESTART AUCTION</button>
       </div>
     `;
@@ -3408,6 +3474,7 @@ function switchResultsTab(tab, btn) {
   document.getElementById('resTabOverview').style.display = tab === 'overview' ? 'block' : 'none';
   document.getElementById('resTabSold').style.display = tab === 'sold' ? 'block' : 'none';
   document.getElementById('resTabUnsold').style.display = tab === 'unsold' ? 'block' : 'none';
+  document.getElementById('resTabTrades').style.display = tab === 'trades' ? 'block' : 'none';
 }
 
 function populateResultsTeamFilter(data) {
@@ -3439,6 +3506,40 @@ function renderResultsDashboard() {
   renderFranchiseResultsSection();
   renderSoldPlayersTable();
   renderUnsoldPlayersTable();
+  renderCompletedTradesTable();
+}
+
+function renderCompletedTradesTable() {
+  const d = _latestResultsData;
+  const wrap = document.getElementById('resTradesTableWrap');
+  if (!d || !wrap) return;
+  const rows = (d.trades || []).filter(t => t.status === 'accepted' && t.completed);
+  if (!rows.length) {
+    wrap.innerHTML = '<div style="padding:18px;text-align:center;color:#94A3B8;">No completed player trades yet.</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table class="res-table">
+      <thead><tr><th>Trade ID</th><th>Franchise A</th><th>Gave</th><th>Franchise B</th><th>Gave</th><th>Cash Adjustment</th><th>Phase</th><th>Time</th></tr></thead>
+      <tbody>
+        ${rows.map(t => {
+          const cashTxt = !t.cash_amount ? 'None' : (t.cash_direction === 'from_to'
+            ? `${t.from_team} paid ${formatAuctionMoney(t.cash_amount)}`
+            : `${t.to_team} paid ${formatAuctionMoney(t.cash_amount)}`);
+          return `<tr>
+            <td><strong>${t.trade_id}</strong></td>
+            <td style="font-weight:700;">${t.from_team}</td>
+            <td>${t.give_player?.name || ''}</td>
+            <td style="font-weight:700;">${t.to_team}</td>
+            <td>${t.receive_player?.name || ''}</td>
+            <td style="color:var(--gold);">${cashTxt}</td>
+            <td><span class="res-badge">${t.post_auction ? 'Post-Auction' : 'In-Auction'}</span></td>
+            <td>${t.updated_at || t.created_at || ''}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
 }
 
 function renderFranchiseResultsSection() {
@@ -3590,6 +3691,225 @@ async function downloadResultsCsv(type) {
     setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
   } catch (e) {
     console.error('CSV export error:', e);
+  }
+}
+
+// ── TRADE CENTER UI ───────────────────────────────────────────────────────
+let _tradeCenterState = { trades: [], teams: {}, actor_team: null, is_host: false };
+
+function showTradeNotif(msg, isOk) {
+  const el = document.getElementById('tradeNotifBanner');
+  if (!el) return;
+  if (!msg) { el.className = 'trd-notif'; el.textContent = ''; return; }
+  el.className = 'trd-notif ' + (isOk ? 'ok' : 'err');
+  el.textContent = msg;
+}
+
+async function openTradeCenter() {
+  const modal = document.getElementById('tradeCenterModal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  showTradeNotif('', true);
+  await refreshTradeCenter();
+}
+
+function closeTradeCenter() {
+  const modal = document.getElementById('tradeCenterModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function switchTradeTab(tab, btn) {
+  document.querySelectorAll('#tradeCenterModal .res-tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('trdPaneCreate').style.display = tab === 'create' ? 'block' : 'none';
+  document.getElementById('trdPaneIncoming').style.display = tab === 'incoming' ? 'block' : 'none';
+  document.getElementById('trdPanePending').style.display = tab === 'pending' ? 'block' : 'none';
+  document.getElementById('trdPaneHistory').style.display = tab === 'history' ? 'block' : 'none';
+}
+
+function toggleTradeCashInput() {
+  const dir = document.getElementById('trdCashDir')?.value || 'none';
+  const wrap = document.getElementById('trdCashAmountWrap');
+  if (wrap) wrap.style.display = dir === 'none' ? 'none' : 'block';
+}
+
+async function refreshTradeCenter() {
+  try {
+    const res = await fetch('/api/trades');
+    const data = await res.json();
+    if (data.status === 'ok') {
+      _tradeCenterState = data;
+      if (data.teams && typeof updateTeamsUI === 'function') updateTeamsUI(data.teams);
+      renderTradeCenter();
+    }
+  } catch (e) {
+    console.error('Failed to load trades:', e);
+  }
+}
+
+function populateTradePlayerDropdowns() {
+  const fromTeam = document.getElementById('trdFromTeam')?.value;
+  const toTeam = document.getElementById('trdToTeam')?.value;
+  const giveSel = document.getElementById('trdGivePlayer');
+  const recSel = document.getElementById('trdReceivePlayer');
+  const teams = _tradeCenterState.teams || teamsState || {};
+  if (giveSel) {
+    const sq = (teams[fromTeam]?.squad) || [];
+    giveSel.innerHTML = sq.length
+      ? sq.map(p => `<option value="${p.name}">${p.name} (${p.role}, ${formatAuctionMoney(p.price)}${p.is_overseas ? ', OS' : ''})</option>`).join('')
+      : '<option value="">No players in squad</option>';
+  }
+  if (recSel) {
+    const sq = (teams[toTeam]?.squad) || [];
+    recSel.innerHTML = sq.length
+      ? sq.map(p => `<option value="${p.name}">${p.name} (${p.role}, ${formatAuctionMoney(p.price)}${p.is_overseas ? ', OS' : ''})</option>`).join('')
+      : '<option value="">No players in squad</option>';
+  }
+}
+
+function _formatTradeCashLabel(t) {
+  if (!t.cash_amount) return 'No Cash Adjustment';
+  const amt = formatAuctionMoney(t.cash_amount);
+  return t.cash_direction === 'from_to'
+    ? `${t.from_team} pays ${t.to_team} ${amt}`
+    : `${t.to_team} pays ${t.from_team} ${amt}`;
+}
+
+function _renderTradeCardHtml(t, myTeam, mode) {
+  const g = t.give_player || {};
+  const r = t.receive_player || {};
+  let actionsHtml = '';
+  if (t.status === 'pending') {
+    if (mode === 'incoming' || (myTeam && t.to_team === myTeam)) {
+      actionsHtml += `<button type="button" class="trd-btn accept" onclick="respondTrade('${t.trade_id}','accept')">✓ Accept Trade</button>`;
+      actionsHtml += `<button type="button" class="trd-btn reject" onclick="respondTrade('${t.trade_id}','reject')">✗ Reject</button>`;
+    }
+    if (myTeam && t.from_team === myTeam) {
+      actionsHtml += `<button type="button" class="trd-btn cancel" onclick="cancelTrade('${t.trade_id}')">Cancel Offer</button>`;
+    }
+  }
+  return `
+    <div class="trd-card">
+      <div class="trd-card-top">
+        <div>
+          <strong style="color:var(--gold);">${t.trade_id}</strong>
+          <span style="font-size:12px;color:#94A3B8;margin-left:8px;">${t.created_at || ''}</span>
+          ${t.post_auction ? '<span class="res-badge" style="margin-left:6px;">Post-Auction</span>' : ''}
+        </div>
+        <span class="trd-status ${t.status}">${t.status}</span>
+      </div>
+      <div class="trd-swap-row">
+        <div class="trd-side">
+          <div style="font-size:11px;color:#94A3B8;">${t.from_team} gives</div>
+          <div style="font-weight:700;font-size:15px;">${g.name || ''}</div>
+          <div style="font-size:12px;color:#94A3B8;">${g.role || ''} • ${formatAuctionMoney(g.price || 0)}${g.is_overseas ? ' • 🌍 OS' : ''}</div>
+        </div>
+        <div style="text-align:center;font-size:18px;color:var(--gold);">⇄</div>
+        <div class="trd-side">
+          <div style="font-size:11px;color:#94A3B8;">${t.to_team} gives</div>
+          <div style="font-weight:700;font-size:15px;">${r.name || ''}</div>
+          <div style="font-size:12px;color:#94A3B8;">${r.role || ''} • ${formatAuctionMoney(r.price || 0)}${r.is_overseas ? ' • 🌍 OS' : ''}</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#CBD5E1;">💰 Cash: <strong style="color:var(--gold);">${_formatTradeCashLabel(t)}</strong> • By: ${t.created_by || 'Owner'}</div>
+      ${actionsHtml ? `<div class="trd-actions">${actionsHtml}</div>` : ''}
+    </div>
+  `;
+}
+
+function updateTradeBadgeCount(trades, myTeam) {
+  const badge = document.getElementById('tradePendingBadge');
+  if (!badge) return;
+  const incomingCount = (trades || []).filter(t => t.status === 'pending' && myTeam && t.to_team === myTeam).length;
+  badge.textContent = incomingCount;
+  badge.style.display = incomingCount > 0 ? 'inline-block' : 'none';
+}
+
+function renderTradeCenter() {
+  const myTeam = _tradeCenterState.actor_team || (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || userTeam;
+  const trades = _tradeCenterState.trades || [];
+  updateTradeBadgeCount(trades, myTeam);
+
+  const fromEl = document.getElementById('trdFromTeam');
+  const toEl = document.getElementById('trdToTeam');
+  if (fromEl) fromEl.value = myTeam || 'NO FRANCHISE';
+  if (toEl) {
+    const cur = toEl.value;
+    const partners = TEAM_LIST.filter(t => t !== myTeam);
+    toEl.innerHTML = partners.map(t => `<option value="${t}">${t} — ${TEAM_FULL_NAMES[t] || t}</option>`).join('');
+    if (cur && partners.includes(cur)) toEl.value = cur;
+  }
+  populateTradePlayerDropdowns();
+
+  const incoming = trades.filter(t => t.status === 'pending' && myTeam && t.to_team === myTeam);
+  const pendingAll = trades.filter(t => t.status === 'pending');
+  const history = trades.filter(t => t.status !== 'pending');
+
+  const incBtn = document.getElementById('trdTabIncomingBtn');
+  const penBtn = document.getElementById('trdTabPendingBtn');
+  const hisBtn = document.getElementById('trdTabHistoryBtn');
+  if (incBtn) incBtn.textContent = `Incoming (${incoming.length})`;
+  if (penBtn) penBtn.textContent = `Outgoing & Pending (${pendingAll.length})`;
+  if (hisBtn) hisBtn.textContent = `Trade History (${history.length})`;
+
+  const incEl = document.getElementById('trdPaneIncoming');
+  const penEl = document.getElementById('trdPanePending');
+  const hisEl = document.getElementById('trdPaneHistory');
+  if (incEl) incEl.innerHTML = incoming.length ? incoming.map(t => _renderTradeCardHtml(t, myTeam, 'incoming')).join('') : '<div style="padding:18px;text-align:center;color:#94A3B8;">No incoming trade offers.</div>';
+  if (penEl) penEl.innerHTML = pendingAll.length ? pendingAll.map(t => _renderTradeCardHtml(t, myTeam, 'pending')).join('') : '<div style="padding:18px;text-align:center;color:#94A3B8;">No pending trade offers.</div>';
+  if (hisEl) hisEl.innerHTML = history.length ? history.map(t => _renderTradeCardHtml(t, myTeam, 'history')).join('') : '<div style="padding:18px;text-align:center;color:#94A3B8;">No completed or closed trades yet.</div>';
+}
+
+async function submitTradeOffer() {
+  const fromTeam = document.getElementById('trdFromTeam')?.value;
+  const toTeam = document.getElementById('trdToTeam')?.value;
+  const givePlayer = document.getElementById('trdGivePlayer')?.value;
+  const receivePlayer = document.getElementById('trdReceivePlayer')?.value;
+  const cashDir = document.getElementById('trdCashDir')?.value || 'none';
+  const cashAmount = cashDir === 'none' ? 0 : (parseInt(document.getElementById('trdCashAmount')?.value || '0', 10) || 0);
+  try {
+    const res = await fetch('/api/trades/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from_team: fromTeam, to_team: toTeam, give_player: givePlayer, receive_player: receivePlayer, cash_direction: cashDir, cash_amount: cashAmount })
+    });
+    const data = await res.json();
+    showTradeNotif(data.msg || (data.status === 'success' ? 'Trade offer sent.' : 'Trade failed.'), data.status === 'success');
+    await refreshTradeCenter();
+  } catch (e) {
+    showTradeNotif('Network error sending trade offer.', false);
+  }
+}
+
+async function respondTrade(tradeId, decision) {
+  try {
+    const res = await fetch('/api/trades/respond', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trade_id: tradeId, decision })
+    });
+    const data = await res.json();
+    showTradeNotif(data.msg || 'Trade updated.', data.status === 'success');
+    await refreshTradeCenter();
+    const resModal = document.getElementById('resultsDashboardModal');
+    if (resModal && resModal.style.display === 'flex') openResultsDashboard();
+  } catch (e) {
+    showTradeNotif('Network error responding to trade.', false);
+  }
+}
+
+async function cancelTrade(tradeId) {
+  try {
+    const res = await fetch('/api/trades/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trade_id: tradeId })
+    });
+    const data = await res.json();
+    showTradeNotif(data.msg || 'Trade cancelled.', data.status === 'success');
+    await refreshTradeCenter();
+  } catch (e) {
+    showTradeNotif('Network error cancelling trade.', false);
   }
 }
 
@@ -4387,6 +4707,44 @@ init();
     .res-franchise-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .res-dl-btn, .res-tab-btn { flex: 1; text-align: center; min-height: 40px; }
   }
+  /* ═══ TRADE CENTER ═══ */
+  .trd-card {
+    background: var(--bg-card); border: 1px solid var(--border-bright); border-radius: 10px;
+    padding: 12px; margin-bottom: 10px;
+  }
+  .trd-card-top {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+  }
+  .trd-swap-row {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin-bottom: 8px;
+  }
+  .trd-side {
+    background: var(--bg-deep); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  }
+  .trd-status {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+  }
+  .trd-status.pending { background: rgba(232,184,75,0.2); color: var(--gold); }
+  .trd-status.accepted { background: rgba(34,197,94,0.2); color: #22C55E; }
+  .trd-status.rejected, .trd-status.cancelled, .trd-status.expired { background: rgba(239,68,68,0.18); color: #EF4444; }
+  .trd-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .trd-btn {
+    border: none; border-radius: 8px; padding: 9px 14px; font-family: 'Rajdhani', sans-serif;
+    font-weight: 700; font-size: 13px; cursor: pointer; min-height: 40px;
+  }
+  .trd-btn.accept { background: #16A34A; color: #fff; }
+  .trd-btn.reject { background: #DC2626; color: #fff; }
+  .trd-btn.cancel { background: #334155; color: #F1F5F9; }
+  .trd-notif {
+    display: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; font-weight: 600;
+  }
+  .trd-notif.ok { display: block; background: rgba(34,197,94,0.16); border: 1px solid #22C55E; color: #86EFAC; }
+  .trd-notif.err { display: block; background: rgba(239,68,68,0.16); border: 1px solid #EF4444; color: #FCA5A5; }
+  @media (max-width: 900px) {
+    .trd-swap-row { grid-template-columns: 1fr; gap: 6px; }
+    .trd-actions .trd-btn { flex: 1; }
+  }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
@@ -4515,6 +4873,7 @@ init();
       options.headers = Object.assign({}, options.headers || {}, {
         'X-Room-Id': window.mpState.roomId,
         'X-Participant-Id': window.mpState.sid || socket.id,
+        'X-Participant-Token': window.mpState.token || '',
         'X-Team': window.mpState.team || ''
       });
     }
@@ -4580,15 +4939,19 @@ init();
       el.innerHTML = '<div style="color:#64748b;">No public rooms live right now. Create one!</div>';
       return;
     }
-    el.innerHTML = data.rooms.map(r => `
+    el.innerHTML = data.rooms.map(r => {
+      const avail = typeof r.available_count === 'number' ? r.available_count : 10;
+      const isFull = avail <= 0;
+      return `
       <div class="mp-public-item">
         <div>
           <div style="font-weight:700;color:#fff;">${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
-          <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online</div>
+          <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online • ${avail}/10 franchises open</div>
         </div>
-        <button class="mp-btn" style="padding:5px 12px;font-size:13px;" onclick="joinPublicRoom('${r.room_id}')">Join</button>
+        <button class="mp-btn" style="padding:5px 12px;font-size:13px;${isFull ? 'opacity:0.45;cursor:not-allowed;' : ''}" ${isFull ? 'disabled' : ''} onclick="joinPublicRoom('${r.room_id}')">${isFull ? 'Full' : 'Join'}</button>
       </div>
-    `).join('');
+    `;
+    }).join('');
   });
 
   function getUserInputs() {
@@ -4854,6 +5217,17 @@ init();
     AuctionSound.playFromEvent(data.type, data.event_id);
   });
 
+  socket.on('trade_notification', (data) => {
+    if (!window.mpState || !window.mpState.active || !data) return;
+    if (typeof showTradeNotif === 'function') {
+      showTradeNotif(data.msg, data.kind !== 'rejected' && data.kind !== 'cancelled');
+    }
+    const modal = document.getElementById('tradeCenterModal');
+    if (modal && modal.style.display === 'flex' && typeof refreshTradeCenter === 'function') {
+      refreshTradeCenter();
+    }
+  });
+
   function renderMpRoomState(payload) {
     window.mpState.paused = !!payload.paused;
     if (window.mpState.team && typeof userTeam !== 'undefined' && userTeam !== window.mpState.team) {
@@ -4907,6 +5281,19 @@ init();
         updateTeamsUI(auction.teams);
         if (typeof updateOverviewTable === 'function') updateOverviewTable();
       } catch(e) {}
+    }
+    if (Array.isArray(auction.trades)) {
+      _tradeCenterState.trades = auction.trades;
+      _tradeCenterState.teams = auction.teams || _tradeCenterState.teams;
+      _tradeCenterState.actor_team = window.mpState.team || null;
+      _tradeCenterState.is_host = !!window.mpState.isHost;
+      if (typeof updateTradeBadgeCount === 'function') {
+        updateTradeBadgeCount(auction.trades, window.mpState.team);
+      }
+      const trdModal = document.getElementById('tradeCenterModal');
+      if (trdModal && trdModal.style.display === 'flex' && typeof renderTradeCenter === 'function') {
+        renderTradeCenter();
+      }
     }
 
     // Mini Auction: Retention Phase

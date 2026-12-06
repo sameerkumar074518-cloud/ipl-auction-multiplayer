@@ -444,6 +444,7 @@ MEGA_RTM_MAX_CAPPED = 5       # max capped players via RTM
 MEGA_RTM_MAX_UNCAPPED = 2     # max uncapped players via RTM (must be Indian)
 
 retention_lock = threading.RLock()
+trade_lock = threading.RLock()
 
 REQUIRED_PLAYER_FIELDS = ("id", "set", "set_no", "name", "country", "role", "base_price",
                           "is_overseas", "is_capped", "bat_style", "bowl_style", "stats", "age")
@@ -746,6 +747,14 @@ def is_human_team(gs, team):
     if gs.get("_is_multiplayer_room"):
         return team in get_human_teams(gs)
     return team == gs.get("user_team") or team in gs.get("_human_teams", set())
+
+def _is_ai_controlled_team(gs, team):
+    """True when AI should bid for `team`: either unclaimed/AI, or owner is temporarily disconnected."""
+    if not team:
+        return False
+    if team in gs.get("_disconnected_ai_teams", set()):
+        return True
+    return not is_human_team(gs, team)
 
 
 def _retention_reserve_warning(retained_count, remaining_purse):
@@ -1090,6 +1099,10 @@ def create_fresh_game_state(mode="legacy"):
         "_prev_bidder": None,  # For tracking bidding battles
         "_battle_stall_rounds": 0,  # Counter for battle stalls
         "_human_teams": set(),  # Teams controlled by human players in multiplayer
+        "_disconnected_ai_teams": set(),  # Disconnected human franchises temporarily managed by AI
+        "_fallback_ai_valuations": {},
+        "trades": [],
+        "trade_seq": 0,
     }
     state["auction_mode"] = mode
     if mode == "mega":
@@ -1963,35 +1976,37 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
 
     PERSONALITY_MULT = {
         'ultra_aggressive_big_spender': 1.25,
-        'emotional_fan_driven': 1.18,
+        'ultra_aggressive_unbalanced': 1.22,
+        'marquee_unbalanced': 1.18,
         'aggressive_rebuild': 1.15,
-        'conservative_experienced': 1.0,
-        'analytics_balanced': 1.05,
-        'moneyball_disciplined': 0.98,
-        'budget_champion': 1.0,
+        'ex_player_loyalty': 1.10,
+        'balanced_aggressive': 1.05,
+        'conservative_experienced': 0.98,
+        'balanced_budget_friendly': 0.96,
         'budget_snipers': 0.85,
-        'extreme_budget_save': 0.8,
+        'extreme_budget_save': 0.82,
+        'emotional_fan_driven': 1.15,
+        'analytics_balanced': 1.05,
+        'moneyball_disciplined': 0.96,
+        'budget_champion': 1.0,
         'overseas_saturated': 0.95,
     }
 
-    for ctx in teams_context:
-        team = ctx['team']
-        t_data = game_state['teams'][team]
-        sa = team_analyses[team]
+    def _compute_team_fallback_val(team, t_data, sa):
         strat = TEAM_STRATEGIES[team]
         budget = t_data['budget']
-        remaining_slots = ctx['remaining_spots']
+        remaining_slots = 25 - sa['total']
         style = strat['bidding_style']
-
         if remaining_slots <= 0 or budget < bp:
-            default_result[team] = 0
-            continue
+            return 0
+        if player['is_overseas'] and sa['overseas'] >= 8:
+            return 0
+        if team == 'SRH' and player['is_overseas']:
+            return 0
 
         personality = PERSONALITY_MULT.get(style, 1.0)
-
-        # Budget availability multiplier
         initial_budget = INITIAL_BUDGETS.get(team, 6000)
-        budget_pct_remaining = budget / initial_budget
+        budget_pct_remaining = budget / max(initial_budget, 1)
         if budget_pct_remaining > 0.7:
             budget_mult = 1.15
         elif budget_pct_remaining > 0.5:
@@ -2001,33 +2016,55 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         else:
             budget_mult = 0.6
 
-        # Squad completion urgency
+        # Role-need & squad composition multiplier
+        xi_score = player_fits_xi_need(player, sa, team)
+        need_mult = 1.18 if xi_score >= 2.0 else (1.06 if xi_score >= 1.0 else (0.88 if xi_score < 0.5 else 1.0))
+
+        # Capped vs Uncapped balance + early-set purse pacing
+        squad_list = t_data.get('squad', [])
+        capped_cnt = sum(1 for sp in squad_list if sp.get('is_capped'))
+        uncapped_cnt = len(squad_list) - capped_cnt
+        cap_mult = 1.0
+        if not player.get('is_capped') and uncapped_cnt < 4 and sa['total'] >= 8:
+            cap_mult = 1.12
+        elif player.get('is_capped') and style in ('budget_snipers', 'extreme_budget_save', 'balanced_budget_friendly') and p_set_no <= 2 and xi_score < 1.5:
+            cap_mult = 0.85
+
         slots_to_18 = max(0, 18 - sa['total'])
         completion_mult = 1.15 if slots_to_18 > 5 else (1.05 if slots_to_18 > 0 else 1.0)
-
-        val = int(market_value * personality * budget_mult * completion_mult)
-
-        # Random variance
+        val = int(market_value * personality * budget_mult * completion_mult * need_mult * cap_mult)
         variance = random.uniform(0.80, 1.15) if p_set_no <= 2 else (random.uniform(0.82, 1.12) if p_set_no <= 4 else random.uniform(0.88, 1.08))
         val = int(val * variance)
 
-        # Safety: tiered reserve per slot based on squad size
         _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
         safety_reserve = slots_to_18 * _reserve_mult
         if budget - safety_reserve < bp:
-            default_result[team] = 0
-            continue
+            return 0
         safe_max = budget - safety_reserve
         if remaining_slots > 1:
             safe_max = min(safe_max, budget - (remaining_slots - 1) * _reserve_mult)
-        # Realistic per-player cap based on set & purse
         set_cap = 2000 if p_set_no <= 2 else (1000 if player.get('is_capped') else 400)
         purse_cap = max(bp, int(budget * 0.45)) if p_set_no <= 2 else max(bp, int(budget * 0.30))
         val = min(val, safe_max, budget, set_cap, purse_cap)
-        default_result[team] = max(0, int(val))
+        return max(0, int(val))
+
+    # Precompute strategic fallback valuations for ALL teams (enables seamless AI takeover on disconnect)
+    all_fallbacks = {}
+    for team, t_data in game_state['teams'].items():
+        sa = team_analyses.get(team) or analyse_squad(team)
+        all_fallbacks[team] = _compute_team_fallback_val(team, t_data, sa)
+    game_state['_fallback_ai_valuations'] = all_fallbacks
+
+    for ctx in teams_context:
+        team = ctx['team']
+        t_data = game_state['teams'][team]
+        sa = team_analyses[team]
+        budget = t_data['budget']
+        remaining_slots = ctx['remaining_spots']
+        default_result[team] = all_fallbacks.get(team, 0)
 
         if default_result[team] > 0:
-            print(f"  [{team}] MV:₹{market_value}L × pers:{personality} × budg:{budget_mult} × comp:{completion_mult:.1f} × var:{variance:.2f} → ₹{default_result[team]}L")
+            print(f"  [{team}] MV:₹{market_value}L | strat:{TEAM_STRATEGIES[team]['bidding_style']} → ₹{default_result[team]}L")
 
     
     # ── Call LLM ──
@@ -2351,11 +2388,15 @@ def poll_auction():
 
     # ── Find valid AI bidders ──
     candidates = []
-    for team, max_val in game_state['ai_valuations'].items():
+    fallbacks = game_state.get('_fallback_ai_valuations', {})
+    for team in game_state['teams']:
         if team == current_bidder:
             continue
-        if is_human_team(game_state, team):
+        if not _is_ai_controlled_team(game_state, team):
             continue
+        max_val = game_state['ai_valuations'].get(team, 0)
+        if max_val <= 0 and team in game_state.get('_disconnected_ai_teams', set()):
+            max_val = fallbacks.get(team, 0)
         
         t_data = game_state['teams'][team]
         p      = game_state['current_player']
@@ -2381,8 +2422,8 @@ def poll_auction():
     
     # ── SQUAD COMPLETION FALLBACK: Only for opening bid if no AI wanted player at base price ──
     if not candidates and current_bidder is None:
-        for team in game_state['ai_valuations']:
-            if is_human_team(game_state, team):
+        for team in game_state['teams']:
+            if not _is_ai_controlled_team(game_state, team):
                 continue
             
             t_data = game_state['teams'][team]
@@ -2418,17 +2459,22 @@ def poll_auction():
         adjusted_candidates.append((team, eagerness, closeness_to_max))
 
     if current_bidder is None:
-        # First bid on a player — someone should step in immediately
-        bid_chance = 0.95
+        # First bid on a player — slight variable delay so not every player gets instant 0ms bid
+        bid_chance = 0.88
     else:
-        # Use the MOST EAGER team's headroom to set bid pace.
-        # The team with the most room should drive the auction forward.
+        best_team, _, _ = max(adjusted_candidates, key=lambda x: x[2])
+        best_style = TEAM_STRATEGIES.get(best_team, {}).get('bidding_style', '')
+        style_pace = {
+            'ultra_aggressive_big_spender': 0.08,
+            'ultra_aggressive_unbalanced': 0.07,
+            'aggressive_rebuild': 0.05,
+            'marquee_unbalanced': 0.04,
+            'budget_snipers': -0.10,
+            'extreme_budget_save': -0.08,
+            'conservative_experienced': -0.04,
+        }.get(best_style, 0.0)
         best_closeness = max(c for _, _, c in adjusted_candidates)
-        # best_closeness ~1.0 (plenty of room)  → bid_chance ~0.93
-        # best_closeness ~0.3 (near max)         → bid_chance ~0.75
-        # best_closeness ~0.0 (at absolute max)  → bid_chance ~0.62
-        # This ensures teams reliably bid to 90-95% of their valuation.
-        bid_chance = 0.62 + (best_closeness * 0.31)
+        bid_chance = max(0.45, min(0.95, 0.62 + (best_closeness * 0.31) + style_pace))
 
     if random.random() > bid_chance:
         return jsonify({"action": "wait"})
@@ -3445,6 +3491,10 @@ def reset_game():
     game_state['rtm_eligible_team']  = None
     game_state['rtm_highest_bidder'] = None
     game_state['rtm_highest_bid']    = 0
+    game_state['_disconnected_ai_teams'] = set()
+    game_state['_fallback_ai_valuations'] = {}
+    game_state['trades']             = []
+    game_state['trade_seq']          = 0
     return jsonify({"status": "reset_ok"})
 
 
@@ -3885,6 +3935,7 @@ def _build_auction_results_payload(gs):
         "franchises": franchises,
         "sold_players": sold_players,
         "unsold_players": unsold_players,
+        "trades": list(gs.get('trades', [])),
     }
 
 @app.route('/api/auction_results', methods=['GET'])
@@ -3952,6 +4003,358 @@ def api_export_results():
         mimetype='text/csv',
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
+
+# ─── PLAYER TRADE SYSTEM ─────────────────────────────────────────────────────
+
+def _resolve_trade_actor(gs):
+    """Resolve (room_id, actor_team, actor_name, is_host, error_response) using existing room auth."""
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    if room_id:
+        sid = request.headers.get('X-Participant-Id')
+        token = (request.headers.get('X-Participant-Token') or '').strip()
+        with rooms_lock:
+            room = rooms.get(room_id)
+            if not room:
+                return None, None, None, False, (jsonify({"status": "fail", "msg": "Room not found"}), 404)
+            part = room['participants'].get(sid)
+            if not part:
+                return None, None, None, False, (jsonify({"status": "fail", "msg": "Participant not seated in this room"}), 403)
+            expected_tok = part.get('participant_token')
+            if expected_tok and token != expected_tok:
+                return None, None, None, False, (jsonify({"status": "fail", "msg": "Participant authentication failed"}), 403)
+            return room_id, part.get('team'), (part.get('name') or 'Player'), (sid == room['host_sid']), None
+    return None, gs.get('user_team'), 'You', True, None
+
+def _find_squad_player(squad, player_name):
+    target = _normalize_player_name(player_name)
+    for idx, sp in enumerate(squad):
+        if _normalize_player_name(sp.get('name')) == target:
+            return idx, sp
+    return -1, None
+
+def _validate_trade_offer(gs, from_team, to_team, give_name, receive_name, cash_amount, cash_direction, ignore_trade_id=None):
+    """Validate all trade rules before creation and before atomic execution."""
+    teams = gs.get('teams', {})
+    if not from_team or not to_team or from_team not in teams or to_team not in teams:
+        return None, "Both franchises must be valid."
+    if from_team == to_team:
+        return None, "Cannot trade with the same franchise."
+    if not give_name or not receive_name:
+        return None, "Both franchises must exchange a player (pure cash transfers are not allowed)."
+
+    if isinstance(cash_amount, bool) or not isinstance(cash_amount, (int, float)):
+        return None, "Invalid cash adjustment amount."
+    cash_amount = int(cash_amount)
+    if cash_amount < 0:
+        return None, "Cash adjustment cannot be negative."
+    if cash_amount == 0:
+        cash_direction = 'none'
+    elif cash_direction not in ('from_to', 'to_from'):
+        return None, "Invalid cash payment direction."
+
+    if gs.get('rtm_in_progress'):
+        return None, "Cannot execute trade while RTM decision is in progress."
+
+    from_tdata = teams[from_team]
+    to_tdata = teams[to_team]
+    give_idx, give_player = _find_squad_player(from_tdata.get('squad', []), give_name)
+    rec_idx, rec_player = _find_squad_player(to_tdata.get('squad', []), receive_name)
+    if give_player is None:
+        return None, f"{give_name} is not in {from_team}'s current squad."
+    if rec_player is None:
+        return None, f"{receive_name} is not in {to_team}'s current squad."
+
+    give_norm = _normalize_player_name(give_player['name'])
+    rec_norm = _normalize_player_name(rec_player['name'])
+    if give_norm == rec_norm:
+        return None, "Cannot trade the same player."
+
+    # Reject if either player is currently on the auction block
+    cur_p = gs.get('current_player')
+    if cur_p:
+        cur_norm = _normalize_player_name(cur_p.get('name'))
+        if cur_norm in (give_norm, rec_norm):
+            return None, f"{cur_p.get('name')} is currently being auctioned."
+
+    # Reject if either player is already in an unsold-only state (not purchased) or pending trade
+    for tr in gs.get('trades', []):
+        if tr.get('trade_id') == ignore_trade_id:
+            continue
+        if tr.get('status') == 'pending':
+            tr_give = _normalize_player_name((tr.get('give_player') or {}).get('name'))
+            tr_rec = _normalize_player_name((tr.get('receive_player') or {}).get('name'))
+            if give_norm in (tr_give, tr_rec):
+                return None, f"{give_player['name']} is already in a pending trade ({tr['trade_id']})."
+            if rec_norm in (tr_give, tr_rec):
+                return None, f"{rec_player['name']} is already in a pending trade ({tr['trade_id']})."
+
+    # Prevent duplicate player ownership after swap
+    if _find_squad_player(to_tdata.get('squad', []), give_player['name'])[1] is not None:
+        return None, f"{to_team} already owns {give_player['name']}."
+    if _find_squad_player(from_tdata.get('squad', []), rec_player['name'])[1] is not None:
+        return None, f"{from_team} already owns {rec_player['name']}."
+
+    # Squad size limits (<= 25)
+    if len(from_tdata.get('squad', [])) > 25 or len(to_tdata.get('squad', [])) > 25:
+        return None, "Trade would exceed maximum squad size of 25."
+
+    # Overseas limits (<= 8)
+    give_os = 1 if give_player.get('is_overseas') else 0
+    rec_os = 1 if rec_player.get('is_overseas') else 0
+    from_os_after = int(from_tdata.get('overseas_count', 0)) - give_os + rec_os
+    to_os_after = int(to_tdata.get('overseas_count', 0)) - rec_os + give_os
+    if from_os_after > 8:
+        return None, f"{from_team} would exceed the maximum 8 overseas players limit."
+    if to_os_after > 8:
+        return None, f"{to_team} would exceed the maximum 8 overseas players limit."
+
+    # Purse & affordability checks
+    from_budget = int(from_tdata.get('budget', 0))
+    to_budget = int(to_tdata.get('budget', 0))
+    if cash_direction == 'from_to':
+        from_budget_after = from_budget - cash_amount
+        to_budget_after = to_budget + cash_amount
+    elif cash_direction == 'to_from':
+        from_budget_after = from_budget + cash_amount
+        to_budget_after = to_budget - cash_amount
+    else:
+        from_budget_after = from_budget
+        to_budget_after = to_budget
+
+    if from_budget_after < 0:
+        return None, f"{from_team} does not have enough purse ({fmt_cr(from_budget)}) for ₹{cash_amount / 100:.2f} Cr adjustment."
+    if to_budget_after < 0:
+        return None, f"{to_team} does not have enough purse ({fmt_cr(to_budget)}) for ₹{cash_amount / 100:.2f} Cr adjustment."
+
+    return {
+        "give_idx": give_idx,
+        "rec_idx": rec_idx,
+        "give_player": dict(give_player),
+        "rec_player": dict(rec_player),
+        "cash_amount": cash_amount,
+        "cash_direction": cash_direction,
+        "from_os_after": from_os_after,
+        "to_os_after": to_os_after,
+        "from_budget_after": from_budget_after,
+        "to_budget_after": to_budget_after,
+    }, None
+
+def _execute_trade_atomic(gs, trade):
+    """Revalidate and atomically swap players + adjust purses; rolls back on any error."""
+    from_team = trade['from_team']
+    to_team = trade['to_team']
+    details, err = _validate_trade_offer(
+        gs,
+        from_team,
+        to_team,
+        trade['give_player']['name'],
+        trade['receive_player']['name'],
+        trade['cash_amount'],
+        trade['cash_direction'],
+        ignore_trade_id=trade['trade_id'],
+    )
+    if err:
+        return err
+
+    teams = gs['teams']
+    from_tdata = teams[from_team]
+    to_tdata = teams[to_team]
+
+    # Snapshot for atomic rollback on unexpected error
+    snap_from_squad = list(from_tdata['squad'])
+    snap_to_squad = list(to_tdata['squad'])
+    snap_from_budget = from_tdata['budget']
+    snap_to_budget = to_tdata['budget']
+    snap_from_os = from_tdata['overseas_count']
+    snap_to_os = to_tdata['overseas_count']
+    snap_from_tot = from_tdata['total_players']
+    snap_to_tot = to_tdata['total_players']
+
+    try:
+        new_from_squad = list(snap_from_squad)
+        new_to_squad = list(snap_to_squad)
+        given = dict(new_from_squad.pop(details['give_idx']))
+        received = dict(new_to_squad.pop(details['rec_idx']))
+        new_from_squad.append(received)
+        new_to_squad.append(given)
+
+        from_tdata['squad'] = new_from_squad
+        to_tdata['squad'] = new_to_squad
+        from_tdata['budget'] = details['from_budget_after']
+        to_tdata['budget'] = details['to_budget_after']
+        from_tdata['overseas_count'] = details['from_os_after']
+        to_tdata['overseas_count'] = details['to_os_after']
+        from_tdata['total_players'] = len(new_from_squad)
+        to_tdata['total_players'] = len(new_to_squad)
+    except Exception as e:
+        from_tdata['squad'] = snap_from_squad
+        to_tdata['squad'] = snap_to_squad
+        from_tdata['budget'] = snap_from_budget
+        to_tdata['budget'] = snap_to_budget
+        from_tdata['overseas_count'] = snap_from_os
+        to_tdata['overseas_count'] = snap_to_os
+        from_tdata['total_players'] = snap_from_tot
+        to_tdata['total_players'] = snap_to_tot
+        return f"Trade execution failed: {e}"
+    return None
+
+def _emit_trade_notification(room_id, event_kind, trade, message):
+    if not room_id:
+        return
+    socketio.emit('trade_notification', {
+        "kind": event_kind,
+        "trade": trade,
+        "msg": message,
+        "event_id": uuid.uuid4().hex,
+    }, to=room_id)
+
+@app.route('/api/trades', methods=['GET'])
+def api_get_trades():
+    room_id, actor_team, _, is_host, err_resp = _resolve_trade_actor(game_state)
+    if err_resp:
+        return err_resp
+    return jsonify({
+        "status": "ok",
+        "actor_team": actor_team,
+        "is_host": is_host,
+        "auction_completed": is_auction_completed(game_state),
+        "trades": list(game_state.get('trades', [])),
+        "teams": {
+            k: {
+                "budget": v["budget"],
+                "overseas_count": v["overseas_count"],
+                "total_players": v["total_players"],
+                "squad": v["squad"],
+                "colors": v["colors"],
+            } for k, v in game_state['teams'].items()
+        }
+    })
+
+@app.route('/api/trades/create', methods=['POST'])
+def api_create_trade():
+    room_id, actor_team, actor_name, is_host, err_resp = _resolve_trade_actor(game_state)
+    if err_resp:
+        return err_resp
+    if not actor_team:
+        return jsonify({"status": "fail", "msg": "Select a franchise before creating a trade offer."}), 403
+
+    data = request.get_json(silent=True) or {}
+    from_team = (data.get('from_team') or actor_team).strip().upper()
+    if room_id and from_team != actor_team:
+        return jsonify({"status": "fail", "msg": f"You can only create trade offers for your own franchise ({actor_team})."}), 403
+    if not room_id and from_team != actor_team:
+        return jsonify({"status": "fail", "msg": f"You can only create trade offers for {actor_team}."}), 403
+
+    to_team = (data.get('to_team') or '').strip().upper()
+    give_name = (data.get('give_player') or '').strip()
+    receive_name = (data.get('receive_player') or '').strip()
+    cash_amount = data.get('cash_amount', 0)
+    cash_direction = (data.get('cash_direction') or 'none').strip().lower()
+
+    import datetime
+    with trade_lock:
+        details, err = _validate_trade_offer(game_state, from_team, to_team, give_name, receive_name, cash_amount, cash_direction)
+        if err:
+            return jsonify({"status": "fail", "msg": err}), 400
+
+        game_state['trade_seq'] = int(game_state.get('trade_seq', 0)) + 1
+        trade_id = f"TRD-{game_state['trade_seq']:03d}"
+        now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        trade = {
+            "trade_id": trade_id,
+            "room_id": room_id or "SINGLEPLAYER",
+            "created_at": now_str,
+            "updated_at": now_str,
+            "from_team": from_team,
+            "to_team": to_team,
+            "give_player": details['give_player'],
+            "receive_player": details['rec_player'],
+            "cash_amount": details['cash_amount'],
+            "cash_direction": details['cash_direction'],
+            "created_by": actor_name,
+            "status": "pending",
+            "completed": False,
+            "post_auction": is_auction_completed(game_state),
+        }
+        game_state.setdefault('trades', []).insert(0, trade)
+
+    msg = f"{from_team} sent a trade offer to {to_team}: {details['give_player']['name']} ↔ {details['rec_player']['name']}"
+    _emit_trade_notification(room_id, 'created', trade, msg)
+    return jsonify({"status": "success", "msg": msg, "trade": trade})
+
+@app.route('/api/trades/respond', methods=['POST'])
+def api_respond_trade():
+    room_id, actor_team, _, _, err_resp = _resolve_trade_actor(game_state)
+    if err_resp:
+        return err_resp
+
+    data = request.get_json(silent=True) or {}
+    trade_id = (data.get('trade_id') or '').strip().upper()
+    decision = (data.get('decision') or '').strip().lower()
+    if decision not in ('accept', 'reject'):
+        return jsonify({"status": "fail", "msg": "Decision must be 'accept' or 'reject'."}), 400
+
+    import datetime
+    with trade_lock:
+        trade = next((t for t in game_state.get('trades', []) if t.get('trade_id') == trade_id), None)
+        if not trade:
+            return jsonify({"status": "fail", "msg": f"Trade {trade_id} not found."}), 404
+        if trade.get('status') != 'pending' or trade.get('completed'):
+            return jsonify({"status": "fail", "msg": f"Trade {trade_id} is already {trade.get('status')} and cannot be modified."}), 409
+
+        # In multiplayer, strictly only the receiving franchise owner can accept or reject
+        if room_id and actor_team != trade['to_team']:
+            return jsonify({"status": "fail", "msg": f"Only {trade['to_team']}'s owner can accept or reject this trade."}), 403
+        # In single-player, allow acting on offers involving user_team or AI counterparty
+        if not room_id and actor_team not in (trade['to_team'], trade['from_team']):
+            return jsonify({"status": "fail", "msg": "Not authorized for this trade."}), 403
+
+        now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        if decision == 'reject':
+            trade['status'] = 'rejected'
+            trade['updated_at'] = now_str
+            msg = f"{trade['to_team']} rejected trade {trade_id} from {trade['from_team']}."
+            _emit_trade_notification(room_id, 'rejected', trade, msg)
+            return jsonify({"status": "success", "msg": msg, "trade": trade})
+
+        err = _execute_trade_atomic(game_state, trade)
+        if err:
+            return jsonify({"status": "fail", "msg": err}), 400
+
+        trade['status'] = 'accepted'
+        trade['completed'] = True
+        trade['post_auction'] = is_auction_completed(game_state)
+        trade['updated_at'] = now_str
+        msg = f"Trade {trade_id} completed: {trade['from_team']} ({trade['give_player']['name']}) ↔ {trade['to_team']} ({trade['receive_player']['name']})"
+
+    _emit_trade_notification(room_id, 'accepted', trade, msg)
+    return jsonify({"status": "success", "msg": msg, "trade": trade})
+
+@app.route('/api/trades/cancel', methods=['POST'])
+def api_cancel_trade():
+    room_id, actor_team, _, _, err_resp = _resolve_trade_actor(game_state)
+    if err_resp:
+        return err_resp
+
+    data = request.get_json(silent=True) or {}
+    trade_id = (data.get('trade_id') or '').strip().upper()
+
+    import datetime
+    with trade_lock:
+        trade = next((t for t in game_state.get('trades', []) if t.get('trade_id') == trade_id), None)
+        if not trade:
+            return jsonify({"status": "fail", "msg": f"Trade {trade_id} not found."}), 404
+        if trade.get('status') != 'pending' or trade.get('completed'):
+            return jsonify({"status": "fail", "msg": f"Trade {trade_id} is already {trade.get('status')}."}), 409
+        if actor_team != trade['from_team']:
+            return jsonify({"status": "fail", "msg": f"Only {trade['from_team']} can cancel this pending offer."}), 403
+
+        trade['status'] = 'cancelled'
+        trade['updated_at'] = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    msg = f"{trade['from_team']} cancelled trade offer {trade_id}."
+    _emit_trade_notification(room_id, 'cancelled', trade, msg)
+    return jsonify({"status": "success", "msg": msg, "trade": trade})
 
 # ─── MULTIPLAYER ROOMS & REAL-TIME SYNC ──────────────────────────────────────
 
@@ -4028,6 +4431,7 @@ def serialize_room_state(room):
             "rtm_highest_bidder": gs.get('rtm_highest_bidder'),
             "rtm_highest_bid": gs.get('rtm_highest_bid', 0),
             "auction_completed": is_auction_completed(gs),
+            "trades": list(gs.get('trades', [])),
             "teams": {k: {
                 "budget": v["budget"],
                 "overseas_count": v["overseas_count"],
@@ -4040,6 +4444,7 @@ def serialize_room_state(room):
 
 def broadcast_room_state(room_id):
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room:
             return
@@ -4068,6 +4473,7 @@ def _prune_disconnected_locked():
             part = room['participants'].pop(sid)
             if part.get('team'):
                 room['game_state']['_human_teams'].discard(part['team'])
+                room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(part['team'])
                 _sync_mini_retention_ownership(room['game_state'], newly_ai_team=part['team'])
         if stale:
             if not room['participants']:
@@ -4080,11 +4486,12 @@ def room_timer_loop():
     while True:
         socketio.sleep(1)
         expired_rooms = []
+        auto_finalized = []
         tick_payloads = []
         polled_rooms = []
+        pruned_rooms = []
         with rooms_lock:
-            for rid in _prune_disconnected_locked():
-                pass
+            pruned_rooms = _prune_disconnected_locked()
             # Server-driven AI bidding: independent of any browser tab (no throttling / host sleep issues)
             for rid, room in list(rooms.items()):
                 gs = room['game_state']
@@ -4104,22 +4511,43 @@ def room_timer_loop():
                         room['timer_seconds'] = 15
                         polled_rooms.append(rid)
                     else:
-                        humans = get_human_teams(gs)
-                        if humans and humans <= gs.get('_passed_teams', set()):
-                            # every human owner passed and no AI wants it: wrap up quickly
+                        online_humans = get_human_teams(gs) - gs.get('_disconnected_ai_teams', set())
+                        if online_humans and online_humans <= gs.get('_passed_teams', set()):
+                            # every online human owner passed and no AI wants it: wrap up quickly
                             room['timer_seconds'] = min(room['timer_seconds'], 3)
             for rid, room in list(rooms.items()):
-                if room['timer_running'] and not room['paused'] and room['game_state'].get('current_player'):
+                gs = room['game_state']
+                if room['timer_running'] and not room['paused'] and gs.get('current_player'):
                     room['timer_seconds'] = max(0, room['timer_seconds'] - 1)
                     tick_payloads.append((rid, room['timer_seconds'], room['paused']))
                     if room['timer_seconds'] <= 0:
                         room['timer_running'] = False
-                        expired_rooms.append(rid)
+                        any_connected = any(p.get('connected', True) for p in room['participants'].values())
+                        if not any_connected and not gs.get('rtm_in_progress'):
+                            # All participants temporarily disconnected: finalize on server so auction never stalls
+                            token = _current_game_state.set(gs)
+                            try:
+                                with app.app_context():
+                                    fin_resp = finalize_player()
+                                    fin_data = fin_resp.get_json(silent=True) or {}
+                                auto_finalized.append((rid, fin_data))
+                            except Exception as e:
+                                print(f"[room auto-finalize error] {rid}: {e}")
+                            finally:
+                                _current_game_state.reset(token)
+                        else:
+                            expired_rooms.append(rid)
+        for rid in pruned_rooms:
+            broadcast_room_state(rid)
         for rid in polled_rooms:
             broadcast_room_state(rid)
             emit_auction_sound(rid, 'bid')
         for rid, secs, paused in tick_payloads:
             socketio.emit('timer_tick', {"timer_seconds": secs, "paused": paused}, to=rid)
+        for rid, fin_data in auto_finalized:
+            broadcast_room_state(rid)
+            if fin_data.get('status') == 'completed' and fin_data.get('result_status') == 'sold':
+                emit_auction_sound(rid, 'sold')
         for rid in expired_rooms:
             socketio.emit('timer_expired', {"room_id": rid}, to=rid)
 
@@ -4132,7 +4560,8 @@ def ensure_timer_thread():
 HOST_ONLY_PATHS = {'/api/start_player', '/api/finalize', '/api/reset', '/api/poll', '/api/set_team', '/api/retention/finish'}
 SYNC_PATHS = {'/api/start_player', '/api/place_bid', '/api/user_pass', '/api/finalize', '/api/reset', '/api/poll',
               '/api/rtm_exercise', '/api/rtm_increment', '/api/rtm_final_match', '/api/rtm_ai_decide', '/api/rtm_ai_counter', '/api/rtm_ai_final',
-              '/api/retention/select', '/api/retention/confirm', '/api/retention/finish'}
+              '/api/retention/select', '/api/retention/confirm', '/api/retention/finish',
+              '/api/trades/create', '/api/trades/respond', '/api/trades/cancel'}
 
 @app.before_request
 def bind_room_context():
@@ -4197,16 +4626,22 @@ def on_connect():
 @socketio.on('list_public_rooms')
 def on_list_public_rooms():
     with rooms_lock:
-        public_list = [
-            {
+        _prune_disconnected_locked()
+        public_list = []
+        for r in rooms.values():
+            if not r.get('is_public') or is_auction_completed(r['game_state']):
+                continue
+            taken = {p['team'] for p in r['participants'].values() if p.get('team')}
+            available_teams = [t for t in TEAM_COLORS if t not in taken]
+            public_list.append({
                 "room_id": r['id'],
                 "room_name": r['name'],
                 "participants_count": len([p for p in r['participants'].values() if p.get('connected', True)]),
+                "available_teams": available_teams,
+                "available_count": len(available_teams),
                 "auction_started": r['game_state'].get('auction_started', False),
                 "host_name": r['participants'].get(r['host_sid'], {}).get('name', 'Host')
-            }
-            for r in rooms.values() if r['is_public']
-        ]
+            })
     emit('public_rooms_list', {"rooms": public_list})
 
 @socketio.on('create_room')
@@ -4283,6 +4718,7 @@ def _reclaim_participant_locked(room, room_id, old_sid, new_sid):
             room['game_state']['user_team'] = team
     if old.get('team'):
         room['game_state']['_human_teams'].add(old['team'])
+        room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(old['team'])
         _sync_mini_retention_ownership(room['game_state'], newly_human_team=old['team'])
     sid_to_room[new_sid] = room_id
     return old
@@ -4297,6 +4733,7 @@ def on_join_room(data):
     token = (data.get('token') or data.get('participant_token') or '').strip()
 
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room:
             emit('room_error', {"msg": f"Room '{room_id}' not found or has expired."})
@@ -4304,8 +4741,8 @@ def on_join_room(data):
         if is_auction_completed(room['game_state']):
             emit('room_error', {"msg": f"Room '{room_id}' auction has already completed."})
             return
-        if team and team not in room['game_state']['teams']:
-            emit('room_error', {"msg": f"Invalid franchise '{team}'."})
+        if not team or team not in room['game_state']['teams']:
+            emit('room_error', {"msg": f"Please select a valid franchise to join room '{room_id}'."})
             return
 
         # Token-verified reclaim (handles reconnects / refreshes safely without name-only auth)
@@ -4325,7 +4762,11 @@ def on_join_room(data):
 
         taken = {p['team'] for p in room['participants'].values() if p.get('team')}
         if team and team in taken:
-            emit('room_error', {"msg": f"Franchise {team} is already occupied in this room."})
+            owner = next((p for p in room['participants'].values() if p.get('team') == team), None)
+            if owner and owner.get('connected') is False:
+                emit('room_error', {"msg": f"Franchise {team} is temporarily reserved for its disconnected owner."})
+            else:
+                emit('room_error', {"msg": f"Franchise {team} is already occupied in this room."})
             return
 
         new_token = secrets.token_urlsafe(24)
@@ -4364,6 +4805,7 @@ def on_rejoin_room(data):
         return
 
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room:
             emit('room_error', {"msg": f"Room '{room_id}' not found or has expired."})
@@ -4405,6 +4847,7 @@ def on_select_team(data):
     if not room_id:
         return
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room or request.sid not in room['participants']:
             return
@@ -4430,6 +4873,7 @@ def on_toggle_pause():
     if not room_id:
         return
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room or room['host_sid'] != request.sid:
             return
@@ -4451,6 +4895,7 @@ def on_chat_history():
     if not room_id:
         return
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room or request.sid not in room['participants']:
             return
@@ -4469,6 +4914,7 @@ def on_chat_message(data):
     if not text:
         return
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room:
             return
@@ -4500,18 +4946,20 @@ def on_disconnect():
     if not room_id:
         return
     with rooms_lock:
+        _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room:
             return
         participant = room['participants'].get(request.sid)
         if participant:
-            # Keep the seat (and the franchise as human-controlled) for a grace period so a
-            # refresh / phone sleep / network blip does not hand the team to the AI.
+            # Keep the seat reserved for the grace period while temporarily letting AI bid for the team
             participant['connected'] = False
             participant['disconnected_at'] = time.time()
+            if participant.get('team'):
+                room['game_state'].setdefault('_disconnected_ai_teams', set()).add(participant['team'])
         connected = [sid for sid, p in room['participants'].items() if p.get('connected', True)]
         if not connected:
-            # nobody online: keep the room alive for the grace period; prune loop will clean up
+            # nobody online: keep the room and timer running during grace period; prune loop cleans up later
             return
         if room['host_sid'] == request.sid:
             new_host_sid = connected[0]
