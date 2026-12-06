@@ -1101,6 +1101,11 @@ def create_fresh_game_state(mode="legacy"):
         "_human_teams": set(),  # Teams controlled by human players in multiplayer
         "_disconnected_ai_teams": set(),  # Disconnected human franchises temporarily managed by AI
         "_fallback_ai_valuations": {},
+        "_ai_withdrawn": set(),
+        "_ai_bid_interest": set(),
+        "_ai_val_meta": {},
+        "_current_timer_secs": 10,
+        "bid_timer_seconds": 10,
         "trades": [],
         "trade_seq": 0,
     }
@@ -1974,37 +1979,53 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     bp = player['base_price']
     p_set_no = player.get('set_no', 99)
 
-    PERSONALITY_MULT = {
-        'ultra_aggressive_big_spender': 1.25,
-        'ultra_aggressive_unbalanced': 1.22,
-        'marquee_unbalanced': 1.18,
-        'aggressive_rebuild': 1.15,
-        'ex_player_loyalty': 1.10,
-        'balanced_aggressive': 1.05,
-        'conservative_experienced': 0.98,
-        'balanced_budget_friendly': 0.96,
-        'budget_snipers': 0.85,
-        'extreme_budget_save': 0.82,
-        'emotional_fan_driven': 1.15,
-        'analytics_balanced': 1.05,
-        'moneyball_disciplined': 0.96,
-        'budget_champion': 1.0,
-        'overseas_saturated': 0.95,
+    AI_PERSONALITY_PROFILES = {
+        'ultra_aggressive_big_spender': {'mult': 1.28, 'marquee': 1.25, 'war_stretch': 0.12, 'withdraw_prob': 0.08, 'max_share': 0.42, 'pace': 0.10, 'early_save': 1.05},
+        'ultra_aggressive_unbalanced':  {'mult': 1.24, 'marquee': 1.22, 'war_stretch': 0.12, 'withdraw_prob': 0.10, 'max_share': 0.40, 'pace': 0.09, 'early_save': 1.04},
+        'marquee_unbalanced':           {'mult': 1.18, 'marquee': 1.28, 'war_stretch': 0.10, 'withdraw_prob': 0.12, 'max_share': 0.38, 'pace': 0.06, 'early_save': 1.02},
+        'aggressive_rebuild':           {'mult': 1.16, 'marquee': 1.15, 'war_stretch': 0.09, 'withdraw_prob': 0.15, 'max_share': 0.35, 'pace': 0.06, 'early_save': 1.00},
+        'ex_player_loyalty':            {'mult': 1.08, 'marquee': 1.10, 'war_stretch': 0.08, 'withdraw_prob': 0.18, 'max_share': 0.34, 'pace': 0.02, 'early_save': 0.96},
+        'balanced_aggressive':          {'mult': 1.06, 'marquee': 1.08, 'war_stretch': 0.06, 'withdraw_prob': 0.22, 'max_share': 0.32, 'pace': 0.02, 'early_save': 0.98},
+        'conservative_experienced':     {'mult': 0.98, 'marquee': 0.96, 'war_stretch': 0.03, 'withdraw_prob': 0.32, 'max_share': 0.28, 'pace': -0.04, 'early_save': 0.92},
+        'balanced_budget_friendly':     {'mult': 0.97, 'marquee': 0.95, 'war_stretch': 0.04, 'withdraw_prob': 0.28, 'max_share': 0.28, 'pace': 0.00, 'early_save': 0.93},
+        'budget_snipers':               {'mult': 0.88, 'marquee': 0.86, 'war_stretch': 0.05, 'withdraw_prob': 0.35, 'max_share': 0.24, 'pace': -0.09, 'early_save': 0.86},
+        'extreme_budget_save':          {'mult': 0.84, 'marquee': 0.82, 'war_stretch': 0.02, 'withdraw_prob': 0.38, 'max_share': 0.22, 'pace': -0.08, 'early_save': 0.84},
     }
+
+    # Pool scarcity: check how many quality players of same role remain in pool
+    rem_pool = list(game_state.get('players_pool', [])) + list(game_state.get('additional_set', []))
+    p_role = player.get('role', '')
+    same_role_quality = sum(
+        1 for rp in rem_pool
+        if rp.get('role') == p_role and (rp.get('is_capped') or rp.get('base_price', 0) >= 100)
+    )
+    scarcity_mult = 1.18 if same_role_quality <= 4 else (1.08 if same_role_quality <= 10 else 1.0)
+    p_bowl = (player.get('bowl_style') or '').lower()
+    p_bat = (player.get('bat_style') or '').lower()
+    p_prev = (player.get('stats', {}).get('prev_teams') or '').upper()
+    p_last = (player.get('stats', {}).get('last_team') or '').upper()
+    p_matches = player.get('stats', {}).get('ipl_matches', 0) or 0
+    try:
+        p_age = int(player.get('age')) if player.get('age') else 26
+    except (TypeError, ValueError):
+        p_age = 26
+
+    val_meta = {}
 
     def _compute_team_fallback_val(team, t_data, sa):
         strat = TEAM_STRATEGIES[team]
         budget = t_data['budget']
         remaining_slots = 25 - sa['total']
         style = strat['bidding_style']
+        prof = AI_PERSONALITY_PROFILES.get(style, AI_PERSONALITY_PROFILES['balanced_budget_friendly'])
+
         if remaining_slots <= 0 or budget < bp:
+            val_meta[team] = {"val": 0, "safe": 0, "need": 0.0, "style": style, "reason": "No slots or below base price"}
             return 0
         if player['is_overseas'] and sa['overseas'] >= 8:
-            return 0
-        if team == 'SRH' and player['is_overseas']:
+            val_meta[team] = {"val": 0, "safe": 0, "need": 0.0, "style": style, "reason": "Overseas limit (8) reached"}
             return 0
 
-        personality = PERSONALITY_MULT.get(style, 1.0)
         initial_budget = INITIAL_BUDGETS.get(team, 6000)
         budget_pct_remaining = budget / max(initial_budget, 1)
         if budget_pct_remaining > 0.7:
@@ -2012,41 +2033,92 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         elif budget_pct_remaining > 0.5:
             budget_mult = 1.05
         elif budget_pct_remaining > 0.3:
-            budget_mult = 0.9
+            budget_mult = 0.90
         else:
-            budget_mult = 0.6
+            budget_mult = 0.62
 
-        # Role-need & squad composition multiplier
+        # Whole-auction purse pacing: slow down if already spent heavily with many slots left
+        slots_to_18 = max(0, 18 - sa['total'])
+        if slots_to_18 > 4 and budget_pct_remaining < 0.42:
+            budget_mult *= 0.85
+
         xi_score = player_fits_xi_need(player, sa, team)
-        need_mult = 1.18 if xi_score >= 2.0 else (1.06 if xi_score >= 1.0 else (0.88 if xi_score < 0.5 else 1.0))
+        need_mult = 1.24 if xi_score >= 2.0 else (1.10 if xi_score >= 1.2 else (0.95 if xi_score >= 0.6 else 0.78))
 
-        # Capped vs Uncapped balance + early-set purse pacing
+        # Franchise-specific strategic & role affinity
+        affinity_mult = 1.0
+        reason_parts = []
+        if xi_score >= 1.8:
+            reason_parts.append(f"Urgent XI gap ({xi_score:.1f})")
+        elif xi_score >= 1.0:
+            reason_parts.append(f"Good XI fit ({xi_score:.1f})")
+        else:
+            reason_parts.append(f"Depth/low need ({xi_score:.1f})")
+
+        is_ex_player = (team in p_prev) or (team == p_last)
+        if is_ex_player and style in ('ex_player_loyalty', 'budget_snipers'):
+            affinity_mult *= 1.25
+            reason_parts.append("Ex-player loyalty")
+        if team == 'GT' and ('fast' in p_bowl or 'medium' in p_bowl) and sa['pace_bowlers'] < 5:
+            affinity_mult *= 1.20
+            reason_parts.append("GT pace priority")
+        elif team == 'PBKS' and p_set_no <= 2 and p_role in ('WK-Batter', 'Batter', 'All-Rounder'):
+            affinity_mult *= prof['marquee']
+            reason_parts.append("PBKS marquee hunt")
+        elif team == 'SRH' and (p_role in ('Batter', 'WK-Batter') or 'fast' in p_bowl):
+            affinity_mult *= 1.16
+            reason_parts.append("SRH firepower")
+        elif team == 'RR' and (p_age <= 24 or 'spin' in p_bowl):
+            affinity_mult *= 1.18
+            reason_parts.append("RR youth/spin moneyball")
+        elif team == 'CSK' and p_matches >= 60 and (p_role in ('All-Rounder', 'WK-Batter') or 'spin' in p_bowl):
+            affinity_mult *= 1.15
+            reason_parts.append("CSK experienced core")
+        elif team == 'DC' and (p_age <= 26 or (p_matches >= 80 and player.get('is_capped'))):
+            affinity_mult *= 1.14
+            reason_parts.append("DC rebuild/captain target")
+        elif team == 'LSG' and (p_set_no <= 2 or p_matches >= 100):
+            affinity_mult *= prof['marquee']
+            reason_parts.append("LSG marquee focus")
+        elif team == 'RCB' and (p_role == 'All-Rounder' or 'fast' in p_bowl or 'lhb' in p_bat):
+            affinity_mult *= 1.14
+            reason_parts.append("RCB Chinnaswamy fit")
+
+        # Capped vs Uncapped balance & early-set pacing
         squad_list = t_data.get('squad', [])
         capped_cnt = sum(1 for sp in squad_list if sp.get('is_capped'))
         uncapped_cnt = len(squad_list) - capped_cnt
-        cap_mult = 1.0
+        cap_mult = prof['early_save'] if (p_set_no <= 2 and xi_score < 1.5) else 1.0
         if not player.get('is_capped') and uncapped_cnt < 4 and sa['total'] >= 8:
-            cap_mult = 1.12
-        elif player.get('is_capped') and style in ('budget_snipers', 'extreme_budget_save', 'balanced_budget_friendly') and p_set_no <= 2 and xi_score < 1.5:
-            cap_mult = 0.85
+            cap_mult *= 1.12
+        if sa['total'] >= 20 and xi_score < 1.2:
+            cap_mult *= 0.70  # Nearly full squad: avoid unnecessary bidding
 
-        slots_to_18 = max(0, 18 - sa['total'])
-        completion_mult = 1.15 if slots_to_18 > 5 else (1.05 if slots_to_18 > 0 else 1.0)
-        val = int(market_value * personality * budget_mult * completion_mult * need_mult * cap_mult)
-        variance = random.uniform(0.80, 1.15) if p_set_no <= 2 else (random.uniform(0.82, 1.12) if p_set_no <= 4 else random.uniform(0.88, 1.08))
+        completion_mult = 1.15 if slots_to_18 > 5 else (1.05 if slots_to_18 > 0 else 0.92)
+        val = int(market_value * prof['mult'] * budget_mult * completion_mult * need_mult * affinity_mult * scarcity_mult * cap_mult)
+        variance = random.uniform(0.88, 1.12) if p_set_no <= 2 else random.uniform(0.90, 1.10)
         val = int(val * variance)
 
         _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
         safety_reserve = slots_to_18 * _reserve_mult
         if budget - safety_reserve < bp:
+            val_meta[team] = {"val": 0, "safe": 0, "need": xi_score, "style": style, "reason": "Protected 18-slot reserve"}
             return 0
         safe_max = budget - safety_reserve
         if remaining_slots > 1:
             safe_max = min(safe_max, budget - (remaining_slots - 1) * _reserve_mult)
-        set_cap = 2000 if p_set_no <= 2 else (1000 if player.get('is_capped') else 400)
-        purse_cap = max(bp, int(budget * 0.45)) if p_set_no <= 2 else max(bp, int(budget * 0.30))
-        val = min(val, safe_max, budget, set_cap, purse_cap)
-        return max(0, int(val))
+        set_cap = (2800 if budget >= 7000 else 2200) if p_set_no <= 2 else (1200 if player.get('is_capped') else 450)
+        purse_cap = max(bp, int(budget * prof['max_share']))
+        final_safe = min(safe_max, budget, set_cap, purse_cap)
+        final_val = max(0, min(int(val), final_safe))
+        val_meta[team] = {
+            "val": final_val,
+            "safe": final_safe,
+            "need": round(xi_score, 2),
+            "style": style,
+            "reason": ", ".join(reason_parts) if reason_parts else "Standard squad fit",
+        }
+        return final_val
 
     # Precompute strategic fallback valuations for ALL teams (enables seamless AI takeover on disconnect)
     all_fallbacks = {}
@@ -2054,6 +2126,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         sa = team_analyses.get(team) or analyse_squad(team)
         all_fallbacks[team] = _compute_team_fallback_val(team, t_data, sa)
     game_state['_fallback_ai_valuations'] = all_fallbacks
+    game_state['_ai_val_meta'] = val_meta
 
     for ctx in teams_context:
         team = ctx['team']
@@ -2106,9 +2179,6 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
                         llm_val = 0
                     if sa and sa['budget_pressure'] == 'critical':
                         llm_val = min(llm_val, sa['budget_per_slot'] * 2)
-                    # SRH hard block on overseas
-                    if team == 'SRH' and player['is_overseas']:
-                        llm_val = 0
                     
                     merged[team] = llm_val
             
@@ -2234,6 +2304,9 @@ def start_player():
             game_state['user_passed'] = False
             game_state['_prev_bidder'] = None  # Reset bidding battle state
             game_state['_battle_stall_rounds'] = 0
+            game_state['_ai_withdrawn'] = set()
+            game_state['_ai_bid_interest'] = set()
+            game_state['_current_timer_secs'] = int(game_state.get('bid_timer_seconds', 10))
             game_state['round_num'] += 1
             game_state['auction_started'] = True
         else:
@@ -2247,6 +2320,7 @@ def start_player():
         game_state['user_passed'] = False
         game_state['_prev_bidder'] = None  # Reset bidding battle state
         game_state['_battle_stall_rounds'] = 0
+        game_state['_ai_withdrawn'] = set()
         game_state['round_num'] += 1
         game_state['auction_started'] = True
 
@@ -2291,6 +2365,8 @@ def place_bid():
             room = rooms.get(room_id)
             if room and sid in room['participants']:
                 team = room['participants'][sid].get('team')
+            if room and (not room.get('timer_running') or room.get('timer_seconds', 0) <= 0):
+                return jsonify({"status": "fail", "msg": "Bidding timer has expired!"}), 409
     if room_id:
         # Multiplayer: the team comes ONLY from the server-side participant record (never a client header)
         if not team:
@@ -2389,8 +2465,28 @@ def poll_auction():
     # ── Find valid AI bidders ──
     candidates = []
     fallbacks = game_state.get('_fallback_ai_valuations', {})
+    val_meta = game_state.get('_ai_val_meta', {})
+    withdrawn = game_state.setdefault('_ai_withdrawn', set())
+    interest = game_state.setdefault('_ai_bid_interest', set())
+    p = game_state['current_player']
+    p_set_no = p.get('set_no', 99) if p else 99
+    timer_left = int(game_state.get('_current_timer_secs', 10))
+
+    WAR_STRETCH_MAP = {
+        'ultra_aggressive_big_spender': 0.12,
+        'ultra_aggressive_unbalanced': 0.12,
+        'marquee_unbalanced': 0.10,
+        'aggressive_rebuild': 0.09,
+        'ex_player_loyalty': 0.08,
+        'balanced_aggressive': 0.06,
+        'balanced_budget_friendly': 0.04,
+        'conservative_experienced': 0.03,
+        'budget_snipers': 0.05,
+        'extreme_budget_save': 0.02,
+    }
+
     for team in game_state['teams']:
-        if team == current_bidder:
+        if team == current_bidder or team in withdrawn:
             continue
         if not _is_ai_controlled_team(game_state, team):
             continue
@@ -2399,26 +2495,45 @@ def poll_auction():
             max_val = fallbacks.get(team, 0)
         
         t_data = game_state['teams'][team]
-        p      = game_state['current_player']
+        style = TEAM_STRATEGIES.get(team, {}).get('bidding_style', '')
+        meta = val_meta.get(team, {})
+        xi_need = meta.get('need', 0.0)
         
         # BUDGET RESERVE CHECK: Ensure team can complete minimum 18 players
-        remaining_slots = 25 - t_data['total_players']
         slots_to_18 = max(0, 18 - t_data['total_players'])
-        
-        # Reserve per slot based on squad size: >=10→*30, >=5→*50, <5→*25
         _reserve_mult = 30 if t_data['total_players'] >= 10 else (50 if t_data['total_players'] >= 5 else 25)
         min_reserve_for_squad = slots_to_18 * _reserve_mult
-        
+        safe_ceiling = max(0, t_data['budget'] - min_reserve_for_squad)
+
+        # Bidding war psychology: teams with prior interest or urgent XI need can stretch safely
+        effective_max = max_val
+        if current_bidder and max_val > 0 and next_bid > max_val:
+            stretch_pct = WAR_STRETCH_MAP.get(style, 0.04)
+            if (team in interest or xi_need >= 1.8) and stretch_pct > 0 and (p_set_no <= 3 or xi_need >= 1.8):
+                stretch = int(max_val * (1.0 + stretch_pct))
+                if next_bid <= min(stretch, safe_ceiling):
+                    effective_max = min(stretch, safe_ceiling)
+
+        # Strategic withdrawal near ceiling to protect purse
+        if current_bidder and effective_max > 0 and next_bid > effective_max * 0.92:
+            w_prob = 0.35 if style in ('conservative_experienced', 'budget_snipers', 'extreme_budget_save') else 0.10
+            if xi_need < 1.8 and random.random() < w_prob:
+                withdrawn.add(team)
+                print(f"[AI WITHDRAW] {team} ({style}) | {p['name']} ({p['role']}) | Need:{xi_need} | Val:₹{max_val}L | SafeMax:₹{safe_ceiling}L | CurBid:₹{current_bid}L | Reason: Price near ceiling, protecting purse")
+                continue
+
         # Team must have budget for: this bid + reserve for minimum squad
         can_afford_safely = (next_bid <= t_data['budget']) and (t_data['budget'] - next_bid >= min_reserve_for_squad)
-        
-        wants_it    = next_bid <= max_val
+        wants_it    = next_bid <= effective_max
         has_space   = t_data['total_players'] < 25
         os_valid    = not (p['is_overseas'] and t_data['overseas_count'] >= 8)
         
         if can_afford_safely and wants_it and has_space and os_valid:
-            eagerness = max_val - next_bid  # how much headroom they have
-            candidates.append((team, eagerness, max_val))
+            eagerness = effective_max - next_bid
+            # Surprise entry boost if team has urgent XI need and hasn't entered yet
+            if current_bidder and team not in interest and xi_need >= 2.0:
+                eagerness = int(eagerness * 1.25)
+            candidates.append((team, eagerness, effective_max))
     
     # ── SQUAD COMPLETION FALLBACK: Only for opening bid if no AI wanted player at base price ──
     if not candidates and current_bidder is None:
@@ -2474,7 +2589,10 @@ def poll_auction():
             'conservative_experienced': -0.04,
         }.get(best_style, 0.0)
         best_closeness = max(c for _, _, c in adjusted_candidates)
-        bid_chance = max(0.45, min(0.95, 0.62 + (best_closeness * 0.31) + style_pace))
+        bid_chance = max(0.50, min(0.96, 0.65 + (best_closeness * 0.30) + style_pace))
+        # Ensure AI reacts before 5s/10s timer expires when it still wants the player
+        if timer_left <= 2:
+            bid_chance = 0.98
 
     if random.random() > bid_chance:
         return jsonify({"action": "wait"})
@@ -2532,6 +2650,11 @@ def poll_auction():
     
     game_state['current_bid']    = next_bid
     game_state['current_bidder'] = winner
+    game_state.setdefault('_ai_bid_interest', set()).add(winner)
+    _w_meta = val_meta.get(winner, {})
+    _w_style = TEAM_STRATEGIES.get(winner, {}).get('bidding_style', '')
+    _w_safe = max(0, game_state['teams'][winner]['budget'] - max(0, 18 - game_state['teams'][winner]['total_players']) * (30 if game_state['teams'][winner]['total_players'] >= 10 else (50 if game_state['teams'][winner]['total_players'] >= 5 else 25)))
+    print(f"[AI BID] {winner} ({_w_style}) | {p['name']} ({p['role']}) | Need:{_w_meta.get('need', 0.0)} | Val:₹{_w_meta.get('val', next_bid)}L | SafeMax:₹{_w_safe}L | Bid:₹{next_bid}L | Reason: {_w_meta.get('reason', 'Competitive value')}")
     
     # Track AI bid in history
     import datetime
@@ -3456,10 +3579,13 @@ def reset_game():
     _req = request.get_json(silent=True) or {}
     _cur_mode = game_state.get('auction_mode', 'legacy')
     _mode = _req.get('mode', _cur_mode)
+    _raw_timer = _req.get('bid_timer_seconds')
+    _timer_sec = int(_raw_timer) if str(_raw_timer).strip() in ('5', '10') else int(game_state.get('bid_timer_seconds', 10))
     if _mode not in AUCTION_MODES:
         return jsonify({"status": "fail", "msg": f"Unknown auction mode: {_mode}"}), 400
     if _mode in ('mega', 'mini') or _cur_mode in ('mega', 'mini'):
         _fresh = create_fresh_game_state(_mode)
+        _fresh['bid_timer_seconds'] = _timer_sec
         _fresh['_human_teams'] = set(game_state.get('_human_teams', set()))
         _fresh['user_team'] = game_state.get('user_team', _fresh['user_team'])
         if game_state.get('_is_multiplayer_room'):
@@ -3493,6 +3619,8 @@ def reset_game():
     game_state['rtm_highest_bid']    = 0
     game_state['_disconnected_ai_teams'] = set()
     game_state['_fallback_ai_valuations'] = {}
+    game_state['_ai_withdrawn'] = set()
+    game_state['bid_timer_seconds'] = _timer_sec
     game_state['trades']             = []
     game_state['trade_seq']          = 0
     return jsonify({"status": "reset_ok"})
@@ -4401,6 +4529,7 @@ def serialize_room_state(room):
         "is_public": room['is_public'],
         "host_sid": room['host_sid'],
         "paused": room['paused'],
+        "bid_timer_seconds": room.get('bid_timer_seconds', gs.get('bid_timer_seconds', 10)),
         "timer_seconds": room['timer_seconds'],
         "timer_running": room['timer_running'],
         "participants": [
@@ -4497,6 +4626,7 @@ def room_timer_loop():
                 gs = room['game_state']
                 if (room['timer_running'] and not room['paused'] and gs.get('current_player')
                         and not gs.get('rtm_in_progress')):
+                    gs['_current_timer_secs'] = room.get('timer_seconds', 10)
                     token = _current_game_state.set(gs)
                     try:
                         with app.app_context():
@@ -4508,7 +4638,7 @@ def room_timer_loop():
                     finally:
                         _current_game_state.reset(token)
                     if data.get('action') == 'bid':
-                        room['timer_seconds'] = 15
+                        room['timer_seconds'] = room.get('bid_timer_seconds', 10)
                         polled_rooms.append(rid)
                     else:
                         online_humans = get_human_teams(gs) - gs.get('_disconnected_ai_teams', set())
@@ -4519,18 +4649,19 @@ def room_timer_loop():
                 gs = room['game_state']
                 if room['timer_running'] and not room['paused'] and gs.get('current_player'):
                     room['timer_seconds'] = max(0, room['timer_seconds'] - 1)
-                    tick_payloads.append((rid, room['timer_seconds'], room['paused']))
+                    tick_payloads.append((rid, room['timer_seconds'], room['paused'], room.get('bid_timer_seconds', 10)))
                     if room['timer_seconds'] <= 0:
                         room['timer_running'] = False
-                        any_connected = any(p.get('connected', True) for p in room['participants'].values())
-                        if not any_connected and not gs.get('rtm_in_progress'):
-                            # All participants temporarily disconnected: finalize on server so auction never stalls
+                        if not gs.get('rtm_in_progress'):
                             token = _current_game_state.set(gs)
                             try:
                                 with app.app_context():
                                     fin_resp = finalize_player()
                                     fin_data = fin_resp.get_json(silent=True) or {}
-                                auto_finalized.append((rid, fin_data))
+                                if fin_data.get('status') in ('rtm_pending', 'rtm_ai_pending'):
+                                    expired_rooms.append(rid)
+                                else:
+                                    auto_finalized.append((rid, fin_data))
                             except Exception as e:
                                 print(f"[room auto-finalize error] {rid}: {e}")
                             finally:
@@ -4542,8 +4673,8 @@ def room_timer_loop():
         for rid in polled_rooms:
             broadcast_room_state(rid)
             emit_auction_sound(rid, 'bid')
-        for rid, secs, paused in tick_payloads:
-            socketio.emit('timer_tick', {"timer_seconds": secs, "paused": paused}, to=rid)
+        for rid, secs, paused, bid_timer in tick_payloads:
+            socketio.emit('timer_tick', {"timer_seconds": secs, "paused": paused, "bid_timer_seconds": bid_timer}, to=rid)
         for rid, fin_data in auto_finalized:
             broadcast_room_state(rid)
             if fin_data.get('status') == 'completed' and fin_data.get('result_status') == 'sold':
@@ -4593,7 +4724,8 @@ def sync_room_after_request(response):
             if should_broadcast:
                 sound_type = 'bid'
         elif request.path == '/api/place_bid':
-            if data.get('status') == 'success':
+            should_broadcast = (data.get('status') == 'success')
+            if should_broadcast:
                 sound_type = 'bid'
         elif request.path in {
             '/api/finalize', '/api/rtm_exercise', '/api/rtm_increment',
@@ -4608,12 +4740,13 @@ def sync_room_after_request(response):
             with rooms_lock:
                 room = rooms.get(room_id)
                 if room:
+                    bid_timer = room.get('bid_timer_seconds', 10)
                     if request.path in {'/api/start_player', '/api/place_bid'} or (request.path == '/api/poll'):
-                        room['timer_seconds'] = 15
+                        room['timer_seconds'] = bid_timer
                         room['timer_running'] = True
                     elif request.path in {'/api/finalize', '/api/reset'}:
                         room['timer_running'] = False
-                        room['timer_seconds'] = 15
+                        room['timer_seconds'] = bid_timer
             broadcast_room_state(room_id)
             if sound_type:
                 emit_auction_sound(room_id, sound_type)
@@ -4658,11 +4791,14 @@ def on_create_room(data):
     if mode not in AUCTION_MODES:
         emit('room_error', {"msg": f"Invalid auction mode: {mode}"})
         return
+    raw_timer = data.get('bid_timer_seconds', 10)
+    bid_timer = int(raw_timer) if str(raw_timer).strip() in ('5', '10') else 10
 
     with rooms_lock:
         room_id = custom_id if (custom_id and custom_id not in rooms) else generate_room_id()
         gs = create_fresh_game_state(mode)
         gs['_is_multiplayer_room'] = True
+        gs['bid_timer_seconds'] = bid_timer
         if team:
             gs['user_team'] = team
             gs['_human_teams'].add(team)
@@ -4686,7 +4822,8 @@ def on_create_room(data):
                 }
             },
             "game_state": gs,
-            "timer_seconds": 15,
+            "bid_timer_seconds": bid_timer,
+            "timer_seconds": bid_timer,
             "timer_running": False,
             "paused": False,
             "created_at": time.time(),

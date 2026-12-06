@@ -1378,6 +1378,11 @@
       <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹120 Cr</div></span>
       <span class="mode-tick"></span>
     </button>
+    <div style="font-size:12px;color:var(--text-secondary);font-weight:700;letter-spacing:1px;margin-top:4px;">BID COUNTDOWN TIMER</div>
+    <div class="timer-pick-row">
+      <button type="button" class="timer-pick-btn" data-timer="5" onclick="pickSoloTimer(5)">⏱️ 5 Seconds / Bid</button>
+      <button type="button" class="timer-pick-btn selected" data-timer="10" onclick="pickSoloTimer(10)">⏱️ 10 Seconds / Bid</button>
+    </div>
     <button type="button" class="btn-start-auction mode-go" id="modeGoBtn" onclick="confirmSoloMode()">START</button>
   </div>
 </div>
@@ -1835,6 +1840,10 @@
         </div>
 
         <!-- Timer -->
+        <div class="timer-header-row">
+          <span class="timer-mode-pill" id="timerModePill">⏱ 10s / BID</span>
+          <span class="timer-countdown-badge" id="timerNumBadge">10s</span>
+        </div>
         <div class="timer-track">
           <div class="timer-fill" id="timerFill" style="width:100%; background:#22C55E;"></div>
         </div>
@@ -2124,9 +2133,14 @@ function openModeModal() {
 function closeModeModal() {
   document.getElementById('modeModal').style.display = 'none';
 }
+let soloBidTimer = 10;
 function pickSoloMode(mode) {
   soloMode = mode;
   document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+}
+function pickSoloTimer(secs) {
+  soloBidTimer = secs === 5 ? 5 : 10;
+  document.querySelectorAll('#modeModal .timer-pick-btn').forEach(b => b.classList.toggle('selected', Number(b.dataset.timer) === soloBidTimer));
 }
 async function confirmSoloMode() {
   const mode = soloMode;
@@ -2137,10 +2151,10 @@ async function confirmSoloMode() {
       // Mini has a retention phase: run it in a private one-person room so the
       // existing retention screen + server-side AI retentions are reused.
       closeModeModal();
-      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam);
+      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam, soloBidTimer);
       return;
     }
-    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode})});
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, bid_timer_seconds: soloBidTimer})});
     if (!r.ok) throw new Error('reset failed');
     const res = await fetch('/api/init');
     if (!res.ok) throw new Error('init failed');
@@ -2697,7 +2711,7 @@ async function bringNextPlayer() {
   
   // Reset timer
   window._lastRenderedPlayerName = p.name;
-  timerValue = (window.mpState && window.mpState.active) ? 15 : 10;
+  timerValue = (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
   isRunning = true;
   updateTimerDisplay();
   bidLog = [];
@@ -2900,9 +2914,9 @@ async function gameLoop() {
   const data = await res.json();
   
   if (data.action === 'bid') {
-    timerValue = 10;
+    timerValue = soloBidTimer || 10;
     updateTimerDisplay();
-    updateBidUI(data.amount, data.team, data.team_color);
+    updateBidUI(data.amount, data.team, data.team_color, true);
     AuctionSound.play('bid');
     
     // Flash team card
@@ -2936,9 +2950,9 @@ async function userBid() {
     if (!(window.mpState && window.mpState.active)) {
       AuctionSound.play('bid');
     }
-    timerValue = (window.mpState && window.mpState.active) ? 15 : 10;
+    timerValue = (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
     updateTimerDisplay();
-    updateBidUI(data.bid, data.bidder, teamColors[data.bidder]?.primary || '#22C55E');
+    updateBidUI(data.bid, data.bidder, teamColors[data.bidder]?.primary || '#22C55E', false);
     
     bidLog.unshift({team: data.bidder, amount: data.bid, color: teamColors[data.bidder]?.primary});
     if (bidLog.length > 10) bidLog.pop();
@@ -2969,6 +2983,7 @@ async function finalizePlayer() {
   
   const res = await fetch('/api/finalize', {method: 'POST'});
   const data = await res.json();
+  if (data.status === 'error') return;
   
   // Handle RTM flow
   if (data.status === 'rtm_pending' || data.status === 'rtm_ai_pending') {
@@ -3937,13 +3952,23 @@ function updateMpTopOffset() {
 window.addEventListener('resize', updateMpTopOffset);
 
 // ── UI HELPERS ────────────────────────────────────────────────────────────
-function updateBidUI(price, team, color) {
+function updateBidUI(price, team, color, isAiBid) {
   const currPriceEl = document.getElementById('currPrice');
   if (currPriceEl) updateCurrentBidCurrency(price);
   
   const bidderText = document.getElementById('bidderText');
   const bidderTeamLogo = document.getElementById('bidderTeamLogo');
   const bidBtn = document.getElementById('bidBtn');
+  const bidDisplay = document.querySelector('.bid-display');
+  if (bidDisplay) {
+    bidDisplay.classList.remove('bid-pulse');
+    void bidDisplay.offsetWidth;
+    bidDisplay.classList.add('bid-pulse');
+  }
+  const bidLabel = document.querySelector('.bid-label');
+  if (bidLabel && team) {
+    bidLabel.innerHTML = isAiBid ? 'CURRENT BID <span class="ai-bid-pill">🤖 AI BID</span>' : 'CURRENT BID';
+  }
   
   // Reanimate
   if (currPriceEl && currPriceEl.parentElement) {
@@ -3979,28 +4004,38 @@ function updateBidUI(price, team, color) {
 function updateTimerDisplay() {
   const fill = document.getElementById('timerFill');
   const text = document.getElementById('timerText');
+  const badge = document.getElementById('timerNumBadge');
+  const pill = document.getElementById('timerModePill');
   if (!fill || !text) return;
   
-  const maxTimer = (window.mpState && window.mpState.active) ? 15 : 10;
-  const pct = Math.max(0, Math.min(100, (timerValue / maxTimer) * 100));
+  const maxTimer = (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
+  const clamped = Math.max(0, timerValue);
+  const pct = Math.max(0, Math.min(100, (clamped / maxTimer) * 100));
   fill.style.width = pct + '%';
+
+  if (pill) pill.textContent = `⏱ ${maxTimer}s / BID`;
+  if (badge) {
+    badge.textContent = `${clamped}s`;
+    badge.classList.toggle('timer-warning', clamped > 0 && clamped <= 3);
+  }
   
   if (window.mpState && window.mpState.active && window.mpState.paused) {
     fill.style.background = '#F59E0B';
     text.style.color = '#F59E0B';
     text.textContent = 'AUCTION PAUSED BY HOST';
+    if (badge) badge.classList.remove('timer-warning');
     return;
   }
   
-  if (timerValue > (maxTimer * 0.6)) {
+  if (clamped > 3) {
     fill.style.background = '#22C55E';
     text.style.color = '#22C55E';
     text.textContent = 'BIDDING OPEN';
-  } else if (timerValue > (maxTimer * 0.3)) {
+  } else if (clamped > 1) {
     fill.style.background = '#F59E0B';
     text.style.color = '#F59E0B';
     text.textContent = 'GOING ONCE...';
-  } else if (timerValue > 0) {
+  } else if (clamped > 0) {
     fill.style.background = '#EF4444';
     text.style.color = '#EF4444';
     text.textContent = 'GOING TWICE...';
@@ -4745,6 +4780,53 @@ init();
     .trd-swap-row { grid-template-columns: 1fr; gap: 6px; }
     .trd-actions .trd-btn { flex: 1; }
   }
+  /* ═══ TIMER BADGE & BID PULSE ═══ */
+  .timer-header-row {
+    width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: -4px;
+  }
+  .timer-mode-pill {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--text-secondary);
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .timer-countdown-badge {
+    font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 800;
+    color: #22C55E; background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.4);
+    padding: 3px 12px; border-radius: 999px; transition: all 0.2s ease;
+  }
+  .timer-countdown-badge.timer-warning {
+    color: #EF4444; background: rgba(239,68,68,0.18); border-color: #EF4444;
+    animation: timerWarnPulse 0.6s ease-in-out infinite alternate;
+  }
+  @keyframes timerWarnPulse {
+    from { transform: scale(1); box-shadow: 0 0 0 rgba(239,68,68,0.2); }
+    to { transform: scale(1.06); box-shadow: 0 0 12px rgba(239,68,68,0.45); }
+  }
+  .bid-display.bid-pulse {
+    animation: bidBoxFlash 0.35s ease;
+  }
+  @keyframes bidBoxFlash {
+    0% { box-shadow: 0 0 0 rgba(232,184,75,0); }
+    40% { box-shadow: 0 0 22px rgba(232,184,75,0.45); }
+    100% { box-shadow: 0 0 0 rgba(232,184,75,0); }
+  }
+  .ai-bid-pill {
+    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    color: #E8B84B; background: rgba(232,184,75,0.15); border: 1px solid rgba(232,184,75,0.4);
+    padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle;
+  }
+  .timer-pick-row {
+    display: flex; gap: 8px; margin-top: 2px;
+  }
+  .timer-pick-btn {
+    flex: 1; padding: 8px 10px; border-radius: 8px; cursor: pointer;
+    background: var(--bg-deep); border: 1px solid var(--border-bright); color: var(--text-secondary);
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 13px;
+  }
+  .timer-pick-btn.selected {
+    background: rgba(232,184,75,0.16); border-color: var(--gold); color: var(--gold);
+  }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
@@ -4791,6 +4873,10 @@ init();
           <option value="legacy">Legacy Auction</option>
           <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
           <option value="mini">Mini Auction (Retention + 0 RTM)</option>
+        </select>
+        <select id="mp-timer-select" class="mp-select" style="min-width:150px;">
+          <option value="10">⏱️ 10 Seconds / Bid</option>
+          <option value="5">⏱️ 5 Seconds / Bid</option>
         </select>
       </div>
       <div class="mp-row">
@@ -4971,23 +5057,30 @@ init();
     window.mpState.team = info.team;
     const modeEl = document.getElementById('mp-mode-select');
     const mode = modeEl ? modeEl.value : 'legacy';
+    const timerEl = document.getElementById('mp-timer-select');
+    const bidTimer = timerEl ? parseInt(timerEl.value, 10) : 10;
+    window.mpState.bidTimerSeconds = bidTimer;
     socket.emit('create_room', {
       name: info.name,
       team: info.team,
       is_public: isPublic,
       mode: mode,
+      bid_timer_seconds: bidTimer,
       room_name: document.getElementById('mp-room-name').value.trim(),
       room_id: document.getElementById('mp-custom-id').value.trim()
     });
   };
 
   // Solo Mini: private, one-person room (all other franchises stay AI-controlled)
-  window.startSoloMini = function(team) {
+  window.startSoloMini = function(team, bidTimer) {
     if (!team) return;
     window.mpState.name = 'You';
     window.mpState.team = team;
+    window.mpState.bidTimerSeconds = bidTimer === 5 ? 5 : 10;
     socket.emit('create_room', {
-      name: 'You', team: team, is_public: false, mode: 'mini', room_name: 'Solo Mini Auction'
+      name: 'You', team: team, is_public: false, mode: 'mini',
+      bid_timer_seconds: window.mpState.bidTimerSeconds,
+      room_name: 'Solo Mini Auction'
     });
   };
 
@@ -5063,6 +5156,7 @@ init();
     window.mpState._autoRejoining = false;
     window.mpState.active = true;
     window.mpState.roomId = payload.room_id;
+    window.mpState.bidTimerSeconds = payload.bid_timer_seconds || 10;
     window.mpState.sid = socket.id;
     if (payload.participant_token) {
       window.mpState.token = payload.participant_token;
@@ -5096,6 +5190,7 @@ init();
   socket.on('room_state_update', (payload) => {
     if (!window.mpState.active) return;
     window.mpState.isHost = (payload.host_sid === socket.id);
+    if (payload.bid_timer_seconds) window.mpState.bidTimerSeconds = payload.bid_timer_seconds;
     const me = (payload.participants || []).find(p => p.sid === (window.mpState.sid || socket.id));
     if (me && me.team) {
       window.mpState.team = me.team;
@@ -5107,6 +5202,7 @@ init();
   socket.on('timer_tick', (data) => {
     if (!window.mpState.active) return;
     window.mpState.paused = !!data.paused;
+    if (data.bid_timer_seconds) window.mpState.bidTimerSeconds = data.bid_timer_seconds;
     const timerBadge = document.getElementById('mp-bar-timer');
     const timerVal = document.getElementById('mp-timer-val');
     timerBadge.style.display = 'inline-block';
