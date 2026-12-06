@@ -304,7 +304,7 @@ def build_initial_teams():
         }
     return teams
 
-def load_players():
+def load_players(skip_retained=True):
     csv_path = 'ipl_auction.csv'
     if not os.path.exists(csv_path):
         csv_path = '/mnt/user-data/uploads/ipl_auction.csv'
@@ -328,11 +328,11 @@ def load_players():
             full_lower = full_name.lower()
             
             # Skip retained players (exact full name match)
-            if full_lower in retained_full_names:
+            if skip_retained and full_lower in retained_full_names:
                 continue
             # Also check first+last name match to avoid suffix variations
             skip = False
-            for rname in retained_full_names:
+            for rname in (retained_full_names if skip_retained else ()):
                 r_parts = rname.split()
                 p_parts = full_lower.split()
                 if len(r_parts) >= 2 and len(p_parts) >= 2:
@@ -420,8 +420,121 @@ PLAYERS_POOL_MASTER = load_players()
 RETAINED_COUNTS = {"CSK": 5, "DC": 4, "GT": 5, "KKR": 6, "LSG": 5, "MI": 5, "PBKS": 2, "RCB": 3, "RR": 6, "SRH": 5}
 RTM_CARDS_INITIAL = {team: max(0, 6 - count) for team, count in RETAINED_COUNTS.items()}
 
-def create_fresh_game_state():
-    return {
+# ─── AUCTION MODES (Phase 1: Mega backend) ────────────────────────────────────
+# "legacy" = the original working auction (hardcoded 2025 retained squads, post-retention purses).
+# "mega"   = 2025-rules Mega Auction: empty squads, full purse, no retention, full CSV pool.
+# Mega and legacy rules are kept separate; nothing below changes legacy behaviour.
+AUCTION_MODES = ("legacy", "mega")
+MEGA_PURSE = 12000            # Rs 120 Cr in lakhs (2025 Mega Auction purse)
+MEGA_RTM_CARDS = 6            # max retentions + RTMs combined (2025 rules); no retention here, so 6 RTM cards
+MEGA_RTM_MAX_CAPPED = 5       # max capped players via RTM
+MEGA_RTM_MAX_UNCAPPED = 2     # max uncapped players via RTM (must be Indian)
+
+REQUIRED_PLAYER_FIELDS = ("id", "set", "set_no", "name", "country", "role", "base_price",
+                          "is_overseas", "is_capped", "bat_style", "bowl_style", "stats", "age")
+
+def build_empty_teams(purse):
+    """Teams with empty squads and a full purse (same structure as build_initial_teams)."""
+    teams = {}
+    for team in TEAM_COLORS:
+        teams[team] = {
+            "budget": purse,
+            "overseas_count": 0,
+            "total_players": 0,
+            "squad": [],
+            "colors": TEAM_COLORS[team],
+            "strategy": TEAM_STRATEGIES[team],
+            "pitch": TEAM_PITCH_PROFILE[team],
+        }
+    return teams
+
+def load_supplementary_players():
+    """Hook for the missing 46 retained stars (needs a verified supplementary dataset).
+    Returns a list of player dicts in the same shape as load_players(). Currently empty:
+    no player information is invented."""
+    return []
+
+def validate_player_record(p):
+    missing = [f for f in REQUIRED_PLAYER_FIELDS if f not in p]
+    if missing:
+        raise ValueError(f"Supplementary player {p.get('name', '?')!r} missing fields: {missing}")
+    if not isinstance(p["stats"], dict) or not all(k in p["stats"] for k in ("ipl_matches", "prev_teams", "last_team")):
+        raise ValueError(f"Supplementary player {p['name']!r} has incomplete 'stats'")
+    return p
+
+def build_mega_player_pool():
+    """Full eligible pool for Mega: every CSV player (no retained-name filter) + validated supplementary players."""
+    pool = load_players(skip_retained=False)
+    ids = {p["id"] for p in pool}
+    names = {p["name"].lower() for p in pool}
+    for extra in load_supplementary_players():
+        validate_player_record(extra)
+        if extra["id"] in ids or extra["name"].lower() in names:
+            raise ValueError(f"Supplementary player {extra['name']!r} duplicates an existing player")
+        ids.add(extra["id"]); names.add(extra["name"].lower())
+        pool.append(extra)
+    return pool
+
+def classify_rtm_player(player):
+    """'capped', 'uncapped_indian', or None (not RTM-eligible / cannot be classified from existing data)."""
+    is_capped = player.get("is_capped")
+    is_overseas = player.get("is_overseas")
+    if not isinstance(is_capped, bool) or not isinstance(is_overseas, bool):
+        return None
+    if is_capped:
+        return "capped"
+    return None if is_overseas else "uncapped_indian"
+
+def rtm_allowed(gs, team, player):
+    """May `team` use an RTM card on `player`?
+    legacy: unchanged rule (team has cards left).
+    mega:   cards left AND total completed RTMs < 6 AND capped < 5 AND uncapped-Indian < 2 (uncapped overseas/unclassifiable: never)."""
+    if gs.get("rtm_cards_available", {}).get(team, 0) <= 0:
+        return False
+    if gs.get("auction_mode", "legacy") != "mega":
+        return True
+    cat = classify_rtm_player(player)
+    if cat is None:
+        return False
+    # Squad limits (the RTM routes themselves do not check them): max 25 players, max 8 overseas
+    t_data = gs.get("teams", {}).get(team)
+    if t_data is not None:
+        if t_data["total_players"] >= 25:
+            return False
+        if player.get("is_overseas") and t_data["overseas_count"] >= 8:
+            return False
+    used_c = gs.get("rtm_used_capped", {}).get(team, 0)
+    used_u = gs.get("rtm_used_uncapped", {}).get(team, 0)
+    if used_c + used_u >= MEGA_RTM_CARDS:
+        return False
+    return used_c < MEGA_RTM_MAX_CAPPED if cat == "capped" else used_u < MEGA_RTM_MAX_UNCAPPED
+
+def begin_rtm_use(gs, team):
+    """Called where an RTM team declares it is using its card. Returns cards left (as if used).
+    legacy: consumes the card now (original behaviour). mega: consumes nothing; see complete_rtm."""
+    if gs.get("auction_mode", "legacy") != "mega":
+        gs["rtm_cards_available"][team] -= 1
+        return gs["rtm_cards_available"][team]
+    return gs["rtm_cards_available"][team] - 1
+
+def complete_rtm(gs, team, player):
+    """Mega only: called when the RTM team actually wins the player. Consumes the card and updates trackers.
+    Rejected / unsuccessful RTM attempts never reach this."""
+    if gs.get("auction_mode", "legacy") != "mega":
+        return
+    cat = classify_rtm_player(player)
+    if cat is None:
+        print(f"[RTM WARN] {team} won {player.get('name')} via RTM but it is not classifiable; tracker not updated")
+    elif cat == "capped":
+        gs["rtm_used_capped"][team] = gs["rtm_used_capped"].get(team, 0) + 1
+    else:
+        gs["rtm_used_uncapped"][team] = gs["rtm_used_uncapped"].get(team, 0) + 1
+    gs["rtm_cards_available"][team] = max(0, gs["rtm_cards_available"].get(team, 0) - 1)
+
+def create_fresh_game_state(mode="legacy"):
+    if mode not in AUCTION_MODES:
+        raise ValueError(f"Unknown auction mode: {mode!r}")
+    state = {
         "teams": build_initial_teams(),
         "players_pool": list(PLAYERS_POOL_MASTER),
         "current_player": None,
@@ -449,6 +562,14 @@ def create_fresh_game_state():
         "_battle_stall_rounds": 0,  # Counter for battle stalls
         "_human_teams": set(),  # Teams controlled by human players in multiplayer
     }
+    state["auction_mode"] = mode
+    if mode == "mega":
+        state["teams"] = build_empty_teams(MEGA_PURSE)
+        state["players_pool"] = build_mega_player_pool()
+        state["rtm_cards_available"] = {t: MEGA_RTM_CARDS for t in state["teams"]}
+        state["rtm_used_capped"] = {t: 0 for t in state["teams"]}
+        state["rtm_used_uncapped"] = {t: 0 for t in state["teams"]}
+    return state
 
 _current_game_state = contextvars.ContextVar('current_game_state', default=None)
 default_game_state = create_fresh_game_state()
@@ -477,6 +598,8 @@ def fmt_cr(lakhs):
 def create_player_card(player, winner, price, status="sold"):
     """Create a player card for auction log"""
     import datetime
+    if status == "sold_rtm":
+        complete_rtm(game_state, winner, player)  # mega: consume card + update trackers (no-op in legacy)
     player_card = {
         "card_id": len(game_state['auction_log_cards']) + 1,
         "name":        player['name'],
@@ -737,7 +860,7 @@ def generate_ai_valuations(player):
     if previous_team and previous_team in game_state['teams']:
         # Check if previous team has RTM cards available
         rtm_cards = game_state.get('rtm_cards_available', {}).get(previous_team, 0)
-        if rtm_cards > 0:
+        if rtm_allowed(game_state, previous_team, player):
             rtm_eligible_team = previous_team
             # Store for later RTM exercise
             game_state['rtm_eligible_team'] = previous_team
@@ -1553,7 +1676,7 @@ def start_player():
     last_team_clean = (player.get('stats', {}).get('last_team') or '').strip()
     if last_team_clean and last_team_clean in game_state['teams']:
         rtm_cards = game_state['rtm_cards_available'].get(last_team_clean, 0)
-        if rtm_cards > 0:
+        if rtm_allowed(game_state, last_team_clean, player):
             rtm_eligible_team = last_team_clean
             rtm_cards_available = rtm_cards
     
@@ -1852,7 +1975,7 @@ def finalize_player():
     rtm_cards = game_state.get('rtm_cards_available', {}).get(rtm_eligible_team, 0) if rtm_eligible_team else 0
     
     # If RTM is applicable and there's a winning bid
-    if winner and rtm_eligible_team and rtm_cards > 0:
+    if winner and rtm_eligible_team and rtm_allowed(game_state, rtm_eligible_team, player):
         # RTM team has the option to match
         t_rtm = game_state['teams'].get(rtm_eligible_team)
         if t_rtm and t_rtm['budget'] >= price:
@@ -1990,8 +2113,8 @@ def rtm_exercise():
     highest_bid = game_state.get('rtm_highest_bid', 0)
     
     if use_rtm:
-        # RTM team uses the card
-        game_state['rtm_cards_available'][rtm_team] -= 1
+        # RTM team uses the card (legacy: consumed now; mega: consumed only when RTM completes)
+        _rtm_cards_left = begin_rtm_use(game_state, rtm_team)
         
         # RTM team can decide to raise or just match
         rtm_raise_price = data.get('rtm_raise_price', highest_bid)  # Default: match current price
@@ -2018,7 +2141,7 @@ def rtm_exercise():
             "msg": f"{rtm_team} used RTM card and {'raised to' if rtm_raise_price > highest_bid else 'matched'} ₹{rtm_raise_price}L!",
             "highest_bidder": highest_bidder,
             "current_price": rtm_raise_price,
-            "rtm_cards_left": game_state['rtm_cards_available'][rtm_team],
+            "rtm_cards_left": _rtm_cards_left,
             "awaiting_counter": True,  # Highest bidder now decides if they counter-raise
             "teams": {k: {
                 "budget": v["budget"],
@@ -2327,8 +2450,7 @@ def rtm_ai_decide():
     
     if use_rtm:
         # RTM team deducts card
-        game_state['rtm_cards_available'][rtm_team] -= 1
-        rtm_cards_left = game_state['rtm_cards_available'][rtm_team]
+        rtm_cards_left = begin_rtm_use(game_state, rtm_team)
         
         # RTM team raises the price
         new_price = price + get_increment(price)
@@ -2714,6 +2836,18 @@ def get_team_squad(team_name):
 def reset_game():
     global PLAYERS_POOL_MASTER
     PLAYERS_POOL_MASTER              = load_players()
+    _req = request.get_json(silent=True) or {}
+    _cur_mode = game_state.get('auction_mode', 'legacy')
+    _mode = _req.get('mode', _cur_mode)
+    if _mode not in AUCTION_MODES:
+        return jsonify({"status": "fail", "msg": f"Unknown auction mode: {_mode}"}), 400
+    if _mode == 'mega' or _cur_mode == 'mega':
+        _fresh = create_fresh_game_state(_mode)
+        _fresh['_human_teams'] = set(game_state.get('_human_teams', set()))
+        _fresh['user_team'] = game_state.get('user_team', _fresh['user_team'])
+        game_state.clear()
+        game_state.update(_fresh)
+        return jsonify({"status": "reset_ok", "mode": _mode})
     game_state['teams']              = build_initial_teams()
     game_state['players_pool']       = list(PLAYERS_POOL_MASTER)
     game_state['current_player']     = None
