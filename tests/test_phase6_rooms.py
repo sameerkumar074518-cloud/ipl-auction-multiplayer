@@ -162,71 +162,102 @@ def test_private_seat_released_after_ten_minutes(A):
     assert "MI" not in room["game_state"]["_human_teams"]
 
 
-# ───────────────────────── 5. public room: 5 min open, then 5 min AI ─────────────────────────
-def test_public_seat_open_then_ai_then_released(A):
+# ───────────────────────── 5. public room: 5 min HOLD (nobody plays), then AI + open seat ─────────────────────────
+def _age_seat(A, rid, team, seconds):
+    p = next(p for p in A.rooms[rid]["participants"].values() if p["team"] == team)
+    p["disconnected_at"] = time.time() - seconds
+    with A.rooms_lock:
+        A._prune_disconnected_locked()
+
+
+def test_public_seat_hold_then_ai_open_then_released(A):
     host, rid, _ = make_room(A, public=True)
-    guest = join(A, rid, "MI")
+    guest = join(A, rid, "MI", "Rohit")
     token = _room_joined(guest)["participant_token"]
     room = A.rooms[rid]
     gs = room["game_state"]
     guest.disconnect()
 
-    # minutes 0-5: seat OPEN - nobody plays it, it is joinable, and it is listed
+    # minutes 0-5: HELD - nobody plays it (no AI) and nobody else can join it
     assert "MI" in gs["_held_teams"] and "MI" not in gs["_disconnected_ai_teams"]
     assert A._is_ai_controlled_team(gs, "MI") is False
     lobby = A.socketio.test_client(A.app)
     lobby.emit("list_public_rooms")
     listed = [r for r in _events(lobby, "public_rooms_list")[-1]["rooms"] if r["room_id"] == rid][0]
-    assert "MI" in listed["available_teams"]
-    assert [o["team"] for o in listed["open_seats"]] == ["MI"] and 0 < listed["open_seats"][0]["seconds_left"] <= 300
+    assert "MI" not in listed["available_teams"] and listed["open_seats"] == []
+    assert [o["team"] for o in listed["held_seats"]] == ["MI"]
+    early = join(A, rid, "MI", "Early")
+    assert _events(early, "room_error")
 
-    # minute 5+: AI plays, only the owner may return
-    p = next(p for p in room["participants"].values() if p["team"] == "MI")
-    p["disconnected_at"] = time.time() - 301
-    with A.rooms_lock:
-        A._prune_disconnected_locked()
+    # rejoin with Room ID + franchise only: wrong / missing name is refused, same name works (no token needed)
+    for bad in ("", "Somebody Else"):
+        c = A.socketio.test_client(A.app)
+        c.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "name": bad})
+        assert _events(c, "room_error")
+    back = A.socketio.test_client(A.app)
+    back.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "name": "rohit"})
+    assert _room_joined(back)["room_id"] == rid
+    assert "MI" not in gs["_held_teams"] and "MI" in gs["_human_teams"]
+    back.disconnect()
+
+    # minute 5+: AI plays the team and the seat is open
+    _age_seat(A, rid, "MI", 301)
     assert "MI" in gs["_disconnected_ai_teams"] and "MI" not in gs["_held_teams"]
     assert A._is_ai_controlled_team(gs, "MI") is True
-    blocked = join(A, rid, "MI", "Late")
-    assert _events(blocked, "room_error")
+    lobby.emit("list_public_rooms")
+    listed = [r for r in _events(lobby, "public_rooms_list")[-1]["rooms"] if r["room_id"] == rid][0]
+    assert "MI" in listed["available_teams"] and [o["team"] for o in listed["open_seats"]] == ["MI"]
 
-    owner = A.socketio.test_client(A.app)                            # original player comes back during the AI phase
+    # the original owner may still return (token) while nobody took the seat
+    owner = A.socketio.test_client(A.app)
     owner.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "token": token})
     assert _room_joined(owner)["room_id"] == rid
     assert "MI" not in gs["_disconnected_ai_teams"] and "MI" in gs["_human_teams"]
 
-    owner.disconnect()                                               # leaves again and never returns
-    p = next(p for p in room["participants"].values() if p["team"] == "MI")
-    p["disconnected_at"] = time.time() - 601
-    with A.rooms_lock:
-        A._prune_disconnected_locked()
+    # leaves again and never returns: after minute 10 the claim is released, team stays AI and joinable
+    owner.disconnect()
+    _age_seat(A, rid, "MI", 601)
     assert not any(q["team"] == "MI" for q in room["participants"].values())
-    assert "MI" not in gs["_human_teams"] and "MI" not in gs["_disconnected_ai_teams"]
+    assert "MI" not in gs["_human_teams"]
+    assert A._is_ai_controlled_team(gs, "MI") is True
     newcomer = join(A, rid, "MI", "NewGuy")
     assert _room_joined(newcomer)["room_id"] == rid
 
 
-def test_public_open_seat_can_be_taken_by_another_player(A):
+def test_public_open_seat_taken_removes_ai_and_cycle_repeats(A):
     host, rid, _ = make_room(A, public=True)
     guest = join(A, rid, "MI", "Original")
     old_token = _room_joined(guest)["participant_token"]
+    gs = A.rooms[rid]["game_state"]
     guest.disconnect()
+    _age_seat(A, rid, "MI", 305)
+    assert A._is_ai_controlled_team(gs, "MI") is True              # AI is playing the empty seat
 
     taker = join(A, rid, "MI", "Replacement")
     payload = _room_joined(taker)
     mine = [p for p in payload["participants"] if p["team"] == "MI"]
     assert len(mine) == 1 and mine[0]["name"] == "Replacement" and mine[0]["seat_phase"] == "online"
-    gs = A.rooms[rid]["game_state"]
     assert "MI" not in gs["_held_teams"] and "MI" not in gs["_disconnected_ai_teams"]
+    assert A._is_ai_controlled_team(gs, "MI") is False             # AI removed from that team
 
     back = A.socketio.test_client(A.app)                             # the original can no longer claim it
     back.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "token": old_token})
     assert _events(back, "room_error")
+    back2 = A.socketio.test_client(A.app)
+    back2.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "name": "Original"})
+    assert _events(back2, "room_error")
+
+    taker.disconnect()                                               # the replacement leaves: same cycle again
+    assert "MI" in gs["_held_teams"] and A._is_ai_controlled_team(gs, "MI") is False
+    _age_seat(A, rid, "MI", 301)
+    assert A._is_ai_controlled_team(gs, "MI") is True
 
 
 def test_public_room_everybody_gone_new_player_becomes_host(A):
     host, rid, _ = make_room(A, public=True, team="CSK")
-    host.disconnect()                                                # nobody online, seat open
+    host.disconnect()                                                # nobody online; seat held 5 min, then open
+    assert _events(join(A, rid, "CSK", "TooEarly"), "room_error")
+    _age_seat(A, rid, "CSK", 301)
     taker = join(A, rid, "CSK", "Fresh")
     payload = _room_joined(taker)
     assert payload["host_sid"] == [p for p in payload["participants"] if p["name"] == "Fresh"][0]["sid"]
@@ -324,3 +355,64 @@ def test_empty_room_is_saved_when_pruned(A):
     assert rid not in A.rooms
     r = A.app.test_client().get(f"/api/saved_game/{rid}/pdf?team=CSK")
     assert r.status_code == 200 and "Delta Pacer" in _pdf_text(r.data)
+
+
+# ───────────────────────── 6. sold announcement in chat + sold card, in-auction PDF count ─────────────────────────
+def test_sale_is_announced_in_chat_and_as_sold_card(A):
+    host, rid, _ = make_room(A, public=True)
+    guest = join(A, rid, "MI", "Rohit")
+    host.get_received(); guest.get_received()
+    room = A.rooms[rid]
+    gs = room["game_state"]
+    player = {"name": "Test Star", "role": "Batter", "base_price": 200, "is_overseas": False, "country": "India"}
+    tok = A._current_game_state.set(gs)
+    try:
+        A.create_player_card(player, "MI", 1250, "sold")
+        A.create_player_card(player, "CSK", 1500, "sold_rtm")
+        A.create_player_card({**player, "name": "Nobody"}, None, 0, "unsold")
+    finally:
+        A._current_game_state.reset(tok)
+    for c in (host, guest):
+        chats = _events(c, "chat_message")
+        assert [m["text"] for m in chats] == [
+            "🔨 Test Star SOLD to MI for ₹12.50 Cr",
+            "🔨 Test Star SOLD to CSK for ₹15.00 Cr (via RTM)",
+            "❌ Nobody went UNSOLD"]
+        assert all(m.get("system") for m in chats)
+    ev = _events(host, "sale_announcement") or []
+    assert not ev                                                    # already drained above by get_received()
+    assert [m["text"] for m in room["chat"]][0].startswith("🔨 Test Star SOLD to MI")
+
+
+def test_sale_card_event_and_next_player_waits(A):
+    host, rid, _ = make_room(A, public=True)
+    host.get_received()
+    gs = A.rooms[rid]["game_state"]
+    player = {"name": "Card Guy", "role": "Bowler", "base_price": 100, "is_overseas": True, "country": "AUS"}
+    tok = A._current_game_state.set(gs)
+    try:
+        A.create_player_card(player, "CSK", 800, "sold")
+    finally:
+        A._current_game_state.reset(tok)
+    evs = [e["args"][0] for e in host.get_received() if e["name"] == "sale_announcement"]
+    assert len(evs) == 1 and evs[0]["sold"] and evs[0]["team"] == "CSK" and evs[0]["price"] == 800
+    assert 3000 <= evs[0]["hold_ms"] <= 4000
+    # start_player right after a sale must wait out the 3.5 s card
+    c = A.app.test_client()
+    t0 = time.monotonic()
+    gs["auction_started"] = True
+    c.post("/api/start_player", headers={"X-Room-Id": rid, "X-Participant-Id": A.rooms[rid]["host_sid"]})
+    assert time.monotonic() - t0 >= 3.0
+
+
+def test_bought_counts_drive_pdf_button(A):
+    host, rid, _ = make_room(A, public=True, team="CSK")
+    gs = A.rooms[rid]["game_state"]
+    for i in range(3):
+        _fake_buy(gs, "CSK", f"Buy {i}", 500 + i)
+    gs["total_sold"] = 3
+    payload = A.serialize_room_state(A.rooms[rid])
+    assert payload["auction"]["bought_counts"]["CSK"] == 3
+    assert payload["auction"]["bought_counts"]["MI"] == 0
+    pdf = A.app.test_client().get("/api/team_pdf?team=CSK", headers={"X-Room-Id": rid})
+    assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"        # works mid-auction, not only after it ends

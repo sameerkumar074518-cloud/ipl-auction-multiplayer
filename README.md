@@ -9,8 +9,11 @@
 - **Host-controlled bid timer** – the host can switch 5s / 10s before the auction and while it runs (dropdown in the room bar). Everyone's clock follows; the change applies from the *next* bid, so the countdown already running is never cut short or stretched.
 - **Fearless AI** – all 9 franchises enter wars sooner, stretch further when outbid, react in real time (fractions of a second) and almost never withdraw early. Purse, 18-man reserve, 25-player and 8-overseas limits are still enforced on every bid.
 - **Team PDF + saved games** – every franchise can download a PDF of what it bought (player, role, origin, price, total spent, purse left) from the results screen. Results are saved on the server (`saved_games/<ROOM>.json`), so a team can still get its PDF with the Room ID after the room is gone (lobby → *Rejoin Existing Auction* → **📄 Team PDF**).
-- **Private room rejoin** – leave a private auction and come back with just the Room ID; the private session token finds your franchise (held for 10 minutes, AI plays it meanwhile).
-- **Public room seat policy** – owner leaves: minutes 0–5 the seat is **open** for another person to join; minutes 5–10 **AI plays** it and the original owner can still return; after that the seat is released.
+- **Private room rejoin** – leave a private auction and come back with the Room ID; your franchise is held for 10 minutes and AI plays it meanwhile.
+- **Public room seat policy** – owner leaves: for the first 5 minutes the seat is **held** (nobody plays it, no AI, nobody else can join) and only the owner can return with the Room ID + previous franchise + the same player name. After 5 minutes **AI plays** the team and the seat is **open** to new players (a human joining removes the AI; if the owner is still away and nobody took the seat, the owner can return until minute 10). If a player who took over leaves, the same cycle repeats.
+- **Sold card + chat** – every sale shows a SOLD card for ~3.5 s on all screens and posts "Player SOLD to TEAM for ₹X Cr" in the room chat (RTM and unsold too); the next player starts only after the card has been shown.
+- **Team PDF during the auction** – once your franchise has bought 3 players a "📄 My Team PDF" button appears in the room bar.
+- **About this website** block added to the footer.
 
 ---
 

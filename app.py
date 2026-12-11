@@ -1182,7 +1182,45 @@ def create_player_card(player, winner, price, status="sold"):
         "bid_log":     [b for b in game_state.get('bid_history', []) if b.get('player_name') == player.get('name')],
     }
     game_state['auction_log_cards'].insert(0, player_card)  # Most recent first
+    try:
+        _announce_sale(player_card, status)
+    except Exception as e:                                   # an announcement must never break a sale
+        print(f"[sale announce] skipped: {e}")
     return player_card
+
+
+SALE_DISPLAY_MS = 3500          # how long the sold card stays up; the next player starts only after this
+
+
+def _announce_sale(card, status):
+    """Multiplayer rooms: post 'X sold to TEAM for Rs Y' in the room chat and show the sold card on every screen.
+    Also stamps the sale time so the next player is not brought out before the card has been seen."""
+    gs = _current_game_state.get() or default_game_state
+    gs['_last_sale_ts'] = time.monotonic()
+    if not gs.get('_is_multiplayer_room'):
+        return
+    room = next((r for r in list(rooms.values()) if r.get('game_state') is gs), None)   # no rooms_lock: caller may hold it
+    if not room:
+        return
+    name, team, price = card['name'], card['team'], card['price']
+    sold = status in ('sold', 'sold_rtm') and team != 'UNSOLD'
+    if sold:
+        text = f"🔨 {name} SOLD to {team} for {fmt_cr(price)}" + (" (via RTM)" if status == 'sold_rtm' else "")
+    else:
+        text = f"❌ {name} went UNSOLD"
+    room['_chat_seq'] = room.get('_chat_seq', 0) + 1
+    msg = {"id": room['_chat_seq'], "sid": None, "name": "AUCTION", "team": team if sold else None,
+           "text": text, "ts": int(time.time() * 1000), "system": True}
+    chat = room.setdefault('chat', [])
+    chat.append(msg)
+    if len(chat) > CHAT_HISTORY_LIMIT:
+        del chat[:len(chat) - CHAT_HISTORY_LIMIT]
+    socketio.emit('chat_message', msg, to=room['id'])
+    socketio.emit('sale_announcement', {
+        "event_id": uuid.uuid4().hex, "player": name, "role": card.get('role'), "team": team if sold else None,
+        "price": price if sold else 0, "sold": sold, "rtm": status == 'sold_rtm',
+        "overseas": bool(card.get('is_overseas')), "hold_ms": SALE_DISPLAY_MS,
+    }, to=room['id'])
 
 # ─── SQUAD ANALYSIS HELPERS ───────────────────────────────────────────────────
 def analyse_squad(team_name):
@@ -2933,6 +2971,10 @@ def set_team():
 
 @app.route('/api/start_player', methods=['POST'])
 def start_player():
+    # Let the SOLD / UNSOLD card stay on screen for its full 3.5 s before the next player is brought out.
+    _since = time.monotonic() - game_state.get('_last_sale_ts', -1e9)
+    if 0 <= _since < SALE_DISPLAY_MS / 1000.0:
+        time.sleep(SALE_DISPLAY_MS / 1000.0 - _since)
     if game_state.get('auction_mode') == 'mini' and game_state.get('phase') == 'retention':
         return jsonify({"status": "fail", "msg": "Cannot start auction while Mini retention is in progress"}), 409
     # Never open a second player while one is still on the block (live bidding, or an RTM decision pending).
@@ -5204,6 +5246,17 @@ def is_auction_completed(gs):
         and len(gs.get('additional_set', [])) == 0
     )
 
+def _bought_counts(gs):
+    """{team: players bought in the auction so far} - drives the in-auction 'My Team PDF' button (cached per sale/trade)."""
+    sig = (gs.get('total_sold', 0), len(gs.get('trades', [])))
+    cached = gs.get('_bought_cache')
+    if cached and cached[0] == sig:
+        return cached[1]
+    counts = {t: _team_purchase_report(gs, t)['players_bought'] for t in gs['teams']}
+    gs['_bought_cache'] = (sig, counts)
+    return counts
+
+
 def serialize_room_state(room):
     gs = room['game_state']
     mode = gs.get('auction_mode', 'legacy')
@@ -5239,7 +5292,7 @@ def serialize_room_state(room):
             for p in room['participants'].values()
         ],
         "taken_teams": [p['team'] for p in room['participants'].values()
-                        if p.get('team') and _seat_phase(room, p) != 'open'],
+                        if p.get('team') and not (room.get('is_public') and _seat_phase(room, p) == 'ai')],
         "auction_mode": mode,
         "phase": phase,
         "retention": retention_payload,
@@ -5254,6 +5307,7 @@ def serialize_room_state(room):
             "players_remaining": len(gs.get('players_pool', [])),
             "total_sold": gs.get('total_sold', 0),
             "total_unsold": gs.get('total_unsold', 0),
+            "bought_counts": _bought_counts(gs),
             "bid_history": gs.get('bid_history', [])[-15:],
             "last_bid": gs.get('last_bid'),
             "war": ai_war_public(gs.get('_war')),
@@ -5298,30 +5352,33 @@ def emit_auction_sound(room_id, sound_type):
 # ─── SEAT POLICY (what happens to a franchise when its owner leaves) ──────────
 #   PRIVATE room : seat is reserved for its owner for 10 minutes. AI plays the team meanwhile and the owner
 #                  can come back with the Room ID (token-verified) and take the team back.
-#   PUBLIC  room : minutes 0-5  -> seat is OPEN: another person may join it (the team does not bid meanwhile);
-#                                  the original owner can still come back and reclaim it if nobody took it.
-#                  minutes 5-10 -> AI plays the team; only the original owner can come back.
-#                  after 10 min -> the seat is released for good (the team stays AI / is joinable again).
+#   PUBLIC  room : minutes 0-5  -> seat is HELD: nobody plays it (no AI, no new player). Only the original owner
+#                                  can come back (Room ID + previous franchise; saved token or same player name).
+#                  after 5 min  -> AI plays the team AND the seat is open: any new player may join it. If a human
+#                                  joins, the AI is removed from that team. If nobody joins, AI keeps playing.
+#                                  The original owner can still reclaim it until minute 10 if nobody took it.
+#                  after 10 min -> the old owner's claim is released for good (team stays AI / joinable).
+#                  When a player who took over leaves, the same cycle starts again for that seat.
 RECONNECT_GRACE_SECONDS = 600          # private-room hold
 PRIVATE_HOLD_SECONDS = RECONNECT_GRACE_SECONDS
-PUBLIC_OPEN_SECONDS = 300              # public: seat open to other players
-PUBLIC_AI_SECONDS = 300                # public: AI plays, original player may still return
+PUBLIC_HOLD_SECONDS = 300              # public: seat frozen for its owner, nobody plays it
+PUBLIC_AI_SECONDS = 300                # public: AI plays + seat open to others; original owner may still return
 
 
 def _seat_total_hold(room):
-    return (PUBLIC_OPEN_SECONDS + PUBLIC_AI_SECONDS) if room.get('is_public') else PRIVATE_HOLD_SECONDS
+    return (PUBLIC_HOLD_SECONDS + PUBLIC_AI_SECONDS) if room.get('is_public') else PRIVATE_HOLD_SECONDS
 
 
 def _seat_phase(room, p, now=None):
-    """'online' | 'open' (public, takeable) | 'ai' (AI plays, owner may return) | 'expired'."""
+    """'online' | 'hold' (public: frozen, owner only) | 'ai' (AI plays; in a public room the seat is also open to new players) | 'expired'."""
     if p.get('connected', True):
         return 'online'
     now = time.time() if now is None else now
     age = now - p.get('disconnected_at', now)
     if room.get('is_public'):
-        if age < PUBLIC_OPEN_SECONDS:
-            return 'open'
-        if age <= PUBLIC_OPEN_SECONDS + PUBLIC_AI_SECONDS:
+        if age < PUBLIC_HOLD_SECONDS:
+            return 'hold'
+        if age <= PUBLIC_HOLD_SECONDS + PUBLIC_AI_SECONDS:
             return 'ai'
         return 'expired'
     return 'ai' if age <= PRIVATE_HOLD_SECONDS else 'expired'
@@ -5333,13 +5390,13 @@ def _seat_seconds_left(room, p, now=None):
         return 0
     now = time.time() if now is None else now
     age = now - p.get('disconnected_at', now)
-    if room.get('is_public') and age < PUBLIC_OPEN_SECONDS:
-        return max(0, int(math.ceil(PUBLIC_OPEN_SECONDS - age)))
+    if room.get('is_public') and age < PUBLIC_HOLD_SECONDS:
+        return max(0, int(math.ceil(PUBLIC_HOLD_SECONDS - age)))
     return max(0, int(math.ceil(_seat_total_hold(room) - age)))
 
 
 def _refresh_seat_control_locked(room):
-    """Re-derive which franchises are 'held' (idle, open seat) and which are AI-played. True if anything changed."""
+    """Re-derive which franchises are 'held' (frozen, nobody plays) and which are AI-played. True if anything changed."""
     gs = room['game_state']
     held = gs.setdefault('_held_teams', set())
     ai = gs.setdefault('_disconnected_ai_teams', set())
@@ -5350,7 +5407,7 @@ def _refresh_seat_control_locked(room):
         if not team:
             continue
         ph = _seat_phase(room, p, now)
-        if ph == 'open':
+        if ph == 'hold':
             held.add(team); ai.discard(team)
         elif ph == 'ai':
             ai.add(team); held.discard(team)
@@ -5360,11 +5417,11 @@ def _refresh_seat_control_locked(room):
 
 
 def _team_joinable_by_new_player(room, team):
-    """True if a NEW person may take `team`: nobody owns it, or (public room) its owner's seat is open."""
+    """True if a NEW person may take `team`: nobody owns it, or (public room) its owner has been away > 5 minutes."""
     owner = next((p for p in room['participants'].values() if p.get('team') == team), None)
     if owner is None:
         return True
-    return room.get('is_public') and _seat_phase(room, owner) == 'open'
+    return bool(room.get('is_public')) and _seat_phase(room, owner) == 'ai'
 
 
 def _ensure_host_locked(room):
@@ -5572,7 +5629,10 @@ def on_list_public_rooms():
             available_teams = [t for t in TEAM_COLORS if _team_joinable_by_new_player(r, t)]
             open_seats = [{"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
                           for p in r['participants'].values()
-                          if p.get('team') and _seat_phase(r, p) == 'open']
+                          if p.get('team') and _seat_phase(r, p) == 'ai']
+            held_seats = [{"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
+                          for p in r['participants'].values()
+                          if p.get('team') and _seat_phase(r, p) == 'hold']
             public_list.append({
                 "room_id": r['id'],
                 "room_name": r['name'],
@@ -5580,6 +5640,7 @@ def on_list_public_rooms():
                 "available_teams": available_teams,
                 "available_count": len(available_teams),
                 "open_seats": open_seats,
+                "held_seats": held_seats,
                 "auction_started": r['game_state'].get('auction_started', False),
                 "host_name": r['participants'].get(r['host_sid'], {}).get('name', 'Host')
             })
@@ -5710,19 +5771,20 @@ def on_join_room(data):
         if owner_entry:
             owner_sid, owner = owner_entry
             phase = _seat_phase(room, owner)
-            if phase == 'open':
-                # PUBLIC room, owner left < 5 min ago: the seat is open - this player takes it over.
+            left = _seat_seconds_left(room, owner)
+            if room.get('is_public') and phase == 'ai':
+                # PUBLIC room, owner away > 5 min: the seat is open - this player takes it and the AI steps off the team.
                 room['participants'].pop(owner_sid, None)
                 sid_to_room.pop(owner_sid, None)
                 room['game_state'].setdefault('_held_teams', set()).discard(team)
+                room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(team)
+            elif phase == 'hold':
+                emit('room_error', {"msg": f"{team}'s owner left just now - the seat is held for them for "
+                                           f"{left // 60}:{left % 60:02d} more. Pick another franchise or try again after that."})
+                return
             elif phase == 'ai':
-                mins = _seat_seconds_left(room, owner)
-                if room.get('is_public'):
-                    emit('room_error', {"msg": f"{team} is being played by AI while its owner has a chance to return "
-                                               f"({mins // 60}:{mins % 60:02d} left). Pick another franchise."})
-                else:
-                    emit('room_error', {"msg": f"Franchise {team} is reserved for its owner ({mins // 60}:{mins % 60:02d} left). "
-                                               f"Owners come back with 'Rejoin Existing Auction' and the Room ID."})
+                emit('room_error', {"msg": f"Franchise {team} is reserved for its owner ({left // 60}:{left % 60:02d} left). "
+                                           f"Owners come back with 'Rejoin Existing Auction' and the Room ID."})
                 return
             else:
                 emit('room_error', {"msg": f"Franchise {team} is already occupied in this room."})
@@ -5757,6 +5819,7 @@ def on_rejoin_room(data):
     room_id = (data.get('room_id') or '').strip().upper()
     team = (data.get('team') or '').strip().upper()
     token = (data.get('token') or data.get('participant_token') or '').strip()
+    typed_name = (data.get('name') or '').strip()[:24]
 
     if not room_id:
         emit('room_error', {"msg": "Please enter a valid Room ID to rejoin."})
@@ -5794,15 +5857,19 @@ def on_rejoin_room(data):
                 return
             existing = [(sid, p) for sid, p in room['participants'].items() if p.get('team') == team]
             if not existing:
-                emit('room_error', {"msg": f"No active or disconnected seat found for {team} in room '{room_id}'. "
-                                           f"The hold may have ended."})
+                emit('room_error', {"msg": f"No disconnected seat found for {team} in room '{room_id}'. "
+                                           f"It may have been taken by another player or the hold has ended."})
                 return
             owner_sid, owner = existing[0]
             if owner.get('connected', True):
                 emit('room_error', {"msg": f"Franchise {team} is currently occupied by another participant."})
-            else:
-                emit('room_error', {"msg": f"Ownership verification failed for {team}. Rejoin from the original browser/session."})
-            return
+                return
+            # Room ID + previous franchise: the seat is verified by the player name used when joining
+            # (the saved browser token is the stronger check and is used first when available).
+            if not typed_name or typed_name.casefold() != (owner.get('name') or '').strip().casefold():
+                emit('room_error', {"msg": f"To take {team} back, enter the same player name you used when you joined "
+                                           f"(or rejoin from the original browser)."})
+                return
 
         restored = _reclaim_participant_locked(room, room_id, owner_sid, request.sid)
         _refresh_seat_control_locked(room)
