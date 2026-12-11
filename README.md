@@ -4,6 +4,16 @@
 
 ---
 
+## 🆕 Latest Updates (rooms, AI, PDFs)
+
+- **Host-controlled bid timer** – the host can switch 5s / 10s before the auction and while it runs (dropdown in the room bar). Everyone's clock follows; the change applies from the *next* bid, so the countdown already running is never cut short or stretched.
+- **Fearless AI** – all 9 franchises enter wars sooner, stretch further when outbid, react in real time (fractions of a second) and almost never withdraw early. Purse, 18-man reserve, 25-player and 8-overseas limits are still enforced on every bid.
+- **Team PDF + saved games** – every franchise can download a PDF of what it bought (player, role, origin, price, total spent, purse left) from the results screen. Results are saved on the server (`saved_games/<ROOM>.json`), so a team can still get its PDF with the Room ID after the room is gone (lobby → *Rejoin Existing Auction* → **📄 Team PDF**).
+- **Private room rejoin** – leave a private auction and come back with just the Room ID; the private session token finds your franchise (held for 10 minutes, AI plays it meanwhile).
+- **Public room seat policy** – owner leaves: minutes 0–5 the seat is **open** for another person to join; minutes 5–10 **AI plays** it and the original owner can still return; after that the seat is released.
+
+---
+
 ## 📌 Table of Contents
 
 - [Overview](#-overview)

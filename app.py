@@ -1,4 +1,5 @@
 import os
+import re
 import csv
 import io
 import json
@@ -2339,6 +2340,7 @@ def timer_arm(holder):
     holder['timer_running'] = True
     holder['timer_seq'] = holder.get('timer_seq', 0) + 1
     holder['timer_seconds'] = total
+    holder['timer_total'] = total        # length of THIS countdown (the host may change the setting mid-way)
     holder['timer_paused_remaining'] = total if holder.get('paused') else None
 
 
@@ -2365,6 +2367,24 @@ def timer_resume(holder):
     holder['timer_seq'] = holder.get('timer_seq', 0) + 1
 
 
+def apply_bid_timer_setting(holder, seconds):
+    """
+    Change the per-bid timer setting of a holder (room). It is only a SETTING: the countdown that is
+    already running keeps its own deadline untouched (never cut short, never stretched). The new length is
+    picked up by timer_arm(), i.e. from the next accepted bid / next player onward.
+    """
+    seconds = normalize_timer_choice(seconds, default=int(holder.get('bid_timer_seconds', 10)))
+    holder['bid_timer_seconds'] = seconds
+    gs = holder.get('game_state')
+    if gs is not None:
+        gs['bid_timer_seconds'] = seconds
+        gs['_current_timer_secs'] = seconds
+    if not holder.get('timer_running'):
+        holder['timer_seconds'] = seconds          # idle clock simply shows the new length
+        holder['timer_total'] = seconds
+    return seconds
+
+
 def timer_snapshot(holder):
     """Everything a client needs to render the SAME countdown as everyone else."""
     if not holder:
@@ -2372,6 +2392,7 @@ def timer_snapshot(holder):
     remaining = timer_remaining(holder)
     return {
         "bid_timer_seconds": int(holder.get('bid_timer_seconds', 10)),
+        "timer_total_seconds": int(holder.get('timer_total') or holder.get('bid_timer_seconds', 10)),
         "timer_running": bool(holder.get('timer_running')),
         "timer_remaining_ms": int(remaining * 1000),
         "timer_seconds": int(math.ceil(remaining)),
@@ -2497,10 +2518,32 @@ STYLE_PROFILES = {
 }
 
 
+def _make_fearless(p):
+    """
+    Turn a franchise personality into its FEARLESS version: it still keeps its character (ultra spenders stay
+    bolder than budget savers) but every franchise now enters wars sooner, stretches further when challenged,
+    reacts faster and almost never walks away early. Purse / squad / overseas limits are NOT touched here -
+    they are enforced by validate_bid_rules() for every single bid, and by hard_cap in ai_build_ctx().
+    """
+    q = dict(p)
+    q['war'] = min(0.99, 0.55 + 0.45 * p['war'])                   # willingness to enter / stay in a war
+    q['stretch'] = p['stretch'] * 1.4 + 0.08                       # premium over own valuation
+    q['challenge'] = p['challenge'] * 1.8 + 0.02                   # each "you got outbid" unlocks more
+    q['withdraw'] = p['withdraw'] * 0.30                           # far fewer early withdrawals
+    q['power'] = min(0.45, p['power'] * 2.0 + 0.06)                # more instant counter-bids
+    q['share'] = min(0.55, p['share'] * 1.25 + 0.04)               # share of purse on one player
+    q['share_ess'] = min(0.70, p['share_ess'] * 1.20 + 0.04)
+    lo, hi = p['react']
+    q['react'] = (max(0.25, lo * 0.45), max(0.60, hi * 0.45))      # real-time reactions
+    q['fatigue'] = p['fatigue'] * 0.40                             # wars last longer
+    q['reserve_slot'] = p['reserve_slot'] * 0.50                   # soft reserve only (hard 18-man rule stays)
+    return q
+
+
 def _profile(style):
     base = dict(_PROFILE_DEFAULTS)
     base.update(STYLE_PROFILES.get(style) or STYLE_PROFILES['balanced_aggressive'])
-    return base
+    return _make_fearless(base)
 
 
 def _squad_target(team):
@@ -2514,6 +2557,9 @@ def _role_avoided(team, player):
     blob = (player.get('role', '') + ' ' + player.get('bowl_style', '') + ' ' +
             ('Overseas' if player.get('is_overseas') else 'Indian')).lower()
     return any(a.lower() in blob for a in strat.get('avoid_roles', []))
+
+
+FEARLESS_VALUE_BOOST = 1.08            # AI franchises value players a bit higher than the baseline engine
 
 
 # ─── BIDDING-WAR STATE ────────────────────────────────────────────────────────
@@ -2611,9 +2657,12 @@ def ai_build_ctx(gs, team, player):
 
     spoiler = False
     if base <= 0:
-        # Price-spoiler personality (DC): sometimes bids to drive the price up even without need
-        if prof['spoiler'] and purse >= market * 1.5 and sa['budget_pressure'] in ('low', 'medium'):
-            base, spoiler = market * 0.65, True
+        # Price-spoiler personality (DC) - and now every bold franchise with money to burn - sometimes bids
+        # to drive the price up even without need (fearless AI never just watches a rich player go cheap)
+        if ((prof['spoiler'] or prof['war'] >= 0.80) and total < 22
+                and purse >= market * (1.5 if prof['spoiler'] else 2.5)
+                and sa['budget_pressure'] in ('low', 'medium')):
+            base, spoiler = market * 0.70, True
         else:
             return ctx
 
@@ -2627,28 +2676,27 @@ def ai_build_ctx(gs, team, player):
     if xi >= 1.5 and supply <= 2 + demand:
         scarcity_f = 1.12                                       # last good option for a role he needs
     elif xi < 0.8 and supply > 6 + 2 * demand:
-        scarcity_f = 0.88                                       # plenty more of these coming - wait
+        scarcity_f = 0.96                                       # plenty more coming - but fearless AI barely waits
     else:
         scarcity_f = 1.0
 
     # ── 3. auction stage ──
     init = max(1, gs.get('_pool_initial') or 1)
     progress = max(0.0, min(1.0, 1.0 - (len(gs.get('players_pool', [])) + len(gs.get('additional_set', [])) + 1) / init))
-    stage_f = 1.0 if progress < 0.25 else (0.96 if progress < 0.6 else 0.90)
+    stage_f = 1.0 if progress < 0.6 else 0.96
 
     # ── 4. purse health + previous spending ──
     slots_left = max(1, 25 - total)
     per_slot = purse / slots_left
-    health_f = 0.85 if per_slot < 60 else (1.08 if per_slot > 260 else 1.0)
+    health_f = 0.93 if per_slot < 60 else (1.10 if per_slot > 260 else 1.02)
     spent = sum(sp.get('price', 0) for sp in t.get('squad', []))
     spent_ratio = spent / max(1, spent + purse)
     big_buys = sum(1 for sp in t.get('squad', []) if sp.get('price', 0) >= 1500)
     spend_f = 1.0
-    if spent_ratio > 0.65 and progress < 0.5:
-        spend_f *= 0.85                                          # burned a lot early - stay disciplined
-    ultra = prof['war'] >= 0.9
-    if marquee and big_buys >= (3 if ultra else 1):
-        spend_f *= 0.85                                          # already splurged on a star
+    if spent_ratio > 0.75 and progress < 0.5:
+        spend_f *= 0.93                                          # burned a lot early - tiny discipline only
+    if marquee and big_buys >= 4:
+        spend_f *= 0.93                                          # already splurged on several stars
 
     # ── 5. loyalty to ex-players ──
     last = ((player.get('stats') or {}).get('last_team') or '').strip()
@@ -2659,8 +2707,8 @@ def ai_build_ctx(gs, team, player):
     marquee_f = 1.0 + prof['marquee'] if marquee else 1.0
     hype = gs.get('_player_hype', 1.0)
 
-    value = base * need_f * scarcity_f * stage_f * health_f * spend_f * loyalty_f * marquee_f * hype
-    value = min(value, base * 1.6)
+    value = base * need_f * scarcity_f * stage_f * health_f * spend_f * loyalty_f * marquee_f * hype * FEARLESS_VALUE_BOOST
+    value = min(value, base * 1.7)
 
     # ── priority ──
     critical_gap = role in sa['critical_gaps']
@@ -2699,7 +2747,8 @@ def ai_build_ctx(gs, team, player):
     hard_cap = max(0, int(hard_cap))
 
     ceiling_base = min(value, hard_cap)
-    ceiling_max = min(value * (1.0 + stretch_cap), hard_cap)
+    ceiling_max = min(value * (1.0 + stretch_cap), base * 2.0, hard_cap)      # wars get big, never absurd
+    ceiling_max = max(ceiling_max, ceiling_base)
     ctx.update({
         "interested": ceiling_base >= base_price,
         "priority": priority, "spoiler": spoiler, "value": value,
@@ -2725,8 +2774,8 @@ def ai_dynamic_ceiling(ctx, war):
     if spare > 0 and challenged > 0 and ctx['stretch_cap'] > 0:
         unlock = min(1.0, challenged * prof['challenge'] / ctx['stretch_cap'])
         ceiling += spare * unlock                                # being challenged raises willingness
-    fatigue = max(0.82, 1.0 - prof['fatigue'] * war['bids'].get(team, 0))
-    cooling = 1.0 if war['flips'] <= 14 else max(0.85, 1.0 - 0.015 * (war['flips'] - 14))
+    fatigue = max(0.90, 1.0 - prof['fatigue'] * war['bids'].get(team, 0))
+    cooling = 1.0 if war['flips'] <= 24 else max(0.88, 1.0 - 0.010 * (war['flips'] - 24))
     return min(ceiling * fatigue * cooling, ctx['hard_cap'])
 
 
@@ -2737,30 +2786,30 @@ def ai_team_wants_to_bid(gs, ctx, war, next_bid, opening, remaining, total):
     if next_bid > ceiling:                                       # price exceeded my calculated value
         return False
     if opening:
-        p = {'essential': .97, 'high': .92, 'normal': .78, 'low': .45}[pr]
+        p = {'essential': .99, 'high': .96, 'normal': .90, 'low': .62}[pr]
         if ctx['spoiler']:
-            p = 0.15
+            p = 0.30
         return random.random() < p
 
     frac = next_bid / max(ceiling, 1.0)
-    # withdraw from the war to protect the purse when the price nears my ceiling
-    if frac >= 0.85 and pr != 'essential':
-        if random.random() < prof['withdraw'] * (1.0 + (frac - 0.85) * 5.0):
+    # (rare) walk-away right at the ceiling only - fearless AI does not quit early
+    if frac >= 0.93 and pr != 'essential':
+        if random.random() < prof['withdraw'] * (1.0 + (frac - 0.93) * 8.0):
             gs.setdefault('_ai_withdrawn', set()).add(ctx['team'])
             return False
 
-    p = 0.30 + 0.55 * prof['war']
-    p += {'essential': .22, 'high': .10, 'normal': 0.0, 'low': -.22}[pr]
+    p = 0.62 + 0.30 * prof['war']
+    p += {'essential': .12, 'high': .07, 'normal': 0.0, 'low': -.12}[pr]
     if ctx['spoiler']:
-        p = 0.22
+        p = 0.40
     challenged = war['challenged'].get(ctx['team'], 0)
     if challenged:
-        p += min(0.15, 0.04 * challenged)                        # pride: I was just outbid
-    if frac > 0.75:
-        p *= 1.0 - 0.45 * ((frac - 0.75) / 0.25)                 # price near my limit
+        p += min(0.20, 0.06 * challenged)                        # pride: I was just outbid
+    if frac > 0.85:
+        p *= 1.0 - 0.25 * ((frac - 0.85) / 0.15)                 # price near my limit
     if remaining <= 0.35 * total:
-        p += 0.12                                                # last-second drama
-    return random.random() < max(0.05, min(0.97, p))
+        p += 0.10                                                # last-second drama
+    return random.random() < max(0.12, min(0.98, p))
 
 
 # ─── AI TURN-TAKING ───────────────────────────────────────────────────────────
@@ -2768,7 +2817,7 @@ def ai_build_plan(gs, holder, now):
     """After every accepted bid each interested AI franchise gets ONE reaction time."""
     total = int(holder.get('bid_timer_seconds', 10))
     remaining = timer_remaining(holder)
-    scale = 0.6 if total <= 5 else 1.0
+    scale = 0.55 if total <= 5 else 0.85
     leader = gs.get('current_bidder')
     war = gs.setdefault('_war', _new_war_state())
     withdrawn = gs.setdefault('_ai_withdrawn', set())
@@ -2781,13 +2830,13 @@ def ai_build_plan(gs, holder, now):
             continue
         prof = ctx['prof']
         lo, hi = prof['react']
-        delay = max(0.45, random.uniform(lo, hi) * scale)
+        delay = max(0.25, random.uniform(lo, hi) * scale)
         power = False
         if (leader and ctx['priority'] in ('high', 'essential') and war['flips'] >= 1
                 and team not in war['power_used'] and random.random() < prof['power']):
-            delay, power = random.uniform(0.15, 0.35), True      # instant surprise counter-bid
+            delay, power = random.uniform(0.10, 0.28), True      # instant surprise counter-bid
         if prof['sniper'] and ctx['priority'] != 'essential' and not power:
-            delay = max(delay, remaining * random.uniform(0.45, 0.70))   # waits for the clock to run down
+            delay = max(delay, remaining * random.uniform(0.25, 0.45))   # snipes, but no longer waits half the clock
         delay = min(delay, max(0.2, remaining - 0.9))            # always acts before the clock expires
         plan["teams"][team] = {"ready_at": now + delay, "decided": None, "power": power}
     return plan
@@ -4537,6 +4586,248 @@ def api_export_results():
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
 
+# ─── SAVED GAMES + TEAM PURCHASE PDF ─────────────────────────────────────────
+# Every team can download a PDF of what it BOUGHT in the auction (price, role, purse left).
+# Results are also saved (memory + saved_games/<ROOM>.json) when an auction completes, every 10 sales, and when a
+# room empties out - so a team can still fetch its PDF with the Room ID after the room is gone.
+SAVED_GAMES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'saved_games')
+MAX_SAVED_GAMES_IN_MEMORY = 100
+finished_games = {}            # room_id -> snapshot dict
+
+
+def _safe_room_key(room_id):
+    return re.sub(r'[^A-Z0-9_-]', '_', str(room_id or '').strip().upper())[:24]
+
+
+def _team_purchase_report(gs, team, room_id=None, room_name=None):
+    """What `team` bought at the auction (players still in its squad), plus totals and purse left."""
+    tdata = gs['teams'][team]
+    in_squad = {_normalize_player_name(sp.get('name')) for sp in tdata.get('squad', [])}
+    purchases, seen = [], set()
+    for entry in reversed(gs.get('sold_history', [])):              # sold_history is newest-first -> oldest first
+        if entry.get('team') != team or entry.get('status') not in ('sold', 'sold_rtm'):
+            continue
+        key = _normalize_player_name(entry.get('name'))
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        if key not in in_squad:                                     # traded away later
+            continue
+        pl = entry.get('player') or {}
+        purchases.append({
+            "name": entry.get('name') or pl.get('name') or '',
+            "role": entry.get('role') or pl.get('role') or '',
+            "country": entry.get('country') or pl.get('country') or 'India',
+            "is_overseas": bool(entry.get('is_overseas', pl.get('is_overseas', False))),
+            "price": int(entry.get('price') or 0),
+        })
+    return {
+        "team": team,
+        "room_id": room_id,
+        "room_name": room_name,
+        "mode": gs.get('auction_mode', 'legacy'),
+        "purchases": purchases,
+        "players_bought": len(purchases),
+        "overseas_bought": sum(1 for x in purchases if x['is_overseas']),
+        "total_spent": sum(x['price'] for x in purchases),
+        "purse_left": int(tdata.get('budget', 0)),
+        "squad_size": int(tdata.get('total_players', len(tdata.get('squad', [])))),
+        "completed": bool(is_auction_completed(gs)),
+        "generated_at": time.strftime('%d %b %Y, %H:%M UTC', time.gmtime()),
+    }
+
+
+def _save_game_snapshot(room):
+    """Persist every team's purchase report for a room (best effort, never raises)."""
+    try:
+        gs = room['game_state']
+        if not gs.get('auction_started'):
+            return
+        snap = {
+            "room_id": room['id'],
+            "room_name": room.get('name'),
+            "mode": gs.get('auction_mode', 'legacy'),
+            "completed": bool(is_auction_completed(gs)),
+            "saved_at": time.time(),
+            "reports": {t: _team_purchase_report(gs, t, room['id'], room.get('name')) for t in gs['teams']},
+        }
+        key = _safe_room_key(room['id'])
+        finished_games[key] = snap
+        while len(finished_games) > MAX_SAVED_GAMES_IN_MEMORY:
+            finished_games.pop(next(iter(finished_games)))
+        try:
+            os.makedirs(SAVED_GAMES_DIR, exist_ok=True)
+            tmp = os.path.join(SAVED_GAMES_DIR, f'{key}.json.tmp')
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                json.dump(snap, fh)
+            os.replace(tmp, os.path.join(SAVED_GAMES_DIR, f'{key}.json'))
+        except OSError as e:                                         # read-only / ephemeral disk: memory copy still works
+            print(f"[saved game] disk save skipped for {key}: {e}")
+    except Exception as e:
+        print(f"[saved game] snapshot failed: {e}")
+
+
+def _autosave_room_locked(room):
+    """Called after room broadcasts: snapshot on completion, on every 10th sale and whenever trades change."""
+    gs = room['game_state']
+    if not gs.get('auction_started'):
+        return
+    done = is_auction_completed(gs)
+    sig = (gs.get('total_sold', 0), len(gs.get('trades', [])), done)
+    if room.get('_save_sig') == sig:
+        return
+    if done or sig[0] % 10 == 0 or (room.get('_save_sig') and room['_save_sig'][1] != sig[1]):
+        room['_save_sig'] = sig
+        _save_game_snapshot(room)
+
+
+def _load_saved_game(room_id):
+    key = _safe_room_key(room_id)
+    snap = finished_games.get(key)
+    if snap:
+        return snap
+    try:
+        with open(os.path.join(SAVED_GAMES_DIR, f'{key}.json'), encoding='utf-8') as fh:
+            snap = json.load(fh)
+        finished_games[key] = snap
+        return snap
+    except (OSError, ValueError):
+        return None
+
+
+def _pdf_money(lakhs):
+    return f"Rs. {(lakhs or 0) / 100:.2f} Cr"          # built-in PDF fonts have no rupee glyph
+
+
+def build_team_pdf(report):
+    """Render one franchise's purchases as a PDF (bytes)."""
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    team = report['team']
+    hex_color = (TEAM_COLORS.get(team, {}).get('primary') or '#1F3A5F')
+    try:
+        accent = colors.HexColor(hex_color)
+    except Exception:
+        accent = colors.HexColor('#1F3A5F')
+    lum = 0.299 * accent.red + 0.587 * accent.green + 0.114 * accent.blue
+    on_accent = colors.black if lum > 0.62 else colors.white
+
+    styles = getSampleStyleSheet()
+    h1 = ParagraphStyle('h1', parent=styles['Title'], fontSize=22, leading=26, alignment=0, spaceAfter=2)
+    sub = ParagraphStyle('sub', parent=styles['Normal'], fontSize=9.5, textColor=colors.HexColor('#475569'), leading=13)
+    cell = ParagraphStyle('cell', parent=styles['Normal'], fontSize=9.5, leading=12)
+    note = ParagraphStyle('note', parent=styles['Normal'], fontSize=9, textColor=colors.HexColor('#64748B'), leading=12)
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm,
+                            bottomMargin=16 * mm, title=f"{team} - IPL Auction purchases", author="IPL Auction Simulator")
+    story = []
+    story.append(Paragraph(f"{escape(team)} &mdash; Auction Purchases", h1))
+    meta = [f"Mode: {escape(str(report.get('mode', 'legacy')).title())}"]
+    if report.get('room_name'):
+        meta.append(f"Room: {escape(str(report['room_name']))} ({escape(str(report.get('room_id') or ''))})")
+    meta.append(escape(report.get('generated_at', '')))
+    meta.append("Final results" if report.get('completed') else "Auction in progress / saved so far")
+    story.append(Paragraph(' &nbsp;|&nbsp; '.join(meta), sub))
+    story.append(Spacer(1, 6 * mm))
+
+    summary = Table([
+        ['Players bought', 'Overseas bought', 'Total spent', 'Purse left'],
+        [str(report['players_bought']), str(report['overseas_bought']),
+         _pdf_money(report['total_spent']), _pdf_money(report['purse_left'])],
+    ], colWidths=[40 * mm, 40 * mm, 48 * mm, 48 * mm])
+    summary.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), accent), ('TEXTCOLOR', (0, 0), (-1, 0), on_accent),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTSIZE', (0, 0), (-1, 0), 9),
+        ('FONTNAME', (0, 1), (-1, 1), 'Helvetica-Bold'), ('FONTSIZE', (0, 1), (-1, 1), 13),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ('BOX', (0, 0), (-1, -1), 0.6, colors.HexColor('#CBD5E1')),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#F8FAFC')),
+    ]))
+    story.append(summary)
+    story.append(Spacer(1, 7 * mm))
+
+    if not report['purchases']:
+        story.append(Paragraph("This franchise did not buy any player at the auction.", cell))
+    else:
+        rows = [['#', 'Player', 'Role', 'Origin', 'Price']]
+        for i, x in enumerate(report['purchases'], 1):
+            origin = ('Overseas' if x['is_overseas'] else 'Indian')
+            rows.append([str(i), Paragraph(escape(x['name']), cell), Paragraph(escape(x['role']), cell),
+                         origin, _pdf_money(x['price'])])
+        rows.append(['', Paragraph('<b>Total</b>', cell), '', '', Paragraph(f"<b>{_pdf_money(report['total_spent'])}</b>", cell)])
+        rows.append(['', Paragraph('<b>Purse left</b>', cell), '', '', Paragraph(f"<b>{_pdf_money(report['purse_left'])}</b>", cell)])
+        t = Table(rows, colWidths=[10 * mm, 62 * mm, 40 * mm, 24 * mm, 38 * mm], repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), accent), ('TEXTCOLOR', (0, 0), (-1, 0), on_accent),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTSIZE', (0, 0), (-1, -1), 9.5),
+            ('ALIGN', (4, 0), (4, -1), 'RIGHT'), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -3), [colors.white, colors.HexColor('#F1F5F9')]),
+            ('LINEBELOW', (0, 0), (-1, -3), 0.25, colors.HexColor('#E2E8F0')),
+            ('LINEABOVE', (0, -2), (-1, -2), 0.8, colors.HexColor('#94A3B8')),
+            ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ]))
+        story.append(t)
+    story.append(Spacer(1, 6 * mm))
+    story.append(Paragraph("Lists players bought at the auction (retained players and players traded in are not included). "
+                           "Prices in crore (Cr).", note))
+    doc.build(story)
+    return buf.getvalue()
+
+
+def _pdf_response(report):
+    try:
+        data = build_team_pdf(report)
+    except ImportError:
+        return jsonify({"status": "fail", "msg": "PDF support is not installed on the server (pip install reportlab)."}), 501
+    fname = f"ipl_auction_{report['team'].lower()}_purchases.pdf"
+    return Response(data, mimetype='application/pdf',
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"})
+
+
+@app.route('/api/team_pdf', methods=['GET'])
+def api_team_pdf():
+    """PDF of what one franchise bought - for the current room (X-Room-Id) or the single-player game."""
+    team = (request.args.get('team') or '').strip().upper()
+    gs = game_state
+    if team not in gs['teams']:
+        return jsonify({"status": "fail", "msg": "Invalid franchise selected"}), 400
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    room_name = None
+    if room_id:
+        with rooms_lock:
+            r = rooms.get(room_id)
+            room_name = r.get('name') if r else None
+    return _pdf_response(_team_purchase_report(gs, team, room_id, room_name))
+
+
+@app.route('/api/saved_game/<room_id>/pdf', methods=['GET'])
+def api_saved_game_pdf(room_id):
+    """PDF of a franchise's purchases by Room ID - works for live rooms and for rooms that are already gone."""
+    team = (request.args.get('team') or '').strip().upper()
+    key = _safe_room_key(room_id)
+    with rooms_lock:
+        live = next((r for rid, r in rooms.items() if _safe_room_key(rid) == key), None)
+        if live:
+            gs = live['game_state']
+            if team not in gs['teams']:
+                return jsonify({"status": "fail", "msg": "Invalid franchise selected"}), 400
+            return _pdf_response(_team_purchase_report(gs, team, live['id'], live.get('name')))
+    snap = _load_saved_game(key)
+    if not snap:
+        return jsonify({"status": "fail", "msg": f"No saved auction found for Room ID '{key}'."}), 404
+    report = (snap.get('reports') or {}).get(team)
+    if not report:
+        return jsonify({"status": "fail", "msg": "Invalid franchise selected"}), 400
+    return _pdf_response(report)
+
+
 # ─── PLAYER TRADE SYSTEM ─────────────────────────────────────────────────────
 
 def _resolve_trade_actor(gs):
@@ -4937,14 +5228,18 @@ def serialize_room_state(room):
         "bid_timer_seconds": room.get('bid_timer_seconds', gs.get('bid_timer_seconds', 10)),
         "timer_seconds": int(math.ceil(timer_remaining(room))) if room.get('timer_running') else room.get('timer_seconds', 10),
         "timer_running": room['timer_running'],
+        "timer_total_seconds": int(room.get('timer_total') or room.get('bid_timer_seconds', 10)),
         "timer_remaining_ms": int(timer_remaining(room) * 1000),
         "timer_seq": room.get('timer_seq', 0),
         "server_ts": int(time.time() * 1000),
         "participants": [
-            {k: v for k, v in p.items() if k != 'participant_token'}
+            {**{k: v for k, v in p.items() if k not in ('participant_token', '_last_chat')},
+             "seat_phase": _seat_phase(room, p),
+             "seat_seconds_left": _seat_seconds_left(room, p)}
             for p in room['participants'].values()
         ],
-        "taken_teams": [p['team'] for p in room['participants'].values() if p.get('team')],
+        "taken_teams": [p['team'] for p in room['participants'].values()
+                        if p.get('team') and _seat_phase(room, p) != 'open'],
         "auction_mode": mode,
         "phase": phase,
         "retention": retention_payload,
@@ -4987,6 +5282,7 @@ def broadcast_room_state(room_id):
         room = rooms.get(room_id)
         if not room:
             return
+        _autosave_room_locked(room)
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
 
@@ -4999,26 +5295,117 @@ def emit_auction_sound(room_id, sound_type):
         "event_id": uuid.uuid4().hex,
     }, to=room_id)
 
-RECONNECT_GRACE_SECONDS = 600
+# ─── SEAT POLICY (what happens to a franchise when its owner leaves) ──────────
+#   PRIVATE room : seat is reserved for its owner for 10 minutes. AI plays the team meanwhile and the owner
+#                  can come back with the Room ID (token-verified) and take the team back.
+#   PUBLIC  room : minutes 0-5  -> seat is OPEN: another person may join it (the team does not bid meanwhile);
+#                                  the original owner can still come back and reclaim it if nobody took it.
+#                  minutes 5-10 -> AI plays the team; only the original owner can come back.
+#                  after 10 min -> the seat is released for good (the team stays AI / is joinable again).
+RECONNECT_GRACE_SECONDS = 600          # private-room hold
+PRIVATE_HOLD_SECONDS = RECONNECT_GRACE_SECONDS
+PUBLIC_OPEN_SECONDS = 300              # public: seat open to other players
+PUBLIC_AI_SECONDS = 300                # public: AI plays, original player may still return
+
+
+def _seat_total_hold(room):
+    return (PUBLIC_OPEN_SECONDS + PUBLIC_AI_SECONDS) if room.get('is_public') else PRIVATE_HOLD_SECONDS
+
+
+def _seat_phase(room, p, now=None):
+    """'online' | 'open' (public, takeable) | 'ai' (AI plays, owner may return) | 'expired'."""
+    if p.get('connected', True):
+        return 'online'
+    now = time.time() if now is None else now
+    age = now - p.get('disconnected_at', now)
+    if room.get('is_public'):
+        if age < PUBLIC_OPEN_SECONDS:
+            return 'open'
+        if age <= PUBLIC_OPEN_SECONDS + PUBLIC_AI_SECONDS:
+            return 'ai'
+        return 'expired'
+    return 'ai' if age <= PRIVATE_HOLD_SECONDS else 'expired'
+
+
+def _seat_seconds_left(room, p, now=None):
+    """Seconds until the current phase of a disconnected seat ends (0 for online seats)."""
+    if p.get('connected', True):
+        return 0
+    now = time.time() if now is None else now
+    age = now - p.get('disconnected_at', now)
+    if room.get('is_public') and age < PUBLIC_OPEN_SECONDS:
+        return max(0, int(math.ceil(PUBLIC_OPEN_SECONDS - age)))
+    return max(0, int(math.ceil(_seat_total_hold(room) - age)))
+
+
+def _refresh_seat_control_locked(room):
+    """Re-derive which franchises are 'held' (idle, open seat) and which are AI-played. True if anything changed."""
+    gs = room['game_state']
+    held = gs.setdefault('_held_teams', set())
+    ai = gs.setdefault('_disconnected_ai_teams', set())
+    before = (frozenset(held), frozenset(ai))
+    now = time.time()
+    for p in room['participants'].values():
+        team = p.get('team')
+        if not team:
+            continue
+        ph = _seat_phase(room, p, now)
+        if ph == 'open':
+            held.add(team); ai.discard(team)
+        elif ph == 'ai':
+            ai.add(team); held.discard(team)
+        else:                                   # online (or expired, which prune removes)
+            held.discard(team); ai.discard(team)
+    return before != (frozenset(held), frozenset(ai))
+
+
+def _team_joinable_by_new_player(room, team):
+    """True if a NEW person may take `team`: nobody owns it, or (public room) its owner's seat is open."""
+    owner = next((p for p in room['participants'].values() if p.get('team') == team), None)
+    if owner is None:
+        return True
+    return room.get('is_public') and _seat_phase(room, owner) == 'open'
+
+
+def _ensure_host_locked(room):
+    """Make sure the host is somebody who is actually connected (hand it to the first connected player)."""
+    host = room['participants'].get(room['host_sid'])
+    if host and host.get('connected', True):
+        return False
+    for sid, p in room['participants'].items():
+        if p.get('connected', True):
+            room['host_sid'] = sid
+            for s2, q in room['participants'].items():
+                q['is_host'] = (s2 == sid)
+            if p.get('team') in room['game_state']['teams']:
+                room['game_state']['user_team'] = p['team']
+            return True
+    return False
+
 
 def _prune_disconnected_locked():
-    """Release teams of owners who stayed disconnected past the grace period. Returns room ids changed."""
+    """Release seats whose hold has run out and keep held/AI control in sync. Returns room ids changed."""
     changed = []
     now = time.time()
     for rid, room in list(rooms.items()):
-        stale = [sid for sid, p in room['participants'].items()
-                 if p.get('connected') is False and now - p.get('disconnected_at', now) > RECONNECT_GRACE_SECONDS]
+        stale = [sid for sid, p in room['participants'].items() if _seat_phase(room, p, now) == 'expired']
         for sid in stale:
             part = room['participants'].pop(sid)
             if part.get('team'):
-                room['game_state']['_human_teams'].discard(part['team'])
-                room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(part['team'])
-                _sync_mini_retention_ownership(room['game_state'], newly_ai_team=part['team'])
+                gs = room['game_state']
+                gs['_human_teams'].discard(part['team'])
+                gs.setdefault('_disconnected_ai_teams', set()).discard(part['team'])
+                gs.setdefault('_held_teams', set()).discard(part['team'])
+                _sync_mini_retention_ownership(gs, newly_ai_team=part['team'])
+        seat_changed = _refresh_seat_control_locked(room)
         if stale:
             if not room['participants']:
+                _save_game_snapshot(room)       # nobody left: keep what every team bought
                 rooms.pop(rid, None)
             else:
                 changed.append(rid)
+        elif seat_changed:
+            changed.append(rid)
     return changed
 
 def room_timer_loop():
@@ -5045,7 +5432,8 @@ def room_timer_loop():
                         token = _current_game_state.set(gs)
                         try:
                             # every online human owner passed -> wrap up quickly (legacy behaviour)
-                            online_humans = get_human_teams(gs) - gs.get('_disconnected_ai_teams', set())
+                            online_humans = (get_human_teams(gs) - gs.get('_disconnected_ai_teams', set())
+                                             - gs.get('_held_teams', set()))
                             if (online_humans and online_humans <= gs.get('_passed_teams', set())
                                     and timer_remaining(room) > 3.0):
                                 room['timer_deadline'] = now + 3.0
@@ -5181,14 +5569,17 @@ def on_list_public_rooms():
         for r in rooms.values():
             if not r.get('is_public') or is_auction_completed(r['game_state']):
                 continue
-            taken = {p['team'] for p in r['participants'].values() if p.get('team')}
-            available_teams = [t for t in TEAM_COLORS if t not in taken]
+            available_teams = [t for t in TEAM_COLORS if _team_joinable_by_new_player(r, t)]
+            open_seats = [{"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
+                          for p in r['participants'].values()
+                          if p.get('team') and _seat_phase(r, p) == 'open']
             public_list.append({
                 "room_id": r['id'],
                 "room_name": r['name'],
                 "participants_count": len([p for p in r['participants'].values() if p.get('connected', True)]),
                 "available_teams": available_teams,
                 "available_count": len(available_teams),
+                "open_seats": open_seats,
                 "auction_started": r['game_state'].get('auction_started', False),
                 "host_name": r['participants'].get(r['host_sid'], {}).get('name', 'Host')
             })
@@ -5272,8 +5663,10 @@ def _reclaim_participant_locked(room, room_id, old_sid, new_sid):
     if old.get('team'):
         room['game_state']['_human_teams'].add(old['team'])
         room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(old['team'])
+        room['game_state'].setdefault('_held_teams', set()).discard(old['team'])
         _sync_mini_retention_ownership(room['game_state'], newly_human_team=old['team'])
     sid_to_room[new_sid] = room_id
+    _ensure_host_locked(room)
     return old
 
 @socketio.on('join_room_event')
@@ -5313,14 +5706,27 @@ def on_join_room(data):
                 socketio.emit('room_state_update', payload, to=room_id)
                 return
 
-        taken = {p['team'] for p in room['participants'].values() if p.get('team')}
-        if team and team in taken:
-            owner = next((p for p in room['participants'].values() if p.get('team') == team), None)
-            if owner and owner.get('connected') is False:
-                emit('room_error', {"msg": f"Franchise {team} is temporarily reserved for its disconnected owner."})
+        owner_entry = next(((sid, p) for sid, p in room['participants'].items() if p.get('team') == team), None)
+        if owner_entry:
+            owner_sid, owner = owner_entry
+            phase = _seat_phase(room, owner)
+            if phase == 'open':
+                # PUBLIC room, owner left < 5 min ago: the seat is open - this player takes it over.
+                room['participants'].pop(owner_sid, None)
+                sid_to_room.pop(owner_sid, None)
+                room['game_state'].setdefault('_held_teams', set()).discard(team)
+            elif phase == 'ai':
+                mins = _seat_seconds_left(room, owner)
+                if room.get('is_public'):
+                    emit('room_error', {"msg": f"{team} is being played by AI while its owner has a chance to return "
+                                               f"({mins // 60}:{mins % 60:02d} left). Pick another franchise."})
+                else:
+                    emit('room_error', {"msg": f"Franchise {team} is reserved for its owner ({mins // 60}:{mins % 60:02d} left). "
+                                               f"Owners come back with 'Rejoin Existing Auction' and the Room ID."})
+                return
             else:
                 emit('room_error', {"msg": f"Franchise {team} is already occupied in this room."})
-            return
+                return
 
         new_token = secrets.token_urlsafe(24)
         room['participants'][request.sid] = {
@@ -5333,8 +5739,10 @@ def on_join_room(data):
         }
         if team:
             room['game_state']['_human_teams'].add(team)
+            room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(team)
             _sync_mini_retention_ownership(room['game_state'], newly_human_team=team)
         sid_to_room[request.sid] = room_id
+        _ensure_host_locked(room)
         payload = serialize_room_state(room)
 
     join_room(room_id)
@@ -5343,7 +5751,7 @@ def on_join_room(data):
 
 @socketio.on('rejoin_room_event')
 def on_rejoin_room(data):
-    """Explicitly rejoin an existing auction room using Room ID, Franchise, and session token."""
+    """Rejoin an existing auction room with the Room ID + the private session token (franchise is optional)."""
     ensure_timer_thread()
     data = data or {}
     room_id = (data.get('room_id') or '').strip().upper()
@@ -5353,9 +5761,6 @@ def on_rejoin_room(data):
     if not room_id:
         emit('room_error', {"msg": "Please enter a valid Room ID to rejoin."})
         return
-    if not team:
-        emit('room_error', {"msg": "Please select your previously assigned franchise."})
-        return
 
     with rooms_lock:
         _prune_disconnected_locked()
@@ -5364,22 +5769,35 @@ def on_rejoin_room(data):
             emit('room_error', {"msg": f"Room '{room_id}' not found or has expired."})
             return
         if is_auction_completed(room['game_state']):
-            emit('room_error', {"msg": f"Auction in room '{room_id}' has already completed."})
+            emit('room_error', {"msg": f"Auction in room '{room_id}' has already completed. "
+                                       f"You can still download your team PDF from the lobby."})
             return
-        if team not in room['game_state']['teams']:
+        if team and team not in room['game_state']['teams']:
             emit('room_error', {"msg": f"Invalid franchise '{team}'."})
             return
 
-        existing = [
-            (sid, p) for sid, p in room['participants'].items()
-            if p.get('team') == team
-        ]
-        if not existing:
-            emit('room_error', {"msg": f"No active or disconnected seat found for {team} in room '{room_id}'."})
-            return
-
-        owner_sid, owner = existing[0]
-        if not token or owner.get('participant_token') != token:
+        # 1) the private token identifies the seat - the franchise does not have to be typed in again
+        seat = None
+        if token:
+            seat = next(((sid, p) for sid, p in room['participants'].items()
+                         if p.get('participant_token') == token and p.get('team')), None)
+        if seat:
+            owner_sid, owner = seat
+            if team and owner.get('team') != team:
+                emit('room_error', {"msg": f"Your saved seat in room '{room_id}' is {owner.get('team')}, not {team}."})
+                return
+        else:
+            # 2) no valid token: keep the safe diagnostics (ownership is never granted on a name alone)
+            if not team:
+                emit('room_error', {"msg": "This browser has no saved seat for that room. Pick your previous franchise - "
+                                           "and rejoin from the original browser/session."})
+                return
+            existing = [(sid, p) for sid, p in room['participants'].items() if p.get('team') == team]
+            if not existing:
+                emit('room_error', {"msg": f"No active or disconnected seat found for {team} in room '{room_id}'. "
+                                           f"The hold may have ended."})
+                return
+            owner_sid, owner = existing[0]
             if owner.get('connected', True):
                 emit('room_error', {"msg": f"Franchise {team} is currently occupied by another participant."})
             else:
@@ -5387,6 +5805,7 @@ def on_rejoin_room(data):
             return
 
         restored = _reclaim_participant_locked(room, room_id, owner_sid, request.sid)
+        _refresh_seat_control_locked(room)
         payload = serialize_room_state(room)
 
     join_room(room_id)
@@ -5419,6 +5838,42 @@ def on_select_team(data):
         _sync_mini_retention_ownership(room['game_state'], newly_human_team=team, newly_ai_team=old_team)
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
+
+@socketio.on('set_bid_timer')
+def on_set_bid_timer(data):
+    """Host-only, allowed before the auction and while it runs. Applies from the NEXT bid; the running countdown is untouched."""
+    room_id = sid_to_room.get(request.sid)
+    if not room_id:
+        return
+    data = data or {}
+    raw = data.get('seconds', data.get('bid_timer_seconds'))
+    try:
+        seconds = int(str(raw).strip())
+    except (TypeError, ValueError):
+        seconds = None
+    if seconds not in TIMER_CHOICES:
+        emit('bid_timer_changed', {"ok": False, "msg": "Bid timer must be 5 or 10 seconds."})
+        return
+    with rooms_lock:
+        _prune_disconnected_locked()
+        room = rooms.get(room_id)
+        if not room or request.sid not in room['participants']:
+            return
+        if room['host_sid'] != request.sid:
+            emit('bid_timer_changed', {"ok": False, "msg": "Only the host can change the bid timer."})
+            return
+        with AUCTION_LOCK:
+            previous = int(room.get('bid_timer_seconds', 10))
+            apply_bid_timer_setting(room, seconds)
+            running = bool(room.get('timer_running'))
+            payload = serialize_room_state(room)
+    socketio.emit('room_state_update', payload, to=room_id)
+    if seconds != previous:
+        socketio.emit('bid_timer_changed', {
+            "ok": True, "bid_timer_seconds": seconds, "previous": previous,
+            "applies": "next_bid" if running else "now",
+            "by": (room['participants'].get(request.sid) or {}).get('name', 'Host'),
+        }, to=room_id)
 
 @socketio.on('toggle_pause')
 def on_toggle_pause():
@@ -5510,14 +5965,15 @@ def on_disconnect():
             return
         participant = room['participants'].get(request.sid)
         if participant:
-            # Keep the seat reserved for the grace period while temporarily letting AI bid for the team
+            # Keep the seat for its owner. Private: AI plays at once (10-min hold). Public: seat is OPEN for 5 min
+            # (no bids from that team), then AI plays for 5 more minutes; owner may return any time before that ends.
             participant['connected'] = False
             participant['disconnected_at'] = time.time()
-            if participant.get('team'):
-                room['game_state'].setdefault('_disconnected_ai_teams', set()).add(participant['team'])
+            _refresh_seat_control_locked(room)
         connected = [sid for sid, p in room['participants'].items() if p.get('connected', True)]
         if not connected:
             # nobody online: keep the room and timer running during grace period; prune loop cleans up later
+            _save_game_snapshot(room)
             return
         if room['host_sid'] == request.sid:
             new_host_sid = connected[0]

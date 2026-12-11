@@ -1607,6 +1607,7 @@
     <div class="res-downloads">
       <button type="button" class="res-dl-btn" onclick="downloadResultsCsv('complete')">⬇ Complete Results (CSV)</button>
       <button type="button" class="res-dl-btn" id="resDlSquadBtn" onclick="downloadResultsCsv('squad')">⬇ Selected Franchise Squad (CSV)</button>
+      <button type="button" class="res-dl-btn" id="resDlPdfBtn" onclick="downloadTeamPdf()">📄 Franchise PDF (what it bought)</button>
       <button type="button" class="res-dl-btn" onclick="downloadResultsCsv('unsold')">⬇ Unsold Players (CSV)</button>
     </div>
 
@@ -2154,7 +2155,7 @@ async function confirmSoloMode() {
       if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam, soloBidTimer);
       return;
     }
-    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, bid_timer_seconds: soloBidTimer})});
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, bid_timer_seconds: (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || soloBidTimer) : soloBidTimer})});
     if (!r.ok) throw new Error('reset failed');
     const res = await fetch('/api/init');
     if (!res.ok) throw new Error('init failed');
@@ -3448,6 +3449,7 @@ function endAuction() {
       <div style="margin-top:20px; font-size:16px; color:#94A3B8;">View complete franchise squads, sold/unsold lists, and CSV reports</div>
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
         <button class="btn-bring-player" onclick="openResultsDashboard()">📊 VIEW AUCTION RESULTS</button>
+        <button class="btn-bring-player" style="background:rgba(34,197,94,0.14); color:#22C55E; border:1px solid #22C55E;" onclick="downloadTeamPdf(true)">📄 DOWNLOAD MY TEAM PDF</button>
         <button class="btn-bring-player" style="background:rgba(232,184,75,0.16); color:var(--gold); border:1px solid var(--gold);" onclick="openTradeCenter()">🤝 TRADE CENTER</button>
         <button class="btn-bring-player" style="background:#1E293B; color:#E2E8F0; border:1px solid rgba(255,255,255,0.2);" onclick="resetGame()">RESTART AUCTION</button>
       </div>
@@ -3579,6 +3581,10 @@ function renderFranchiseResultsSection() {
   if (dlBtn && _selectedResultsTeam) {
     dlBtn.textContent = `⬇ ${_selectedResultsTeam} Squad (CSV)`;
   }
+  const pdfBtn = document.getElementById('resDlPdfBtn');
+  if (pdfBtn && _selectedResultsTeam) {
+    pdfBtn.textContent = `📄 ${_selectedResultsTeam} PDF (what it bought)`;
+  }
 
   const f = d.franchises[_selectedResultsTeam];
   const hdr = document.getElementById('resSelectedFranchiseHeader');
@@ -3678,6 +3684,37 @@ function renderUnsoldPlayersTable() {
       </tbody>
     </table>
   `;
+}
+
+async function downloadTeamPdf(ownTeam) {
+  // PDF of what ONE franchise bought: its players, price, role and the purse it has left.
+  try {
+    const mine = (window.mpState && window.mpState.active && window.mpState.team) || userTeam || null;
+    const team = ownTeam
+      ? mine
+      : (_selectedResultsTeam || (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || mine);
+    if (!team) { alert('Pick a franchise first.'); return; }
+    const res = await fetch(`/api/team_pdf?team=${encodeURIComponent(team)}`);
+    if (!res.ok) {
+      let msg = 'Failed to create the PDF.';
+      try { msg = (await res.json()).msg || msg; } catch (e) {}
+      alert(msg);
+      return;
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/i);
+    const a = document.createElement('a');
+    const objUrl = URL.createObjectURL(blob);
+    a.href = objUrl;
+    a.download = match ? match[1] : `ipl_auction_${team.toLowerCase()}_purchases.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+  } catch (e) {
+    console.error('PDF export error:', e);
+  }
 }
 
 async function downloadResultsCsv(type) {
@@ -4008,12 +4045,15 @@ function updateTimerDisplay() {
   const pill = document.getElementById('timerModePill');
   if (!fill || !text) return;
   
-  const maxTimer = (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
+  const inRoom = !!(window.mpState && window.mpState.active);
+  const settingTimer = inRoom ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
+  // the host can change the setting mid-countdown: the bar keeps the length of the countdown that is running
+  const maxTimer = (inRoom && window.mpState.timerTotal) ? window.mpState.timerTotal : settingTimer;
   const clamped = Math.max(0, timerValue);
   const pct = Math.max(0, Math.min(100, (clamped / maxTimer) * 100));
   fill.style.width = pct + '%';
 
-  if (pill) pill.textContent = `⏱ ${maxTimer}s / BID`;
+  if (pill) pill.textContent = `⏱ ${settingTimer}s / BID`;
   if (badge) {
     badge.textContent = `${clamped}s`;
     badge.classList.toggle('timer-warning', clamped > 0 && clamped <= 3);
@@ -4516,6 +4556,15 @@ init();
     border-radius: 999px; padding: 2px 10px; font-size: 12px; display: flex; align-items: center; gap: 5px;
   }
   .mp-chip.is-host { border-color: #E8B84B; }
+  .mp-chip.seat-open { border-color: #22C55E; background: rgba(34,197,94,0.10); }
+  .mp-chip.seat-ai { border-color: #F59E0B; background: rgba(245,158,11,0.10); }
+  .mp-chip .seat-note { font-size: 11px; color: #94a3b8; }
+  .mp-open-seat { background: rgba(34,197,94,0.14); color: #22C55E; border: 1px solid #22C55E; border-radius: 999px;
+                  padding: 1px 8px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 4px; }
+  #mp-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 10050; display: none;
+              background: #0d1520; color: #f8fafc; border: 1px solid #E8B84B; border-radius: 10px; padding: 10px 16px;
+              font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+              max-width: 90vw; text-align: center; }
   #mp-modal-overlay {
     display: none; position: fixed; inset: 0; z-index: 9999;
     background: rgba(3,5,8,0.85); backdrop-filter: blur(6px);
@@ -4837,6 +4886,10 @@ init();
     <button class="mp-btn secondary" style="padding:3px 8px;font-size:12px;" onclick="copyRoomId()">Copy ID</button>
     <span id="mp-bar-role" style="font-size:13px;font-weight:700;color:#22C55E;"></span>
     <span id="mp-bar-timer" class="mp-badge" style="display:none;">⏱ <span id="mp-timer-val">15</span>s</span>
+    <select id="mp-bar-timer-select" class="mp-select" title="Host: bid timer (applies from the next bid)" style="display:none;padding:3px 6px;font-size:12px;" onchange="setMpBidTimer(this.value)">
+      <option value="10">⏱ 10s / bid</option>
+      <option value="5">⏱ 5s / bid</option>
+    </select>
   </div>
   <div id="mp-participants"></div>
   <div style="display:flex;gap:6px;align-items:center;">
@@ -4844,6 +4897,8 @@ init();
     <button class="mp-btn danger" style="padding:4px 10px;font-size:12px;" onclick="leaveMpRoom()">Leave</button>
   </div>
 </div>
+
+<div id="mp-toast"></div>
 
 <div id="mp-modal-overlay">
   <div id="mp-modal">
@@ -4894,17 +4949,19 @@ init();
     </div>
 
     <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
-      <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">🔄 Rejoin Existing Auction</div>
+      <div style="font-weight:700;color:#E8B84B;margin-bottom:2px;">🔄 Rejoin Existing Auction</div>
+      <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Left a private room? Enter its Room ID and take your own team back (held for 10 minutes). In a public room your seat is open to others for 5 minutes, then AI plays it for 5 more - you can still come back.</div>
       <div class="mp-row">
         <input id="mp-rejoin-id" class="mp-input" placeholder="Existing Room ID (e.g. A1B2C3)" maxlength="12">
         <select id="mp-rejoin-team" class="mp-select">
-          <option value="">Previous Franchise...</option>
+          <option value="">Previous Franchise (optional)...</option>
           <option value="CSK">CSK</option><option value="DC">DC</option><option value="GT">GT</option>
           <option value="KKR">KKR</option><option value="LSG">LSG</option><option value="MI">MI</option>
           <option value="PBKS">PBKS</option><option value="RCB">RCB</option><option value="RR">RR</option>
           <option value="SRH">SRH</option>
         </select>
         <button class="mp-btn" onclick="rejoinMpRoom()">🔄 Rejoin Auction</button>
+        <button class="mp-btn secondary" title="Download what a franchise bought, even after the room has ended" onclick="downloadSavedTeamPdf()">📄 Team PDF</button>
       </div>
     </div>
 
@@ -5028,11 +5085,14 @@ init();
     el.innerHTML = data.rooms.map(r => {
       const avail = typeof r.available_count === 'number' ? r.available_count : 10;
       const isFull = avail <= 0;
+      const seatsHtml = (r.open_seats || []).map(o =>
+        `<span class="mp-open-seat" title="Seat left by its owner - tap to pick it" onclick="pickOpenSeat('${o.team}')">${o.team} seat open · <span data-seat-exp="${Date.now() + o.seconds_left * 1000}">${fmtSeatClock(o.seconds_left)}</span></span>`
+      ).join('');
       return `
       <div class="mp-public-item">
         <div>
           <div style="font-weight:700;color:#fff;">${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
-          <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online • ${avail}/10 franchises open</div>
+          <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online • ${avail}/10 franchises open${seatsHtml ? '<br>' + seatsHtml : ''}</div>
         </div>
         <button class="mp-btn" style="padding:5px 12px;font-size:13px;${isFull ? 'opacity:0.45;cursor:not-allowed;' : ''}" ${isFull ? 'disabled' : ''} onclick="joinPublicRoom('${r.room_id}')">${isFull ? 'Full' : 'Join'}</button>
       </div>
@@ -5107,25 +5167,106 @@ init();
 
   window.rejoinMpRoom = function() {
     const rid = (document.getElementById('mp-rejoin-id').value || '').trim().toUpperCase();
-    const team = (document.getElementById('mp-rejoin-team').value || '').trim().toUpperCase();
+    let team = (document.getElementById('mp-rejoin-team').value || '').trim().toUpperCase();
     const errEl = document.getElementById('mp-error-msg');
     if (!rid) {
       errEl.textContent = 'Please enter your existing Room ID.';
       return;
     }
-    if (!team) {
-      errEl.textContent = 'Please select your previously assigned franchise.';
-      return;
-    }
     errEl.textContent = '';
     const saved = readMpSession();
-    const token = (saved && saved.roomId === rid && saved.team === team && saved.token)
-      ? saved.token
-      : (window.mpState.roomId === rid && window.mpState.team === team && window.mpState.token ? window.mpState.token : '');
-    window.mpState.team = team;
+    // Room ID is enough: this browser remembers the private token of its seat, the server finds the franchise from it.
+    let token = '';
+    if (saved && saved.roomId === rid && saved.token && (!team || saved.team === team)) {
+      token = saved.token;
+      if (!team) team = saved.team || '';
+    } else if (window.mpState.roomId === rid && window.mpState.token && (!team || window.mpState.team === team)) {
+      token = window.mpState.token;
+      if (!team) team = window.mpState.team || '';
+    }
+    if (!token && !team) {
+      errEl.textContent = 'This browser has no saved seat for that room - select your previous franchise.';
+      return;
+    }
+    if (team) window.mpState.team = team;
     window.mpState.token = token;
     socket.emit('rejoin_room_event', { room_id: rid, team: team, token: token });
   };
+
+  // Team PDF for a room by Room ID - also works after the room has ended (results are saved on the server)
+  window.downloadSavedTeamPdf = async function() {
+    const rid = (document.getElementById('mp-rejoin-id').value || '').trim().toUpperCase();
+    let team = (document.getElementById('mp-rejoin-team').value || '').trim().toUpperCase();
+    const errEl = document.getElementById('mp-error-msg');
+    const saved = readMpSession();
+    if (!team && saved && saved.roomId === rid) team = saved.team || '';
+    if (!rid || !team) {
+      errEl.textContent = 'Enter the Room ID and pick the franchise whose PDF you want.';
+      return;
+    }
+    errEl.textContent = '';
+    try {
+      const res = await fetch(`/api/saved_game/${encodeURIComponent(rid)}/pdf?team=${encodeURIComponent(team)}`);
+      if (!res.ok) {
+        let msg = 'Could not create the PDF.';
+        try { msg = (await res.json()).msg || msg; } catch (e) {}
+        errEl.textContent = msg;
+        return;
+      }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      const objUrl = URL.createObjectURL(blob);
+      a.href = objUrl;
+      a.download = `ipl_auction_${team.toLowerCase()}_purchases.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+    } catch (e) {
+      errEl.textContent = 'Download failed. Check your connection and try again.';
+    }
+  };
+
+  // Host: switch the per-bid timer (5s / 10s) at any time - before the start or mid-auction
+  window.setMpBidTimer = function(value) {
+    if (!window.mpState.active || !window.mpState.isHost) return;
+    socket.emit('set_bid_timer', { seconds: parseInt(value, 10) });
+  };
+
+  let _toastTimer = null;
+  function mpToast(msg) {
+    const el = document.getElementById('mp-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => { el.style.display = 'none'; }, 4500);
+  }
+  socket.on('bid_timer_changed', (d) => {
+    if (!d) return;
+    if (d.ok === false) { mpToast(d.msg || 'Could not change the bid timer.'); return; }
+    window.mpState.bidTimerSeconds = d.bid_timer_seconds;
+    if (typeof updateTimerDisplay === 'function') updateTimerDisplay();
+    mpToast(d.applies === 'next_bid'
+      ? `⏱ ${d.by || 'Host'} set the bid timer to ${d.bid_timer_seconds}s - applies from the next bid`
+      : `⏱ ${d.by || 'Host'} set the bid timer to ${d.bid_timer_seconds}s per bid`);
+  });
+
+  // Public lobby: tap an open seat to pre-select that franchise
+  window.pickOpenSeat = function(team) {
+    const sel = document.getElementById('mp-team-select');
+    if (sel) sel.value = team;
+  };
+
+  function fmtSeatClock(sec) {
+    sec = Math.max(0, Math.round(sec));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  setInterval(() => {
+    document.querySelectorAll('[data-seat-exp]').forEach(el => {
+      el.textContent = fmtSeatClock((parseInt(el.getAttribute('data-seat-exp'), 10) - Date.now()) / 1000);
+    });
+  }, 1000);
 
   window.copyRoomId = function() {
     if (window.mpState.roomId) {
@@ -5203,6 +5344,7 @@ init();
     if (!window.mpState.active) return;
     window.mpState.paused = !!data.paused;
     if (data.bid_timer_seconds) window.mpState.bidTimerSeconds = data.bid_timer_seconds;
+    if (data.timer_total_seconds) window.mpState.timerTotal = data.timer_total_seconds;
     const timerBadge = document.getElementById('mp-bar-timer');
     const timerVal = document.getElementById('mp-timer-val');
     timerBadge.style.display = 'inline-block';
@@ -5345,11 +5487,30 @@ init();
     }
 
     const pList = document.getElementById('mp-participants');
-    pList.innerHTML = (payload.participants || []).map(p => `
-      <span class="mp-chip ${p.is_host ? 'is-host' : ''}">
-        ${p.is_host ? '👑' : '•'} ${p.name} <strong style="color:#E8B84B;">${p.team || '?'}</strong>
-      </span>
-    `).join('');
+    pList.innerHTML = (payload.participants || []).map(p => {
+      const exp = Date.now() + (p.seat_seconds_left || 0) * 1000;
+      let note = '', cls = '';
+      if (p.seat_phase === 'open') {
+        cls = 'seat-open';
+        note = `<span class="seat-note">seat OPEN · <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
+      } else if (p.seat_phase === 'ai') {
+        cls = 'seat-ai';
+        note = `<span class="seat-note">AI playing · owner can return <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
+      }
+      return `
+      <span class="mp-chip ${p.is_host ? 'is-host' : ''} ${cls}">
+        ${p.is_host ? '👑' : '•'} ${p.name} <strong style="color:#E8B84B;">${p.team || '?'}</strong> ${note}
+      </span>`;
+    }).join('');
+
+    const timerSel = document.getElementById('mp-bar-timer-select');
+    if (timerSel) {
+      timerSel.style.display = window.mpState.isHost ? 'inline-block' : 'none';
+      if (payload.bid_timer_seconds && document.activeElement !== timerSel) {
+        timerSel.value = String(payload.bid_timer_seconds);
+      }
+    }
+    if (payload.timer_total_seconds) window.mpState.timerTotal = payload.timer_total_seconds;
     if (typeof updateMpTopOffset === 'function') updateMpTopOffset();
 
     // Host-only control enforcement in UI

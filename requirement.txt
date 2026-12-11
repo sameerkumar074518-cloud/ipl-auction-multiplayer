@@ -6,3 +6,4 @@ openai
 pdfplumber
 pillow
 gunicorn
+reportlab
