@@ -10,10 +10,10 @@
 - **Fearless AI** – all 9 franchises enter wars sooner, stretch further when outbid, react in real time (fractions of a second) and almost never withdraw early. Purse, 18-man reserve, 25-player and 8-overseas limits are still enforced on every bid.
 - **Team PDF + saved games** – every franchise can download a PDF of what it bought (player, role, origin, price, total spent, purse left) from the results screen. Results are saved on the server (`saved_games/<ROOM>.json`), so a team can still get its PDF with the Room ID after the room is gone (lobby → *Rejoin Existing Auction* → **📄 Team PDF**).
 - **Private room rejoin** – leave a private auction and come back with the Room ID; your franchise is held for 10 minutes and AI plays it meanwhile.
-- **Public room seat policy** – owner leaves: for the first 5 minutes the seat is **held** (nobody plays it, no AI, nobody else can join) and only the owner can return with the Room ID + previous franchise + the same player name. After 5 minutes **AI plays** the team and the seat is **open** to new players (a human joining removes the AI; if the owner is still away and nobody took the seat, the owner can return until minute 10). If a player who took over leaves, the same cycle repeats.
+- **Public room seat policy** – owner leaves: **AI plays their team the whole time**. For the first 5 minutes only the owner can take it back (Room ID + previous franchise + the same player name, or the saved browser token). After 5 minutes any new player may take the seat (the AI steps off). The owner can still come back as long as nobody else has taken the seat; an unclaimed seat is cleaned up after 30 minutes. If a player who took over leaves, the same cycle repeats. Team cards show who plays each franchise (name / AI · name away).
 - **Sold card + chat** – every sale shows a SOLD card for ~3.5 s on all screens and posts "Player SOLD to TEAM for ₹X Cr" in the room chat (RTM and unsold too); the next player starts only after the card has been shown.
 - **Team PDF during the auction** – once your franchise has bought 3 players a "📄 My Team PDF" button appears in the room bar.
-- **About this website** block added to the footer.
+- **About this website** block on the home screen, below the franchise tiles.
 
 ---
 

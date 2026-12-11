@@ -178,9 +178,9 @@ def test_public_seat_hold_then_ai_open_then_released(A):
     gs = room["game_state"]
     guest.disconnect()
 
-    # minutes 0-5: HELD - nobody plays it (no AI) and nobody else can join it
-    assert "MI" in gs["_held_teams"] and "MI" not in gs["_disconnected_ai_teams"]
-    assert A._is_ai_controlled_team(gs, "MI") is False
+    # minutes 0-5: RESERVED for the owner - AI plays meanwhile, nobody else can join it
+    assert "MI" in gs["_disconnected_ai_teams"]
+    assert A._is_ai_controlled_team(gs, "MI") is True
     lobby = A.socketio.test_client(A.app)
     lobby.emit("list_public_rooms")
     listed = [r for r in _events(lobby, "public_rooms_list")[-1]["rooms"] if r["room_id"] == rid][0]
@@ -197,12 +197,12 @@ def test_public_seat_hold_then_ai_open_then_released(A):
     back = A.socketio.test_client(A.app)
     back.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "name": "rohit"})
     assert _room_joined(back)["room_id"] == rid
-    assert "MI" not in gs["_held_teams"] and "MI" in gs["_human_teams"]
+    assert "MI" not in gs["_disconnected_ai_teams"] and "MI" in gs["_human_teams"]      # AI steps off
     back.disconnect()
 
     # minute 5+: AI plays the team and the seat is open
     _age_seat(A, rid, "MI", 301)
-    assert "MI" in gs["_disconnected_ai_teams"] and "MI" not in gs["_held_teams"]
+    assert "MI" in gs["_disconnected_ai_teams"]
     assert A._is_ai_controlled_team(gs, "MI") is True
     lobby.emit("list_public_rooms")
     listed = [r for r in _events(lobby, "public_rooms_list")[-1]["rooms"] if r["room_id"] == rid][0]
@@ -214,9 +214,15 @@ def test_public_seat_hold_then_ai_open_then_released(A):
     assert _room_joined(owner)["room_id"] == rid
     assert "MI" not in gs["_disconnected_ai_teams"] and "MI" in gs["_human_teams"]
 
-    # leaves again and never returns: after minute 10 the claim is released, team stays AI and joinable
+    # leaves again: the owner can keep coming back for as long as nobody else took the seat (even after 10 min)
     owner.disconnect()
-    _age_seat(A, rid, "MI", 601)
+    _age_seat(A, rid, "MI", 700)
+    late = A.socketio.test_client(A.app)
+    late.emit("rejoin_room_event", {"room_id": rid, "team": "MI", "name": "Rohit"})
+    assert _room_joined(late)["room_id"] == rid
+    late.disconnect()
+    # ... and only a seat nobody returns to for 30 minutes is cleaned up; the team stays AI and joinable
+    _age_seat(A, rid, "MI", 1801)
     assert not any(q["team"] == "MI" for q in room["participants"].values())
     assert "MI" not in gs["_human_teams"]
     assert A._is_ai_controlled_team(gs, "MI") is True
@@ -248,7 +254,8 @@ def test_public_open_seat_taken_removes_ai_and_cycle_repeats(A):
     assert _events(back2, "room_error")
 
     taker.disconnect()                                               # the replacement leaves: same cycle again
-    assert "MI" in gs["_held_teams"] and A._is_ai_controlled_team(gs, "MI") is False
+    assert A._is_ai_controlled_team(gs, "MI") is True
+    assert _events(join(A, rid, "MI", "Too Early"), "room_error")    # reserved for the replacement for 5 min
     _age_seat(A, rid, "MI", 301)
     assert A._is_ai_controlled_team(gs, "MI") is True
 

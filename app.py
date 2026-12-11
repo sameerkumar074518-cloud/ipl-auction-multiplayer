@@ -5352,17 +5352,17 @@ def emit_auction_sound(room_id, sound_type):
 # ─── SEAT POLICY (what happens to a franchise when its owner leaves) ──────────
 #   PRIVATE room : seat is reserved for its owner for 10 minutes. AI plays the team meanwhile and the owner
 #                  can come back with the Room ID (token-verified) and take the team back.
-#   PUBLIC  room : minutes 0-5  -> seat is HELD: nobody plays it (no AI, no new player). Only the original owner
-#                                  can come back (Room ID + previous franchise; saved token or same player name).
-#                  after 5 min  -> AI plays the team AND the seat is open: any new player may join it. If a human
-#                                  joins, the AI is removed from that team. If nobody joins, AI keeps playing.
-#                                  The original owner can still reclaim it until minute 10 if nobody took it.
-#                  after 10 min -> the old owner's claim is released for good (team stays AI / joinable).
+#   PUBLIC  room : AI plays the team the whole time the owner is away.
+#                  minutes 0-5  -> seat RESERVED: only the owner can come back (Room ID + previous franchise +
+#                                  saved token or same player name); no other player may join it.
+#                  after 5 min  -> seat OPEN: any new player may take it (the AI steps off the team). The owner can
+#                                  still come back as long as nobody else has taken the seat.
 #                  When a player who took over leaves, the same cycle starts again for that seat.
+#                  (A seat nobody comes back to is cleaned up after 30 minutes so empty rooms do not live forever.)
 RECONNECT_GRACE_SECONDS = 600          # private-room hold
 PRIVATE_HOLD_SECONDS = RECONNECT_GRACE_SECONDS
-PUBLIC_HOLD_SECONDS = 300              # public: seat frozen for its owner, nobody plays it
-PUBLIC_AI_SECONDS = 300                # public: AI plays + seat open to others; original owner may still return
+PUBLIC_HOLD_SECONDS = 300              # public: seat reserved for its owner (AI plays meanwhile)
+PUBLIC_AI_SECONDS = 1500               # public: seat open to others; owner may still return until someone takes it (30 min total)
 
 
 def _seat_total_hold(room):
@@ -5370,7 +5370,7 @@ def _seat_total_hold(room):
 
 
 def _seat_phase(room, p, now=None):
-    """'online' | 'hold' (public: frozen, owner only) | 'ai' (AI plays; in a public room the seat is also open to new players) | 'expired'."""
+    """'online' | 'hold' (public: reserved for its owner, AI plays) | 'ai' (AI plays; public seat is open to new players) | 'expired'."""
     if p.get('connected', True):
         return 'online'
     now = time.time() if now is None else now
@@ -5396,7 +5396,7 @@ def _seat_seconds_left(room, p, now=None):
 
 
 def _refresh_seat_control_locked(room):
-    """Re-derive which franchises are 'held' (frozen, nobody plays) and which are AI-played. True if anything changed."""
+    """Re-derive which franchises are AI-played while their owner is away. True if anything changed."""
     gs = room['game_state']
     held = gs.setdefault('_held_teams', set())
     ai = gs.setdefault('_disconnected_ai_teams', set())
@@ -5407,9 +5407,7 @@ def _refresh_seat_control_locked(room):
         if not team:
             continue
         ph = _seat_phase(room, p, now)
-        if ph == 'hold':
-            held.add(team); ai.discard(team)
-        elif ph == 'ai':
+        if ph in ('hold', 'ai'):                # AI plays for the whole time the owner is away
             ai.add(team); held.discard(team)
         else:                                   # online (or expired, which prune removes)
             held.discard(team); ai.discard(team)
@@ -5779,8 +5777,8 @@ def on_join_room(data):
                 room['game_state'].setdefault('_held_teams', set()).discard(team)
                 room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(team)
             elif phase == 'hold':
-                emit('room_error', {"msg": f"{team}'s owner left just now - the seat is held for them for "
-                                           f"{left // 60}:{left % 60:02d} more. Pick another franchise or try again after that."})
+                emit('room_error', {"msg": f"{team}'s owner left just now - the seat is reserved for them for "
+                                           f"{left // 60}:{left % 60:02d} more (AI is playing meanwhile). Pick another franchise or try again after that."})
                 return
             elif phase == 'ai':
                 emit('room_error', {"msg": f"Franchise {team} is reserved for its owner ({left // 60}:{left % 60:02d} left). "

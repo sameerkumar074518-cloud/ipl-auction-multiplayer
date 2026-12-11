@@ -1275,12 +1275,16 @@
   </div>
   <button class="btn-start-auction" onclick="startAsTeam()">START AUCTION</button>
 
+  <section class="site-about" aria-label="About this website">
+    <div class="site-about-title">About this website</div>
+    <p><strong>IPL Auction Multiplayer</strong> is a free, fan-made IPL auction simulator. Pick a franchise and play a Mega or Mini auction on your own, or host a public or private room and bid live with friends while AI runs the remaining teams.</p>
+    <p>Features: live bid timers, retentions, Right to Match (RTM), trades, room chat, rejoin if you disconnect, and a PDF of every player your team buys.</p>
+    <p class="site-about-note">Not affiliated with or endorsed by the IPL, BCCI or any franchise. Team names and logos belong to their owners.</p>
+  </section>
+
 
 <!-- Creator Footer -->
 <footer class="creator-footer">
-  <section class="site-about" aria-label="About this website">
-    <p><strong>IPL Auction Multiplayer</strong> — a free, fan-made IPL auction simulator: bid live with friends against AI franchises. Not affiliated with the IPL or BCCI.</p>
-  </section>
   <div class="creator-name">Made with ❤️ by Sameer Kumar</div>
 
   <div class="creator-socials">
@@ -2329,7 +2333,7 @@ function ownerLabelHtml(team) {
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let txt, cls = '';
   if (si && si.connected) { txt = '🎮 ' + esc(si.name); cls = ' human'; }
-  else if (si && si.phase === 'hold') { txt = '⏸ ' + esc(si.name) + ' (away)'; cls = ' away'; }
+  else if (si && (si.phase === 'hold' || si.phase === 'ai')) { txt = '🤖 AI · ' + esc(si.name) + ' away'; cls = ' away'; }
   else { txt = '🤖 AI'; cls = ' ai'; }
   return `<div class="team-owner${cls}">${txt}</div>`;
 }
@@ -4462,16 +4466,20 @@ init();
   z-index: 20;
 }
 
-.creator-footer .site-about {
-  max-width: 760px;
-  margin: 0 auto 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
+.site-about {
+  width: min(760px, 92vw);
+  margin: 26px auto 8px;
+  padding: 16px 20px;
+  border: 1px solid rgba(232,184,75,0.25);
+  border-radius: 12px;
+  background: rgba(255,255,255,0.03);
+  text-align: center;
+  font-family: 'Rajdhani', sans-serif;
   color: #94A3B8;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
 }
-.creator-footer .site-about-title {
+.site-about-title {
   color: #E2E8F0;
   font-size: 15px;
   font-weight: 700;
@@ -4479,9 +4487,9 @@ init();
   text-transform: uppercase;
   margin-bottom: 6px;
 }
-.creator-footer .site-about p { margin: 0 0 6px; }
-.creator-footer .site-about strong { color: #E8B84B; }
-.creator-footer .site-about-note { font-size: 12px; opacity: .8; }
+.site-about p { margin: 0 0 6px; }
+.site-about strong { color: #E8B84B; }
+.site-about-note { font-size: 12px; opacity: .8; }
 
 .creator-footer .creator-name {
   color: #E8B84B;
@@ -5029,7 +5037,7 @@ init();
 
     <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:2px;">🔄 Rejoin Existing Auction</div>
-      <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Left a room? Enter its Room ID, your previous franchise and the player name you used. Private room: held for you for 10 minutes. Public room: your seat is frozen for 5 minutes (nobody plays it) so only you can return; after that AI plays it and another player may take the seat.</div>
+      <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Left a room? Enter its Room ID, your previous franchise and the player name you used. Private room: held for you for 10 minutes. Public room: AI plays your team while you are away; for 5 minutes only you can take it back, after that another player may take the seat - you can still return as long as nobody has.</div>
       <div class="mp-row">
         <input id="mp-rejoin-id" class="mp-input" placeholder="Existing Room ID (e.g. A1B2C3)" maxlength="12">
         <input id="mp-rejoin-name" class="mp-input" placeholder="Your player name (as used before)" maxlength="24">
@@ -5170,7 +5178,7 @@ init();
       const avail = typeof r.available_count === 'number' ? r.available_count : 10;
       const isFull = avail <= 0;
       const seatsHtml = (r.held_seats || []).map(o =>
-        `<span class="mp-open-seat" style="opacity:.7;cursor:default;" title="Held for its owner - opens to new players when the timer ends">${o.team} held for owner · opens in <span data-seat-exp="${Date.now() + o.seconds_left * 1000}">${fmtSeatClock(o.seconds_left)}</span></span>`
+        `<span class="mp-open-seat" style="opacity:.7;cursor:default;" title="Reserved for its owner (AI playing) - opens to new players when the timer ends">${o.team} reserved for owner · opens in <span data-seat-exp="${Date.now() + o.seconds_left * 1000}">${fmtSeatClock(o.seconds_left)}</span></span>`
       ).join('') + (r.open_seats || []).map(o =>
         `<span class="mp-open-seat" title="Owner left - AI is playing it. Tap to take this seat" onclick="pickOpenSeat('${o.team}')">${o.team} seat open (AI playing) · tap to take</span>`
       ).join('');
@@ -5618,11 +5626,11 @@ init();
       let note = '', cls = '';
       if (p.seat_phase === 'hold') {
         cls = 'seat-ai';
-        note = `<span class="seat-note">seat held for owner · nobody plays · <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
+        note = `<span class="seat-note">AI playing · reserved for owner · opens to others in <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
       } else if (p.seat_phase === 'ai') {
         cls = 'seat-open';
         note = payload.is_public
-          ? `<span class="seat-note">AI playing · seat OPEN to new players · owner can still return <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`
+          ? `<span class="seat-note">AI playing · seat OPEN to new players · owner can still return until someone takes it</span>`
           : `<span class="seat-note">AI playing · owner can return <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
       }
       return `
