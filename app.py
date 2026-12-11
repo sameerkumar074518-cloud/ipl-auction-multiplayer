@@ -8,6 +8,7 @@ import time
 import uuid
 import string
 import threading
+import math
 import contextvars
 import pandas as pd
 from flask import Flask, render_template, request, jsonify, send_from_directory, Response
@@ -2259,6 +2260,600 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     print(f"\n[FALLBACK Vals] {player['name']} | Market:₹{market_value}L | {json.dumps(default_result)}")
     return default_result
 
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SERVER-AUTHORITATIVE AUCTION TIMER  +  UNIFIED BID PIPELINE  +  AI BIDDING WARS
+# ═══════════════════════════════════════════════════════════════════════════════
+#  * One deadline-based timer per "holder" (a multiplayer room dict, or SOLO_HOLDER
+#    for single-player). The browser only DISPLAYS the countdown; the server decides
+#    when bidding closes and when a player is sold / unsold.
+#  * Every bid (human or AI) goes through apply_bid_locked(): one validation path,
+#    one place that resets the countdown, one place that records bid history.
+#  * AI franchises decide through a per-bid "plan" (reaction time + one decision per
+#    team per accepted bid), so there are no polling storms, no duplicate bids and no
+#    two teams bidding at the same instant.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+AUCTION_LOCK = threading.RLock()
+# Test-only switch: headless test harnesses call poll/finalize back-to-back without waiting in real time.
+TIMER_BYPASS = os.getenv('AUCTION_TIMER_BYPASS') == '1'
+TIMER_CHOICES = (5, 10)
+
+
+def normalize_timer_choice(raw, default=10):
+    """Only 5 or 10 seconds are valid per-bid timer settings."""
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return value if value in TIMER_CHOICES else default
+
+
+# Single-player has no room dict, so it gets its own timer holder. Multiplayer rooms
+# are their own holders (room['timer_deadline'] etc.), so rooms never share timer state.
+SOLO_HOLDER = {
+    "id": None,
+    "is_solo": True,
+    "bid_timer_seconds": 10,
+    "timer_seconds": 10,
+    "timer_running": False,
+    "timer_deadline": 0.0,
+    "timer_seq": 0,
+    "paused": False,
+}
+
+
+class _Crit:
+    """Lock order is always rooms_lock -> AUCTION_LOCK (never the reverse)."""
+    def __enter__(self):
+        rooms_lock.acquire()
+        AUCTION_LOCK.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        AUCTION_LOCK.release()
+        rooms_lock.release()
+        return False
+
+
+def _holder_for_request():
+    """Timer holder for the current HTTP request: the room if one is addressed, else solo."""
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    if room_id:
+        return rooms.get(room_id)
+    return SOLO_HOLDER
+
+
+def timer_remaining(holder):
+    """Seconds left on the countdown (float). Frozen while the host has paused."""
+    if not holder or not holder.get('timer_running'):
+        return 0.0
+    if holder.get('paused') and holder.get('timer_paused_remaining') is not None:
+        return max(0.0, float(holder['timer_paused_remaining']))
+    return max(0.0, float(holder.get('timer_deadline', 0.0)) - time.monotonic())
+
+
+def timer_arm(holder):
+    """(Re)start the full countdown. Called ONLY on a player entering bidding or an accepted bid."""
+    total = int(holder.get('bid_timer_seconds', 10))
+    holder['timer_deadline'] = time.monotonic() + total
+    holder['timer_running'] = True
+    holder['timer_seq'] = holder.get('timer_seq', 0) + 1
+    holder['timer_seconds'] = total
+    holder['timer_paused_remaining'] = total if holder.get('paused') else None
+
+
+def timer_stop(holder):
+    if not holder:
+        return
+    holder['timer_running'] = False
+    holder['timer_seq'] = holder.get('timer_seq', 0) + 1
+    holder['timer_seconds'] = int(holder.get('bid_timer_seconds', 10))
+    holder['timer_paused_remaining'] = None
+
+
+def timer_pause(holder):
+    if holder.get('timer_running'):
+        holder['timer_paused_remaining'] = max(0.0, holder.get('timer_deadline', 0.0) - time.monotonic())
+    holder['timer_seq'] = holder.get('timer_seq', 0) + 1
+
+
+def timer_resume(holder):
+    remaining = holder.get('timer_paused_remaining')
+    if holder.get('timer_running') and remaining is not None:
+        holder['timer_deadline'] = time.monotonic() + remaining
+    holder['timer_paused_remaining'] = None
+    holder['timer_seq'] = holder.get('timer_seq', 0) + 1
+
+
+def timer_snapshot(holder):
+    """Everything a client needs to render the SAME countdown as everyone else."""
+    if not holder:
+        return {}
+    remaining = timer_remaining(holder)
+    return {
+        "bid_timer_seconds": int(holder.get('bid_timer_seconds', 10)),
+        "timer_running": bool(holder.get('timer_running')),
+        "timer_remaining_ms": int(remaining * 1000),
+        "timer_seconds": int(math.ceil(remaining)),
+        "timer_seq": holder.get('timer_seq', 0),
+        "paused": bool(holder.get('paused')),
+        "server_ts": int(time.time() * 1000),
+    }
+
+
+# ─── SHARED BID RULES (used by humans AND AI) ─────────────────────────────────
+def _reserve_multiplier(total_players):
+    # Tiered reserve: >=10 players -> 30L/slot, >=5 -> 50L/slot, <5 -> 25L/slot
+    return 30 if total_players >= 10 else (50 if total_players >= 5 else 25)
+
+
+def next_bid_amount(gs):
+    if gs.get('current_bidder') is None:
+        return gs['current_bid']              # opening bid at base price
+    return gs['current_bid'] + get_increment(gs['current_bid'])
+
+
+def validate_bid_rules(gs, team, player, new_bid):
+    """Return None when `team` may legally bid `new_bid` on `player`, else the error text."""
+    t = gs['teams'][team]
+    if new_bid > t['budget']:
+        return f"Not enough budget! You have {fmt_cr(t['budget'])}"
+    slots_to_18 = max(0, 18 - t['total_players'])
+    min_reserve = slots_to_18 * _reserve_multiplier(t['total_players'])
+    if t['total_players'] < 18 and (t['budget'] - new_bid) < min_reserve:
+        return (f"⚠️ This bid would leave insufficient budget to complete minimum 18-player squad! "
+                f"You need {fmt_cr(min_reserve)} reserved for {slots_to_18} more slots.")
+    if t['total_players'] >= 25:
+        return "Squad is full! (25 players max)"
+    if player['is_overseas'] and t['overseas_count'] >= 8:
+        return "Overseas slots full! (8 max)"
+    return None
+
+
+def apply_bid_locked(gs, holder, team, source='human', power=False):
+    """
+    THE single entry point for every bid. Caller must hold rooms_lock + AUCTION_LOCK.
+    Returns (ok, payload_or_message, http_status).
+    """
+    import datetime
+    player = gs.get('current_player')
+    if not player:
+        return False, "No active player to bid on", 200
+    if gs.get('rtm_in_progress'):
+        return False, "An RTM decision is pending - bidding is closed", 409
+    if holder is not None:
+        if holder.get('paused'):
+            return False, "Auction is paused by host", 409
+        if not holder.get('timer_running') or timer_remaining(holder) <= 0:
+            return False, "Bidding timer has expired!", 409
+    if team not in gs['teams']:
+        return False, "Invalid team selected", 200
+    if gs.get('current_bidder') == team:                     # nobody can outbid themselves
+        return False, f"{team} already holds the highest bid!", 200
+
+    new_bid = next_bid_amount(gs)
+    err = validate_bid_rules(gs, team, player, new_bid)
+    if err:
+        return False, err, 200
+
+    previous = gs.get('current_bidder')
+    is_ai = (source == 'ai')
+    gs['current_bid'] = new_bid
+    gs['current_bidder'] = team
+    gs['_bid_event_id'] = gs.get('_bid_event_id', 0) + 1
+    war = ai_war_register_bid(gs, team, previous, is_ai, power)
+    gs['bid_history'].append({
+        'player_name': player['name'],
+        'team': team,
+        'price': new_bid,
+        'timestamp': datetime.datetime.now().strftime('%H:%M:%S'),
+        'is_ai': is_ai,
+        'power': bool(power),
+    })
+    gs['last_bid'] = {
+        "event_id": gs['_bid_event_id'],
+        "team": team,
+        "amount": new_bid,
+        "is_ai": is_ai,
+        "power": bool(power),
+        "player": player['name'],
+        "war": war,
+    }
+    if holder is not None:
+        timer_arm(holder)                                    # ONLY accepted bids reset the clock
+    return True, {"bid": new_bid, "bidder": team, "event_id": gs['_bid_event_id'],
+                  "is_ai": is_ai, "power": bool(power), "war": war}, 200
+
+
+# ─── AI FRANCHISE PROFILES ────────────────────────────────────────────────────
+# One profile per existing TEAM_STRATEGIES["bidding_style"]. These do NOT replace the
+# personalities, they parameterise how each one behaves inside a contested auction:
+#   war        willingness to enter / stay in a bidding war            (0..1)
+#   stretch    max premium over its own valuation when pushed/essential (fraction)
+#   challenge  how much of that stretch each "you got outbid" unlocks   (fraction)
+#   withdraw   chance to walk away near the ceiling to protect the purse
+#   power      chance of an instant "surprise counter-bid" on a priority player
+#   share      max share of CURRENT purse on one normal/high-priority player
+#   share_ess  same, for an essential player (ultra styles may go very deep)
+#   react      reaction-time range in seconds (scaled down for the 5s timer)
+#   fatigue    ceiling shrink per own bid in a war (guarantees wars end)
+#   reserve_slot  soft money kept per still-empty squad slot (beyond the hard 18-man rule)
+#   marquee    extra enthusiasm for marquee players (LSG/PBKS style)
+#   loyalty    extra value for players whose last IPL team is this franchise
+#   sniper     waits for the clock to run down before bidding
+#   spoiler    occasionally bids just to push the price up (DC persona)
+_PROFILE_DEFAULTS = dict(loyalty=0.0, marquee=0.0, sniper=False, spoiler=False)
+STYLE_PROFILES = {
+    'ultra_aggressive_big_spender': dict(war=.95, stretch=.32, challenge=.07, withdraw=.04, power=.14, share=.50, share_ess=.65, react=(0.5, 1.5), fatigue=.008, reserve_slot=20, marquee=.20),
+    'ultra_aggressive_unbalanced':  dict(war=.92, stretch=.30, challenge=.07, withdraw=.05, power=.16, share=.50, share_ess=.65, react=(0.5, 1.6), fatigue=.008, reserve_slot=15, marquee=.15),
+    'marquee_unbalanced':           dict(war=.85, stretch=.28, challenge=.06, withdraw=.06, power=.12, share=.45, share_ess=.55, react=(0.6, 1.8), fatigue=.010, reserve_slot=25, marquee=.25),
+    'aggressive_rebuild':           dict(war=.80, stretch=.22, challenge=.05, withdraw=.08, power=.10, share=.35, share_ess=.45, react=(0.6, 1.8), fatigue=.012, reserve_slot=30, marquee=.05, spoiler=True),
+    'ex_player_loyalty':            dict(war=.72, stretch=.20, challenge=.05, withdraw=.10, power=.10, share=.35, share_ess=.45, react=(0.7, 2.0), fatigue=.012, reserve_slot=30, loyalty=.45),
+    'balanced_aggressive':          dict(war=.66, stretch=.15, challenge=.04, withdraw=.12, power=.08, share=.30, share_ess=.42, react=(0.7, 2.0), fatigue=.014, reserve_slot=35),
+    'conservative_experienced':     dict(war=.36, stretch=.07, challenge=.02, withdraw=.22, power=.02, share=.22, share_ess=.35, react=(1.0, 2.6), fatigue=.020, reserve_slot=45),
+    'balanced_budget_friendly':     dict(war=.42, stretch=.09, challenge=.03, withdraw=.18, power=.03, share=.24, share_ess=.38, react=(0.9, 2.4), fatigue=.018, reserve_slot=45),
+    'budget_snipers':               dict(war=.50, stretch=.13, challenge=.04, withdraw=.14, power=.06, share=.22, share_ess=.35, react=(1.2, 2.8), fatigue=.016, reserve_slot=40, sniper=True, loyalty=.20),
+    'extreme_budget_save':          dict(war=.26, stretch=.06, challenge=.02, withdraw=.28, power=.02, share=.18, share_ess=.32, react=(1.2, 3.0), fatigue=.022, reserve_slot=50),
+}
+
+
+def _profile(style):
+    base = dict(_PROFILE_DEFAULTS)
+    base.update(STYLE_PROFILES.get(style) or STYLE_PROFILES['balanced_aggressive'])
+    return base
+
+
+def _squad_target(team):
+    """TEAM_STRATEGIES squad_target, sanitised (a couple of literals are written like 19-22)."""
+    v = TEAM_STRATEGIES.get(team, {}).get('squad_target')
+    return v if isinstance(v, int) and 18 <= v <= 25 else 20
+
+
+def _role_avoided(team, player):
+    strat = TEAM_STRATEGIES.get(team, {})
+    blob = (player.get('role', '') + ' ' + player.get('bowl_style', '') + ' ' +
+            ('Overseas' if player.get('is_overseas') else 'Indian')).lower()
+    return any(a.lower() in blob for a in strat.get('avoid_roles', []))
+
+
+# ─── BIDDING-WAR STATE ────────────────────────────────────────────────────────
+def _new_war_state():
+    return {"flips": 0, "challenged": {}, "bids": {}, "power_used": set(),
+            "last_challenger": None, "rivals": []}
+
+
+def ai_war_public(war):
+    """JSON-safe summary of how hot the current bidding war is."""
+    if not war:
+        return {"flips": 0, "heat": 0.0, "rivals": []}
+    return {"flips": war.get('flips', 0),
+            "heat": round(min(1.0, war.get('flips', 0) / 10.0), 2),
+            "rivals": list(war.get('rivals', []))}
+
+
+def ai_war_register_bid(gs, team, previous, is_ai, power):
+    war = gs.get('_war')
+    if war is None:
+        war = gs['_war'] = _new_war_state()
+    war['bids'][team] = war['bids'].get(team, 0) + 1
+    if previous and previous != team:
+        war['flips'] += 1                                   # a lead change = a real challenge
+        war['challenged'][previous] = war['challenged'].get(previous, 0) + 1
+        war['last_challenger'] = team
+        for t in (previous, team):
+            if t in war['rivals']:
+                war['rivals'].remove(t)
+            war['rivals'].append(t)
+        del war['rivals'][:-3]
+    if power:
+        war['power_used'].add(team)
+    return ai_war_public(war)
+
+
+def ai_prepare_player(gs):
+    """Reset all per-player AI/war state. Called when a player enters the bidding stage."""
+    gs['_war'] = _new_war_state()
+    gs['_war_ctx'] = {}
+    gs['_war_sa'] = {}
+    gs['_ai_plan'] = None
+    gs['_ai_withdrawn'] = set()
+    gs['last_bid'] = None
+    r = random.random()
+    # Not every expensive player is a war: ~15% are "cold", ~15% are "hot", the rest are normal.
+    gs['_player_hype'] = 0.85 if r < 0.15 else (1.18 if r > 0.85 else 1.0)
+    if not gs.get('_pool_initial'):
+        gs['_pool_initial'] = max(1, len(gs.get('players_pool', [])) + len(gs.get('additional_set', [])) + 1)
+
+
+def ai_war_hard_reset(gs):
+    for k in ('_war', '_war_ctx', '_war_sa', '_ai_plan', 'last_bid', '_player_hype', '_pool_initial'):
+        gs.pop(k, None)
+
+
+def _sa(gs, team):
+    cache = gs.setdefault('_war_sa', {})
+    if team not in cache:
+        cache[team] = analyse_squad(team)
+    return cache[team]
+
+
+# ─── INTELLIGENT VALUATION (per team, per player) ─────────────────────────────
+def ai_build_ctx(gs, team, player):
+    """
+    Turn the legacy engine's baseline valuation (LLM / fallback) into a franchise-specific
+    decision context: refined value, ceilings, priority, hard purse cap, interest.
+    """
+    strat = TEAM_STRATEGIES.get(team, {})
+    prof = _profile(strat.get('bidding_style', 'balanced_aggressive'))
+    t = gs['teams'][team]
+    base_price = player.get('base_price', 20)
+    ctx = {"team": team, "prof": prof, "interested": False, "priority": "low", "spoiler": False,
+           "value": 0.0, "ceiling_base": 0.0, "ceiling_max": 0.0, "hard_cap": 0, "stretch_cap": 0.0,
+           "xi": 0.0, "ex": False, "marquee": False}
+
+    # the previous franchise waits for its RTM instead of bidding
+    if team == gs.get('rtm_eligible_team'):
+        return ctx
+    if _role_avoided(team, player):
+        return ctx
+
+    base = float(gs.get('ai_valuations', {}).get(team, 0) or 0)
+    if base <= 0 and team in gs.get('_disconnected_ai_teams', set()):
+        base = float(gs.get('_fallback_ai_valuations', {}).get(team, 0) or 0)
+
+    market = float(compute_market_value(player))
+    sa = _sa(gs, team)
+    xi = float(player_fits_xi_need(player, sa, team))           # 0..3 how badly the XI needs him
+    total = t['total_players']
+    purse = t['budget']
+    set_no = player.get('set_no', 99)
+    marquee = bool(set_no <= 2 or market >= 1000)
+
+    spoiler = False
+    if base <= 0:
+        # Price-spoiler personality (DC): sometimes bids to drive the price up even without need
+        if prof['spoiler'] and purse >= market * 1.5 and sa['budget_pressure'] in ('low', 'medium'):
+            base, spoiler = market * 0.65, True
+        else:
+            return ctx
+
+    # ── 1. squad need (role gaps, saturation, overseas, XI) ──
+    need_f = 0.90 + 0.12 * min(xi, 3.0)
+
+    # ── 2. future availability: how many similar players are still to come vs teams who need the role ──
+    role = player.get('role', '')
+    supply = sum(1 for q in gs.get('players_pool', []) if q.get('role') == role and (q.get('is_capped') or q.get('base_price', 0) >= 100))
+    demand = sum(1 for tm in gs['teams'] if tm != team and role in _sa(gs, tm)['critical_gaps'])
+    if xi >= 1.5 and supply <= 2 + demand:
+        scarcity_f = 1.12                                       # last good option for a role he needs
+    elif xi < 0.8 and supply > 6 + 2 * demand:
+        scarcity_f = 0.88                                       # plenty more of these coming - wait
+    else:
+        scarcity_f = 1.0
+
+    # ── 3. auction stage ──
+    init = max(1, gs.get('_pool_initial') or 1)
+    progress = max(0.0, min(1.0, 1.0 - (len(gs.get('players_pool', [])) + len(gs.get('additional_set', [])) + 1) / init))
+    stage_f = 1.0 if progress < 0.25 else (0.96 if progress < 0.6 else 0.90)
+
+    # ── 4. purse health + previous spending ──
+    slots_left = max(1, 25 - total)
+    per_slot = purse / slots_left
+    health_f = 0.85 if per_slot < 60 else (1.08 if per_slot > 260 else 1.0)
+    spent = sum(sp.get('price', 0) for sp in t.get('squad', []))
+    spent_ratio = spent / max(1, spent + purse)
+    big_buys = sum(1 for sp in t.get('squad', []) if sp.get('price', 0) >= 1500)
+    spend_f = 1.0
+    if spent_ratio > 0.65 and progress < 0.5:
+        spend_f *= 0.85                                          # burned a lot early - stay disciplined
+    ultra = prof['war'] >= 0.9
+    if marquee and big_buys >= (3 if ultra else 1):
+        spend_f *= 0.85                                          # already splurged on a star
+
+    # ── 5. loyalty to ex-players ──
+    last = ((player.get('stats') or {}).get('last_team') or '').strip()
+    prev_teams = ((player.get('stats') or {}).get('prev_teams') or '').upper()
+    ex = (last == team) or (prof['loyalty'] > 0 and team in prev_teams.replace(',', ' ').split())
+    loyalty_f = 1.0 + prof['loyalty'] if ex else 1.0
+
+    marquee_f = 1.0 + prof['marquee'] if marquee else 1.0
+    hype = gs.get('_player_hype', 1.0)
+
+    value = base * need_f * scarcity_f * stage_f * health_f * spend_f * loyalty_f * marquee_f * hype
+    value = min(value, base * 1.6)
+
+    # ── priority ──
+    critical_gap = role in sa['critical_gaps']
+    if xi >= 2.2 or (critical_gap and total >= 14 and xi >= 1.5):
+        priority = 'essential'
+    elif xi >= 1.3 or (ex and prof['loyalty'] >= 0.4) or (marquee and prof['war'] >= 0.8 and xi >= 0.6):
+        priority = 'high'
+    elif xi >= 0.5:
+        priority = 'normal'
+    else:
+        priority = 'low'
+    if spoiler:
+        priority = 'low'
+
+    stretch_cap = {'essential': prof['stretch'], 'high': prof['stretch'] * 0.75,
+                   'normal': prof['stretch'] * 0.35, 'low': 0.0}[priority]
+    if ex and strat.get('bidding_style') == 'ex_player_loyalty':
+        stretch_cap += 0.25                                      # "any price" for ex-players (KKR)
+    if spoiler:
+        stretch_cap = 0.0
+
+    # ── hard cap: legal reserve + soft reserve + share of purse for one player ──
+    reserve_legal = max(0, 18 - total) * _reserve_multiplier(total)
+    if priority == 'essential':
+        share = prof['share_ess']
+    elif priority == 'high':
+        share = (prof['share'] + prof['share_ess']) / 2.0
+    else:
+        share = prof['share'] * 0.6
+    soft = prof['reserve_slot'] * max(0, min(_squad_target(team), 22) - total - 1)
+    if priority == 'essential':
+        soft *= 0.5
+    legal_cap = purse - reserve_legal
+    hard_cap = min(legal_cap, purse - soft, max(base_price, purse * share))
+    hard_cap = max(hard_cap, min(legal_cap, base_price))         # an opening bid at base stays possible
+    hard_cap = max(0, int(hard_cap))
+
+    ceiling_base = min(value, hard_cap)
+    ceiling_max = min(value * (1.0 + stretch_cap), hard_cap)
+    ctx.update({
+        "interested": ceiling_base >= base_price,
+        "priority": priority, "spoiler": spoiler, "value": value,
+        "ceiling_base": ceiling_base, "ceiling_max": ceiling_max, "hard_cap": hard_cap,
+        "stretch_cap": stretch_cap, "xi": xi, "ex": ex, "marquee": marquee,
+    })
+    return ctx
+
+
+def ai_get_ctx(gs, team):
+    cache = gs.setdefault('_war_ctx', {})
+    if team not in cache:
+        cache[team] = ai_build_ctx(gs, team, gs['current_player'])
+    return cache[team]
+
+
+def ai_dynamic_ceiling(ctx, war):
+    """Current maximum this franchise will pay: grows when repeatedly challenged, shrinks with fatigue."""
+    team, prof = ctx['team'], ctx['prof']
+    ceiling = ctx['ceiling_base']
+    spare = ctx['ceiling_max'] - ctx['ceiling_base']
+    challenged = war['challenged'].get(team, 0)
+    if spare > 0 and challenged > 0 and ctx['stretch_cap'] > 0:
+        unlock = min(1.0, challenged * prof['challenge'] / ctx['stretch_cap'])
+        ceiling += spare * unlock                                # being challenged raises willingness
+    fatigue = max(0.82, 1.0 - prof['fatigue'] * war['bids'].get(team, 0))
+    cooling = 1.0 if war['flips'] <= 14 else max(0.85, 1.0 - 0.015 * (war['flips'] - 14))
+    return min(ceiling * fatigue * cooling, ctx['hard_cap'])
+
+
+def ai_team_wants_to_bid(gs, ctx, war, next_bid, opening, remaining, total):
+    """One-shot decision (made once per team per accepted bid). Returns True/False."""
+    prof, pr = ctx['prof'], ctx['priority']
+    ceiling = ai_dynamic_ceiling(ctx, war)
+    if next_bid > ceiling:                                       # price exceeded my calculated value
+        return False
+    if opening:
+        p = {'essential': .97, 'high': .92, 'normal': .78, 'low': .45}[pr]
+        if ctx['spoiler']:
+            p = 0.15
+        return random.random() < p
+
+    frac = next_bid / max(ceiling, 1.0)
+    # withdraw from the war to protect the purse when the price nears my ceiling
+    if frac >= 0.85 and pr != 'essential':
+        if random.random() < prof['withdraw'] * (1.0 + (frac - 0.85) * 5.0):
+            gs.setdefault('_ai_withdrawn', set()).add(ctx['team'])
+            return False
+
+    p = 0.30 + 0.55 * prof['war']
+    p += {'essential': .22, 'high': .10, 'normal': 0.0, 'low': -.22}[pr]
+    if ctx['spoiler']:
+        p = 0.22
+    challenged = war['challenged'].get(ctx['team'], 0)
+    if challenged:
+        p += min(0.15, 0.04 * challenged)                        # pride: I was just outbid
+    if frac > 0.75:
+        p *= 1.0 - 0.45 * ((frac - 0.75) / 0.25)                 # price near my limit
+    if remaining <= 0.35 * total:
+        p += 0.12                                                # last-second drama
+    return random.random() < max(0.05, min(0.97, p))
+
+
+# ─── AI TURN-TAKING ───────────────────────────────────────────────────────────
+def ai_build_plan(gs, holder, now):
+    """After every accepted bid each interested AI franchise gets ONE reaction time."""
+    total = int(holder.get('bid_timer_seconds', 10))
+    remaining = timer_remaining(holder)
+    scale = 0.6 if total <= 5 else 1.0
+    leader = gs.get('current_bidder')
+    war = gs.setdefault('_war', _new_war_state())
+    withdrawn = gs.setdefault('_ai_withdrawn', set())
+    plan = {"epoch": gs.get('_bid_event_id', 0), "teams": {}, "fallback_done": False}
+    for team in gs['teams']:
+        if team == leader or team in withdrawn or not _is_ai_controlled_team(gs, team):
+            continue
+        ctx = ai_get_ctx(gs, team)
+        if not ctx['interested']:
+            continue
+        prof = ctx['prof']
+        lo, hi = prof['react']
+        delay = max(0.45, random.uniform(lo, hi) * scale)
+        power = False
+        if (leader and ctx['priority'] in ('high', 'essential') and war['flips'] >= 1
+                and team not in war['power_used'] and random.random() < prof['power']):
+            delay, power = random.uniform(0.15, 0.35), True      # instant surprise counter-bid
+        if prof['sniper'] and ctx['priority'] != 'essential' and not power:
+            delay = max(delay, remaining * random.uniform(0.45, 0.70))   # waits for the clock to run down
+        delay = min(delay, max(0.2, remaining - 0.9))            # always acts before the clock expires
+        plan["teams"][team] = {"ready_at": now + delay, "decided": None, "power": power}
+    return plan
+
+
+def ai_bidding_step_locked(gs, holder, now=None):
+    """
+    Run at most ONE AI bid. Caller holds the locks. Returns the accepted-bid payload or None.
+    Goes through apply_bid_locked(), i.e. exactly the same validation as a human bid.
+    """
+    player = gs.get('current_player')
+    if not player or holder is None or gs.get('rtm_in_progress'):
+        return None
+    if holder.get('paused') or not holder.get('timer_running'):
+        return None
+    remaining = timer_remaining(holder)
+    if remaining <= 0:
+        return None
+    now = now if now is not None else time.monotonic()
+    total = int(holder.get('bid_timer_seconds', 10))
+
+    plan = gs.get('_ai_plan')
+    if not plan or plan['epoch'] != gs.get('_bid_event_id', 0):
+        plan = gs['_ai_plan'] = ai_build_plan(gs, holder, now)
+
+    war = gs.setdefault('_war', _new_war_state())
+    opening = gs.get('current_bidder') is None
+    next_bid = next_bid_amount(gs)
+    ready = []
+    for team, ent in plan['teams'].items():
+        if ent['ready_at'] > now and not TIMER_BYPASS:
+            continue
+        if ent['decided'] is None:
+            if (team == gs.get('current_bidder') or team in gs.get('_ai_withdrawn', set())
+                    or not _is_ai_controlled_team(gs, team)
+                    or validate_bid_rules(gs, team, player, next_bid) is not None):
+                ent['decided'] = False
+            else:
+                ent['decided'] = ai_team_wants_to_bid(gs, ai_get_ctx(gs, team), war, next_bid, opening, remaining, total)
+        if ent['decided']:
+            ready.append((ent['ready_at'], team))
+
+    if ready:
+        ready.sort()
+        team = ready[0][1]
+        ok, res, _ = apply_bid_locked(gs, holder, team, 'ai', power=plan['teams'][team]['power'])
+        if ok:
+            return res
+        plan['teams'][team]['decided'] = False
+        return None
+
+    # Squad-completion fallback (legacy behaviour): nobody opened, a team still short of 18 steps in late.
+    if opening and not plan['fallback_done'] and remaining <= 0.5 * total:
+        plan['fallback_done'] = True
+        needy = [t for t in gs['teams']
+                 if _is_ai_controlled_team(gs, t) and gs['teams'][t]['total_players'] < 18
+                 and t != gs.get('rtm_eligible_team')
+                 and validate_bid_rules(gs, t, player, next_bid) is None]
+        needy.sort(key=lambda t: gs['teams'][t]['total_players'])
+        for team in needy:
+            ok, res, _ = apply_bid_locked(gs, holder, team, 'ai')
+            if ok:
+                return res
+    return None
+
+
 # ─── ROUTES (ALL ORIGINAL ROUTES PRESERVED) ───────────────────────────────────
 
 @app.route('/')
@@ -2291,6 +2886,9 @@ def set_team():
 def start_player():
     if game_state.get('auction_mode') == 'mini' and game_state.get('phase') == 'retention':
         return jsonify({"status": "fail", "msg": "Cannot start auction while Mini retention is in progress"}), 409
+    # Never open a second player while one is still on the block (live bidding, or an RTM decision pending).
+    if game_state.get('current_player'):
+        return jsonify({"status": "busy", "msg": "A player is already on the block"}), 409
     # Check if main pool is empty
     game_state['last_result'] = None
     game_state['_passed_teams'] = set()
@@ -2337,8 +2935,16 @@ def start_player():
             rtm_eligible_team = last_team_clean
             rtm_cards_available = rtm_cards
     
+    # Bidding stage begins NOW: reset war/AI state and start the authoritative countdown.
+    holder = _holder_for_request()
+    with _Crit():
+        ai_prepare_player(game_state)
+        timer_arm(holder)
+        timer_info = timer_snapshot(holder)
+
     return jsonify({
         "status": "active",
+        "timer": timer_info,
         "player": player,
         "base_price": player['base_price'],
         "rtm_eligible_team": rtm_eligible_team,
@@ -2357,76 +2963,34 @@ def start_player():
 
 @app.route('/api/place_bid', methods=['POST'])
 def place_bid():
-    team = None
     room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
     sid = request.headers.get('X-Participant-Id')
-    if room_id and sid:
-        with rooms_lock:
+    with _Crit():
+        team = None
+        holder = SOLO_HOLDER
+        if room_id:
             room = rooms.get(room_id)
+            holder = room
             if room and sid in room['participants']:
                 team = room['participants'][sid].get('team')
-            if room and (not room.get('timer_running') or room.get('timer_seconds', 0) <= 0):
-                return jsonify({"status": "fail", "msg": "Bidding timer has expired!"}), 409
-    if room_id:
-        # Multiplayer: the team comes ONLY from the server-side participant record (never a client header)
-        if not team:
-            return jsonify({"status": "fail", "msg": "You are not seated as an owner in this room (reconnect or pick a franchise)"}), 403
-        if not is_human_team(game_state, team):
-            return jsonify({"status": "fail", "msg": f"{team} is not a human-controlled team"}), 403
-    elif not team:
-        team = request.headers.get('X-Team') or game_state['user_team']
-    if team not in game_state['teams']:
-        return jsonify({"status": "fail", "msg": "Invalid team selected"})
-    if room_id and team in game_state.get('_passed_teams', set()):
-        return jsonify({"status": "fail", "msg": f"{team} has passed on this player"})
-    t_data = game_state['teams'][team]
-    p = game_state['current_player']
-    
-    # Safety check
-    if not p:
-        return jsonify({"status": "fail", "msg": "No active player to bid on"})
-    
-    if game_state['current_bidder'] == team:
-        return jsonify({"status": "fail", "msg": f"{team} already holds the highest bid!"})
-    
-    current = game_state['current_bid']
-    
-    # What the next bid should be
-    if game_state['current_bidder'] is None:
-        new_bid = current  # Opening bid at base price
-    else:
-        new_bid = current + get_increment(current)
-    
-    # Validations
-    if new_bid > t_data['budget']:
-        return jsonify({"status": "fail", "msg": f"Not enough budget! You have {fmt_cr(t_data['budget'])}"})
-    
-    # BUDGET RESERVE CHECK: Warn if bid would compromise squad completion
-    slots_to_18 = max(0, 18 - t_data['total_players'])
-    # Tiered reserve: >=10 players→*30, >=5→*50, <5→*25
-    _reserve_mult = 30 if t_data['total_players'] >= 10 else (50 if t_data['total_players'] >= 5 else 25)
-    min_reserve = slots_to_18 * _reserve_mult
-    if t_data['total_players'] < 18 and (t_data['budget'] - new_bid) < min_reserve:
-        return jsonify({"status": "fail", "msg": f"⚠️ This bid would leave insufficient budget to complete minimum 18-player squad! You need {fmt_cr(min_reserve)} reserved for {slots_to_18} more slots."})
-    
-    if t_data['total_players'] >= 25:
-        return jsonify({"status": "fail", "msg": "Squad is full! (25 players max)"})
-    if p['is_overseas'] and t_data['overseas_count'] >= 8:
-        return jsonify({"status": "fail", "msg": "Overseas slots full! (8 max)"})
+            # Multiplayer: the team comes ONLY from the server-side participant record (never a client header)
+            if not team:
+                return jsonify({"status": "fail", "msg": "You are not seated as an owner in this room (reconnect or pick a franchise)"}), 403
+            if not is_human_team(game_state, team):
+                return jsonify({"status": "fail", "msg": f"{team} is not a human-controlled team"}), 403
+        else:
+            team = request.headers.get('X-Team') or game_state['user_team']
+        if team not in game_state['teams']:
+            return jsonify({"status": "fail", "msg": "Invalid team selected"})
+        if room_id and team in game_state.get('_passed_teams', set()):
+            return jsonify({"status": "fail", "msg": f"{team} has passed on this player"})
 
-    game_state['current_bid'] = new_bid
-    game_state['current_bidder'] = team
-    
-    # Track bid in history
-    import datetime
-    game_state['bid_history'].append({
-        'player_name': p['name'],
-        'team': team,
-        'price': new_bid,
-        'timestamp': datetime.datetime.now().strftime('%H:%M:%S')
-    })
-    
-    return jsonify({"status": "success", "bid": new_bid, "bidder": team})
+        ok, result, code = apply_bid_locked(game_state, holder, team, 'human')
+        if not ok:
+            return jsonify({"status": "fail", "msg": result, "timer": timer_snapshot(holder)}), code
+        return jsonify({"status": "success", "bid": result['bid'], "bidder": result['bidder'],
+                        "event_id": result['event_id'], "war": result['war'],
+                        "timer": timer_snapshot(holder)})
 
 @app.route('/api/user_pass', methods=['POST'])
 def user_pass():
@@ -2446,250 +3010,75 @@ def user_pass():
 @app.route('/api/poll', methods=['POST'])
 def poll_auction():
     """
-    Core auction engine. Called every 1s by frontend.
-    Determines if any AI wants to bid based on pre-computed valuations.
-    Uses weighted random selection + realistic timing.
+    Single-player heartbeat (multiplayer rooms are driven by the server timer loop instead).
+    Runs one AI decision step through the shared engine and reports the server-side timer,
+    so the browser only ever DISPLAYS the countdown. When the server says "expired" the
+    client asks /api/finalize, which re-checks the deadline itself.
     """
-    # Safety check if no active player
-    if not game_state['current_player']:
-        return jsonify({"action": "wait"})
-    
-    current_bid    = game_state['current_bid']
-    current_bidder = game_state['current_bidder']
-    
-    if current_bidder is None:
-        next_bid = current_bid
-    else:
-        next_bid = current_bid + get_increment(current_bid)
-
-    # ── Find valid AI bidders ──
-    candidates = []
-    fallbacks = game_state.get('_fallback_ai_valuations', {})
-    val_meta = game_state.get('_ai_val_meta', {})
-    withdrawn = game_state.setdefault('_ai_withdrawn', set())
-    interest = game_state.setdefault('_ai_bid_interest', set())
-    p = game_state['current_player']
-    p_set_no = p.get('set_no', 99) if p else 99
-    timer_left = int(game_state.get('_current_timer_secs', 10))
-
-    WAR_STRETCH_MAP = {
-        'ultra_aggressive_big_spender': 0.12,
-        'ultra_aggressive_unbalanced': 0.12,
-        'marquee_unbalanced': 0.10,
-        'aggressive_rebuild': 0.09,
-        'ex_player_loyalty': 0.08,
-        'balanced_aggressive': 0.06,
-        'balanced_budget_friendly': 0.04,
-        'conservative_experienced': 0.03,
-        'budget_snipers': 0.05,
-        'extreme_budget_save': 0.02,
-    }
-
-    for team in game_state['teams']:
-        if team == current_bidder or team in withdrawn:
-            continue
-        if not _is_ai_controlled_team(game_state, team):
-            continue
-        max_val = game_state['ai_valuations'].get(team, 0)
-        if max_val <= 0 and team in game_state.get('_disconnected_ai_teams', set()):
-            max_val = fallbacks.get(team, 0)
-        
-        t_data = game_state['teams'][team]
-        style = TEAM_STRATEGIES.get(team, {}).get('bidding_style', '')
-        meta = val_meta.get(team, {})
-        xi_need = meta.get('need', 0.0)
-        
-        # BUDGET RESERVE CHECK: Ensure team can complete minimum 18 players
-        slots_to_18 = max(0, 18 - t_data['total_players'])
-        _reserve_mult = 30 if t_data['total_players'] >= 10 else (50 if t_data['total_players'] >= 5 else 25)
-        min_reserve_for_squad = slots_to_18 * _reserve_mult
-        safe_ceiling = max(0, t_data['budget'] - min_reserve_for_squad)
-
-        # Bidding war psychology: teams with prior interest or urgent XI need can stretch safely
-        effective_max = max_val
-        if current_bidder and max_val > 0 and next_bid > max_val:
-            stretch_pct = WAR_STRETCH_MAP.get(style, 0.04)
-            if (team in interest or xi_need >= 1.8) and stretch_pct > 0 and (p_set_no <= 3 or xi_need >= 1.8):
-                stretch = int(max_val * (1.0 + stretch_pct))
-                if next_bid <= min(stretch, safe_ceiling):
-                    effective_max = min(stretch, safe_ceiling)
-
-        # Strategic withdrawal near ceiling to protect purse
-        if current_bidder and effective_max > 0 and next_bid > effective_max * 0.92:
-            w_prob = 0.35 if style in ('conservative_experienced', 'budget_snipers', 'extreme_budget_save') else 0.10
-            if xi_need < 1.8 and random.random() < w_prob:
-                withdrawn.add(team)
-                print(f"[AI WITHDRAW] {team} ({style}) | {p['name']} ({p['role']}) | Need:{xi_need} | Val:₹{max_val}L | SafeMax:₹{safe_ceiling}L | CurBid:₹{current_bid}L | Reason: Price near ceiling, protecting purse")
-                continue
-
-        # Team must have budget for: this bid + reserve for minimum squad
-        can_afford_safely = (next_bid <= t_data['budget']) and (t_data['budget'] - next_bid >= min_reserve_for_squad)
-        wants_it    = next_bid <= effective_max
-        has_space   = t_data['total_players'] < 25
-        os_valid    = not (p['is_overseas'] and t_data['overseas_count'] >= 8)
-        
-        if can_afford_safely and wants_it and has_space and os_valid:
-            eagerness = effective_max - next_bid
-            # Surprise entry boost if team has urgent XI need and hasn't entered yet
-            if current_bidder and team not in interest and xi_need >= 2.0:
-                eagerness = int(eagerness * 1.25)
-            candidates.append((team, eagerness, effective_max))
-    
-    # ── SQUAD COMPLETION FALLBACK: Only for opening bid if no AI wanted player at base price ──
-    if not candidates and current_bidder is None:
-        for team in game_state['teams']:
-            if not _is_ai_controlled_team(game_state, team):
-                continue
-            
-            t_data = game_state['teams'][team]
-            p = game_state['current_player']
-            
-            if t_data['total_players'] < 18:  # MUST complete squad
-                slots_to_18 = max(0, 18 - t_data['total_players'])
-                _reserve_mult = 30 if t_data['total_players'] >= 10 else (50 if t_data['total_players'] >= 5 else 25)
-                min_reserve_for_squad = slots_to_18 * _reserve_mult
-                
-                can_afford_next = t_data['budget'] >= next_bid and (t_data['budget'] - next_bid >= min_reserve_for_squad)
-                has_space = t_data['total_players'] < 25
-                os_valid = not (p['is_overseas'] and t_data['overseas_count'] >= 8)
-                
-                if can_afford_next and has_space and os_valid:
-                    candidates.append((team, 1.0, next_bid))
-                    break
-    
-    if not candidates:
-        return jsonify({"action": "wait"})
-    
-    # ── Bid timing realism ──
-    # Opening bid: someone should jump in quickly (high chance)
-    # Counter-bid: simulate thinking time (moderate chance)
-    # Near max value: hesitation increases (lower chance per tick)
-    max_eagerness = max(e for _, e, _ in candidates) + 1
-
-    # Teams close to their max are more hesitant
-    adjusted_candidates = []
-    for team, eagerness, max_val in candidates:
-        # closeness_to_max: 1.0 = lots of headroom, 0.0 = at their absolute ceiling
-        closeness_to_max = (max_val - next_bid) / max(max_val, 1)
-        adjusted_candidates.append((team, eagerness, closeness_to_max))
-
-    if current_bidder is None:
-        # First bid on a player — slight variable delay so not every player gets instant 0ms bid
-        bid_chance = 0.88
-    else:
-        best_team, _, _ = max(adjusted_candidates, key=lambda x: x[2])
-        best_style = TEAM_STRATEGIES.get(best_team, {}).get('bidding_style', '')
-        style_pace = {
-            'ultra_aggressive_big_spender': 0.08,
-            'ultra_aggressive_unbalanced': 0.07,
-            'aggressive_rebuild': 0.05,
-            'marquee_unbalanced': 0.04,
-            'budget_snipers': -0.10,
-            'extreme_budget_save': -0.08,
-            'conservative_experienced': -0.04,
-        }.get(best_style, 0.0)
-        best_closeness = max(c for _, _, c in adjusted_candidates)
-        bid_chance = max(0.50, min(0.96, 0.65 + (best_closeness * 0.30) + style_pace))
-        # Ensure AI reacts before 5s/10s timer expires when it still wants the player
-        if timer_left <= 2:
-            bid_chance = 0.98
-
-    if random.random() > bid_chance:
-        return jsonify({"action": "wait"})
-    
-    # ── REALISTIC BIDDING BATTLES: Two teams fight, others join only if battle stalls ──
-    # Track ongoing battle between top 2 bidders
-    # After 3+ rounds of same bidder, open to new teams (battle stalled)
-    prev_bidder = game_state.get('_prev_bidder')
-    if current_bidder != prev_bidder:
-        game_state['_prev_bidder'] = current_bidder
-        game_state['_battle_stall_rounds'] = 0
-    else:
-        game_state['_battle_stall_rounds'] += 1
-    
-    battle_is_stalled = game_state['_battle_stall_rounds'] >= 3
-    
-    # ── Weighted selection: bidding battle preferrence ──
-    # If we have top 2 candidates and battle not stalled, keep them fighting
-    if len(adjusted_candidates) >= 2 and not battle_is_stalled and current_bidder:
-        # Sort by eagerness to find top 2
-        sorted_candidates = sorted(adjusted_candidates, key=lambda x: x[1], reverse=True)
-        top_2_teams = {sorted_candidates[0][0], sorted_candidates[1][0]}
-        
-        # Prefer to keep battle between top 2 (80% chance)
-        if current_bidder in top_2_teams and random.random() < 0.80:
-            # Current bidder's opponent should raise
-            for team, _, _ in sorted_candidates:
-                if team != current_bidder and team in top_2_teams:
-                    winner = team
-                    break
+    holder = _holder_for_request()
+    with _Crit():
+        gs = game_state
+        if not gs['current_player']:
+            return jsonify({"action": "wait", "timer": timer_snapshot(holder)})
+        if gs.get('rtm_in_progress'):
+            return jsonify({"action": "wait", "timer": timer_snapshot(holder)})
+        if holder.get('timer_running') and not holder.get('paused') and timer_remaining(holder) <= 0:
+            return jsonify({"action": "expired", "timer": timer_snapshot(holder)})
+        res = ai_bidding_step_locked(gs, holder)
+        snap = timer_snapshot(holder)
+        if not res:
+            return jsonify({"action": "wait", "timer": snap})
+        winner, amount = res['bidder'], res['bid']
+        user_next = amount + get_increment(amount)
+        if gs.get('_is_multiplayer_room'):
+            passed = gs.get('_passed_teams', set())
+            user_can_bid = any(
+                t != winner and t not in passed and user_next <= gs['teams'][t]['budget']
+                for t in get_human_teams(gs)
+            )
         else:
-            # 20% chance or new candidates to enter
-            weights = [max(0.05, e / max_eagerness) for _, e, _ in adjusted_candidates]
-            total_w = sum(weights)
-            r = random.random() * total_w
-            cumulative = 0.0
-            winner = adjusted_candidates[0][0]
-            for (team, eagerness, _), w in zip(adjusted_candidates, weights):
-                cumulative += w
-                if r <= cumulative:
-                    winner = team
-                    break
-    else:
-        # Normal weighted selection when battle not active or stalled
-        weights = [max(0.05, e / max_eagerness) for _, e, _ in adjusted_candidates]
-        total_w = sum(weights)
-        r = random.random() * total_w
-        cumulative = 0.0
-        winner = adjusted_candidates[0][0]
-        for (team, eagerness, _), w in zip(adjusted_candidates, weights):
-            cumulative += w
-            if r <= cumulative:
-                winner = team
-                break
-    
-    game_state['current_bid']    = next_bid
-    game_state['current_bidder'] = winner
-    game_state.setdefault('_ai_bid_interest', set()).add(winner)
-    _w_meta = val_meta.get(winner, {})
-    _w_style = TEAM_STRATEGIES.get(winner, {}).get('bidding_style', '')
-    _w_safe = max(0, game_state['teams'][winner]['budget'] - max(0, 18 - game_state['teams'][winner]['total_players']) * (30 if game_state['teams'][winner]['total_players'] >= 10 else (50 if game_state['teams'][winner]['total_players'] >= 5 else 25)))
-    print(f"[AI BID] {winner} ({_w_style}) | {p['name']} ({p['role']}) | Need:{_w_meta.get('need', 0.0)} | Val:₹{_w_meta.get('val', next_bid)}L | SafeMax:₹{_w_safe}L | Bid:₹{next_bid}L | Reason: {_w_meta.get('reason', 'Competitive value')}")
-    
-    # Track AI bid in history
-    import datetime
-    if game_state['current_player']:
-        game_state['bid_history'].append({
-            'player_name': game_state['current_player']['name'],
-            'team': winner,
-            'price': next_bid,
-            'timestamp': datetime.datetime.now().strftime('%H:%M:%S')
+            user_can_bid = (user_next <= gs['teams'][gs['user_team']]['budget'] and not gs['user_passed'])
+        return jsonify({
+            "action": "bid",
+            "team": winner,
+            "amount": amount,
+            "team_color": TEAM_COLORS.get(winner, {}).get("primary", "#fff"),
+            "user_can_counter": user_can_bid,
+            "is_ai": True,
+            "power": res['power'],
+            "event_id": res['event_id'],
+            "war": res['war'],
+            "timer": snap,
         })
-    
-    # Check if user can still counter
-    user_next = next_bid + get_increment(next_bid)
-    if game_state.get('_is_multiplayer_room'):
-        passed = game_state.get('_passed_teams', set())
-        user_can_bid = any(
-            t != winner and t not in passed and user_next <= game_state['teams'][t]['budget']
-            for t in get_human_teams(game_state)
-        )
-    else:
-        user_can_bid = (
-            user_next <= game_state['teams'][game_state['user_team']]['budget'] and
-            not game_state['user_passed']
-        )
-    
-    return jsonify({
-        "action": "bid",
-        "team": winner,
-        "amount": next_bid,
-        "team_color": TEAM_COLORS.get(winner, {}).get("primary", "#fff"),
-        "user_can_counter": user_can_bid,
-    })
+
+
+@app.route('/api/timer', methods=['GET'])
+def api_timer():
+    """Resync endpoint: the authoritative countdown for the solo game or the addressed room."""
+    holder = _holder_for_request()
+    with _Crit():
+        return jsonify(timer_snapshot(holder))
 
 @app.route('/api/finalize', methods=['POST'])
 def finalize_player():
+    """
+    Finalize the current player. The SERVER decides when this is allowed: while the countdown is
+    still running the request is refused, so no browser can end a player early. Calls are
+    serialized and idempotent (a second call finds no active player).
+    """
+    holder = _holder_for_request()
+    with _Crit():
+        gs = game_state
+        if gs.get('current_player') and not gs.get('rtm_in_progress') and holder is not None:
+            if not TIMER_BYPASS and holder.get('timer_running') and timer_remaining(holder) > 0.05:
+                return jsonify({"status": "wait", "msg": "Bidding timer is still running",
+                                "timer": timer_snapshot(holder)}), 409
+        resp = _finalize_core()
+        timer_stop(holder)
+        return resp
+
+
+def _finalize_core():
     winner = game_state['current_bidder']
     price  = game_state['current_bid']
     player = game_state['current_player']
@@ -2807,6 +3196,7 @@ def finalize_player():
         "winner": winner,
         "price": price if winner else 0,
         "player_name": player['name'],
+        "round_num": game_state.get('round_num', 0),
     }
     
     # Reset bidding state for next player
@@ -3574,6 +3964,21 @@ def get_team_squad(team_name):
 
 @app.route('/api/reset', methods=['POST'])
 def reset_game():
+    holder = _holder_for_request()
+    req = request.get_json(silent=True) or {}
+    with _Crit():
+        resp = _reset_game_impl()
+        ok = not isinstance(resp, tuple)
+        if ok and holder is not None:
+            holder['bid_timer_seconds'] = normalize_timer_choice(
+                req.get('bid_timer_seconds'), default=int(holder.get('bid_timer_seconds', 10)))
+            holder['paused'] = bool(holder.get('paused')) if not holder.get('is_solo') else False
+            timer_stop(holder)
+            ai_war_hard_reset(game_state)
+        return resp
+
+
+def _reset_game_impl():
     global PLAYERS_POOL_MASTER
     PLAYERS_POOL_MASTER              = load_players()
     _req = request.get_json(silent=True) or {}
@@ -4530,8 +4935,11 @@ def serialize_room_state(room):
         "host_sid": room['host_sid'],
         "paused": room['paused'],
         "bid_timer_seconds": room.get('bid_timer_seconds', gs.get('bid_timer_seconds', 10)),
-        "timer_seconds": room['timer_seconds'],
+        "timer_seconds": int(math.ceil(timer_remaining(room))) if room.get('timer_running') else room.get('timer_seconds', 10),
         "timer_running": room['timer_running'],
+        "timer_remaining_ms": int(timer_remaining(room) * 1000),
+        "timer_seq": room.get('timer_seq', 0),
+        "server_ts": int(time.time() * 1000),
         "participants": [
             {k: v for k, v in p.items() if k != 'participant_token'}
             for p in room['participants'].values()
@@ -4552,6 +4960,8 @@ def serialize_room_state(room):
             "total_sold": gs.get('total_sold', 0),
             "total_unsold": gs.get('total_unsold', 0),
             "bid_history": gs.get('bid_history', [])[-15:],
+            "last_bid": gs.get('last_bid'),
+            "war": ai_war_public(gs.get('_war')),
             "sold_history": gs.get('sold_history', [])[:20],
             "last_result": gs.get('last_result'),
             "rtm_eligible_team": gs.get('rtm_eligible_team'),
@@ -4612,74 +5022,87 @@ def _prune_disconnected_locked():
     return changed
 
 def room_timer_loop():
+    """
+    ONE background loop for every room (and nothing else). Per room it:
+      1. closes bidding + finalizes (SOLD / UNSOLD) the moment the server deadline passes,
+      2. lets AI franchises react through the shared engine (same validation as humans),
+      3. publishes whole-second ticks so every client shows the same countdown.
+    A room with an RTM decision pending, or paused by the host, is never finalized here.
+    """
     while True:
-        socketio.sleep(1)
-        expired_rooms = []
-        auto_finalized = []
-        tick_payloads = []
-        polled_rooms = []
-        pruned_rooms = []
-        with rooms_lock:
-            pruned_rooms = _prune_disconnected_locked()
-            # Server-driven AI bidding: independent of any browser tab (no throttling / host sleep issues)
-            for rid, room in list(rooms.items()):
-                gs = room['game_state']
-                if (room['timer_running'] and not room['paused'] and gs.get('current_player')
-                        and not gs.get('rtm_in_progress')):
-                    gs['_current_timer_secs'] = room.get('timer_seconds', 10)
-                    token = _current_game_state.set(gs)
-                    try:
-                        with app.app_context():
-                            resp = poll_auction()
-                            data = resp.get_json(silent=True) or {}
-                    except Exception as e:
-                        print(f"[room poll error] {rid}: {e}")
-                        data = {}
-                    finally:
-                        _current_game_state.reset(token)
-                    if data.get('action') == 'bid':
-                        room['timer_seconds'] = room.get('bid_timer_seconds', 10)
-                        polled_rooms.append(rid)
-                    else:
-                        online_humans = get_human_teams(gs) - gs.get('_disconnected_ai_teams', set())
-                        if online_humans and online_humans <= gs.get('_passed_teams', set()):
-                            # every online human owner passed and no AI wants it: wrap up quickly
-                            room['timer_seconds'] = min(room['timer_seconds'], 3)
-            for rid, room in list(rooms.items()):
-                gs = room['game_state']
-                if room['timer_running'] and not room['paused'] and gs.get('current_player'):
-                    room['timer_seconds'] = max(0, room['timer_seconds'] - 1)
-                    tick_payloads.append((rid, room['timer_seconds'], room['paused'], room.get('bid_timer_seconds', 10)))
-                    if room['timer_seconds'] <= 0:
-                        room['timer_running'] = False
-                        if not gs.get('rtm_in_progress'):
-                            token = _current_game_state.set(gs)
-                            try:
+        socketio.sleep(0.25)
+        expired_rooms, auto_finalized, tick_payloads, bid_rooms, pruned_rooms = [], [], [], [], []
+        try:
+            with rooms_lock:
+                with AUCTION_LOCK:
+                    pruned_rooms = _prune_disconnected_locked()
+                    now = time.monotonic()
+                    for rid, room in list(rooms.items()):
+                        gs = room['game_state']
+                        if (not room.get('timer_running') or room.get('paused')
+                                or not gs.get('current_player') or gs.get('rtm_in_progress')):
+                            continue
+                        token = _current_game_state.set(gs)
+                        try:
+                            # every online human owner passed -> wrap up quickly (legacy behaviour)
+                            online_humans = get_human_teams(gs) - gs.get('_disconnected_ai_teams', set())
+                            if (online_humans and online_humans <= gs.get('_passed_teams', set())
+                                    and timer_remaining(room) > 3.0):
+                                room['timer_deadline'] = now + 3.0
+
+                            remaining = timer_remaining(room)
+                            if remaining <= 0:
+                                # 1. server-authoritative expiry: sold to highest bidder, or unsold
+                                room['timer_running'] = False
+                                room['timer_seconds'] = 0
                                 with app.app_context():
-                                    fin_resp = finalize_player()
+                                    fin_resp = _finalize_core()
                                     fin_data = fin_resp.get_json(silent=True) or {}
+                                final_tick = timer_snapshot(room)
+                                final_tick.update({"timer_seconds": 0, "timer_remaining_ms": 0, "timer_running": False})
+                                tick_payloads.append((rid, final_tick))
                                 if fin_data.get('status') in ('rtm_pending', 'rtm_ai_pending'):
                                     expired_rooms.append(rid)
                                 else:
+                                    timer_stop(room)
                                     auto_finalized.append((rid, fin_data))
-                            except Exception as e:
-                                print(f"[room auto-finalize error] {rid}: {e}")
-                            finally:
-                                _current_game_state.reset(token)
-                        else:
-                            expired_rooms.append(rid)
+                                continue
+
+                            # 2. AI franchises respond during the live countdown
+                            res = None
+                            with app.app_context():
+                                res = ai_bidding_step_locked(gs, room, now)
+                            if res:
+                                bid_rooms.append(rid)
+                                remaining = timer_remaining(room)
+
+                            # 3. whole-second ticks (and an immediate resync after any accepted bid)
+                            sec = int(math.ceil(remaining))
+                            if res or room.get('_last_tick_sec') != sec:
+                                room['_last_tick_sec'] = sec
+                                room['timer_seconds'] = sec
+                                tick_payloads.append((rid, timer_snapshot(room)))
+                        except Exception as e:
+                            print(f"[room timer error] {rid}: {e}")
+                        finally:
+                            _current_game_state.reset(token)
+        except Exception as e:
+            print(f"[room timer loop error] {e}")
+            continue
+
         for rid in pruned_rooms:
             broadcast_room_state(rid)
-        for rid in polled_rooms:
+        for rid in bid_rooms:
             broadcast_room_state(rid)
             emit_auction_sound(rid, 'bid')
-        for rid, secs, paused, bid_timer in tick_payloads:
-            socketio.emit('timer_tick', {"timer_seconds": secs, "paused": paused, "bid_timer_seconds": bid_timer}, to=rid)
+        for rid, snap in tick_payloads:
+            socketio.emit('timer_tick', snap, to=rid)
         for rid, fin_data in auto_finalized:
             broadcast_room_state(rid)
             if fin_data.get('status') == 'completed' and fin_data.get('result_status') == 'sold':
                 emit_auction_sound(rid, 'sold')
         for rid in expired_rooms:
+            broadcast_room_state(rid)
             socketio.emit('timer_expired', {"room_id": rid}, to=rid)
 
 def ensure_timer_thread():
@@ -4739,14 +5162,8 @@ def sync_room_after_request(response):
         if should_broadcast:
             with rooms_lock:
                 room = rooms.get(room_id)
-                if room:
-                    bid_timer = room.get('bid_timer_seconds', 10)
-                    if request.path in {'/api/start_player', '/api/place_bid'} or (request.path == '/api/poll'):
-                        room['timer_seconds'] = bid_timer
-                        room['timer_running'] = True
-                    elif request.path in {'/api/finalize', '/api/reset'}:
-                        room['timer_running'] = False
-                        room['timer_seconds'] = bid_timer
+                if room and request.path in {'/api/finalize', '/api/reset'}:
+                    timer_stop(room)          # starting / resetting the clock happens in the handlers
             broadcast_room_state(room_id)
             if sound_type:
                 emit_auction_sound(room_id, sound_type)
@@ -4791,8 +5208,7 @@ def on_create_room(data):
     if mode not in AUCTION_MODES:
         emit('room_error', {"msg": f"Invalid auction mode: {mode}"})
         return
-    raw_timer = data.get('bid_timer_seconds', 10)
-    bid_timer = int(raw_timer) if str(raw_timer).strip() in ('5', '10') else 10
+    bid_timer = normalize_timer_choice(data.get('bid_timer_seconds', 10))
 
     with rooms_lock:
         room_id = custom_id if (custom_id and custom_id not in rooms) else generate_room_id()
@@ -5014,7 +5430,12 @@ def on_toggle_pause():
         room = rooms.get(room_id)
         if not room or room['host_sid'] != request.sid:
             return
-        room['paused'] = not room['paused']
+        with AUCTION_LOCK:
+            room['paused'] = not room['paused']
+            if room['paused']:
+                timer_pause(room)             # freeze the remaining time
+            else:
+                timer_resume(room)            # continue from the frozen remaining time
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
 

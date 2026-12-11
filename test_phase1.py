@@ -204,7 +204,7 @@ def test_mega_state_independent_of_legacy_state(A):
     assert "rtm_used_capped" not in l
 
 def test_unknown_mode_raises(A):
-    with pytest.raises(ValueError): A.create_fresh_game_state("mini")
+    with pytest.raises(ValueError): A.create_fresh_game_state("invalid_mode")
 
 def test_mega_pool_ignores_retained_filter_but_legacy_applies_it(A, monkeypatch):
     name = A.load_players(skip_retained=False)[0]["name"]

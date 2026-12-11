@@ -644,3 +644,8 @@ Contributions are welcome! If you'd like to contribute, please follow these step
 
 
 
+
+## Server-authoritative bid timer + AI bidding wars
+- Host picks 5s or 10s per bid; the server owns the deadline (rooms and solo). Accepted bids reset it; at zero the player is SOLD to the top bidder or UNSOLD.
+- All bids (human and AI) go through `apply_bid_locked()`; AI uses per-franchise profiles (`STYLE_PROFILES`) on top of the existing valuation engine.
+- `AUCTION_TIMER_BYPASS=1` (tests only) lets headless scripts finalize/poll without real-time waits.
