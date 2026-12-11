@@ -1279,17 +1279,7 @@
 <!-- Creator Footer -->
 <footer class="creator-footer">
   <section class="site-about" aria-label="About this website">
-    <div class="site-about-title">About This Website</div>
-    <p>
-      <strong>IPL Auction Multiplayer</strong> is a free, fan-made IPL auction simulator. Run a Mega or Mini auction on your own,
-      or host a public or private room and bid live against friends while AI manages the other franchises.
-      It has real-time bidding timers, retentions, Right to Match (RTM), trades, live room chat,
-      and a downloadable PDF of every player your franchise buys.
-    </p>
-    <p class="site-about-note">
-      Built for fun and learning with Flask, Socket.IO and JavaScript. Not affiliated with or endorsed by the IPL, BCCI or any franchise;
-      team names and logos belong to their respective owners.
-    </p>
+    <p><strong>IPL Auction Multiplayer</strong> — a free, fan-made IPL auction simulator: bid live with friends against AI franchises. Not affiliated with the IPL or BCCI.</p>
   </section>
   <div class="creator-name">Made with ❤️ by Sameer Kumar</div>
 
@@ -2331,6 +2321,38 @@ function toggleAllPurses() {
   if (teamsState) updateTeamsUI(teamsState);
 }
 
+// Who plays each franchise (multiplayer): player name, "away" while the seat is held, or AI
+function ownerLabelHtml(team) {
+  if (!(window.mpState && window.mpState.active)) return '';
+  const seats = window.mpState.seatInfo || {};
+  const si = seats[team];
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let txt, cls = '';
+  if (si && si.connected) { txt = '🎮 ' + esc(si.name); cls = ' human'; }
+  else if (si && si.phase === 'hold') { txt = '⏸ ' + esc(si.name) + ' (away)'; cls = ' away'; }
+  else { txt = '🤖 AI'; cls = ' ai'; }
+  return `<div class="team-owner${cls}">${txt}</div>`;
+}
+function refreshOwnerLabels() {
+  // franchise pick screen tiles
+  document.querySelectorAll('.team-select-card[data-team]').forEach(card => {
+    const html = ownerLabelHtml(card.dataset.team).replace('class="team-owner', 'class="team-select-owner team-owner');
+    let el = card.querySelector('.team-select-owner');
+    if (!html) { if (el) el.remove(); return; }
+    const tmp = document.createElement('div'); tmp.innerHTML = html;
+    if (el) el.replaceWith(tmp.firstChild); else card.appendChild(tmp.firstChild);
+  });
+  document.querySelectorAll('.team-card[id^="teamcard-"]').forEach(card => {
+    const t = card.id.replace('teamcard-', '');
+    const html = ownerLabelHtml(t);
+    let el = card.querySelector('.team-owner');
+    if (!html) { if (el) el.remove(); return; }
+    const tmp = document.createElement('div'); tmp.innerHTML = html;
+    if (el) el.replaceWith(tmp.firstChild);
+    else { const hdr = card.querySelector('.team-card-header'); if (hdr) hdr.after(tmp.firstChild); }
+  });
+}
+
 function updateTeamsUI(teams) {
   if (!teams) return;  // Guard: skip if teams data is missing
   teamsState = teams;
@@ -2368,6 +2390,7 @@ function updateTeamsUI(teams) {
           <div class="team-abbr-badge" style="color:${colors.primary}">${t}</div>
           <div class="team-budget ${budgetClass}" style="${budgetClass ? '' : `color:${colors.primary}`}">${formatAuctionMoney(budget)}</div>
         </div>
+        ${ownerLabelHtml(t)}
         <div class="team-card-stats">
           <span>👤 ${filled}/25</span>
           <span>🌍 ${data.overseas_count || 0}/8</span>
@@ -4532,6 +4555,10 @@ init();
 .chat-msg .chat-who { font-weight: 700; margin-right: 6px; }
 .chat-msg .chat-time { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
 .chat-msg.mine .chat-who { color: var(--gold); }
+.team-owner { font-size: 12px; font-weight: 700; margin: -2px 0 4px; padding: 0 2px; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-select-owner { margin: 6px 0 0; font-size: 13px; text-align: center; max-width: 100%; }
+.team-owner.human { color: #22C55E; }
+.team-owner.away { color: #F59E0B; }
 .chat-msg.sys { background: rgba(232,184,75,0.10); border-left: 3px solid var(--gold); padding: 3px 6px; border-radius: 4px; font-weight: 600; }
 .chat-msg.sys .chat-who { color: var(--gold); }
 #saleBanner {
@@ -5574,6 +5601,16 @@ init();
       timerBadge.style.display = 'inline-block';
       timerVal.textContent = payload.timer_seconds;
     }
+
+    window.mpState.seatInfo = {};
+    (payload.participants || []).forEach(p => {
+      if (p.team) window.mpState.seatInfo[p.team] = {
+        name: p.name || 'Player',
+        connected: p.connected !== false,
+        phase: p.seat_phase
+      };
+    });
+    if (typeof refreshOwnerLabels === 'function') refreshOwnerLabels();
 
     const pList = document.getElementById('mp-participants');
     pList.innerHTML = (payload.participants || []).map(p => {
