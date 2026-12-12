@@ -520,13 +520,16 @@ def load_supplementary_players(roster_path="previous_rosters.json"):
                 set_no = int(raw_set_no) if raw_set_no not in (None, "", "nan") else 0
             except (TypeError, ValueError):
                 set_no = 0
+            set_name = str(rec.get("set") or "").strip()
+            if set_no <= 0 or set_name in ("", "RET"):
+                set_name, set_no = _fallback_set_for(rec.get("role"), is_capped)
 
             bat_style = str(rec.get("bat_style") or "").strip()
             bowl_style = str(rec.get("bowl_style") or "").strip()
 
             player_obj = {
                 "id": pid,
-                "set": str(rec.get("set") or "RET").strip() or "RET",
+                "set": set_name,
                 "set_no": set_no,
                 "name": name,
                 "country": country,
@@ -560,6 +563,29 @@ def validate_player_record(p):
         raise ValueError(f"Supplementary player {p['name']!r} has incomplete 'stats'")
     return p
 
+def _fallback_set_for(role, is_capped):
+    """Safety net: place a roster player with no valid set into a real early auction set
+    (never a separate set 0 block). Same names/numbers as the CSV's 2025 sets."""
+    r = (role or "").lower()
+    key = "WK" if "wk" in r or "keeper" in r else "AL" if "all" in r else "BA" if "bat" in r else "FA"
+    if is_capped:
+        return {"BA": ("BA1", 3), "AL": ("AL1", 4), "WK": ("WK1", 5), "FA": ("FA1", 6)}[key]
+    return {"BA": ("UBA1", 8), "AL": ("UAL1", 9), "WK": ("UWK1", 10), "FA": ("UFA1", 11)}[key]
+
+def order_pool_by_set(pool):
+    """Single ordering used by BOTH mega and mini: players grouped by set_no (ascending),
+    shuffled within each set. Roster players are mixed into their proper sets, not a block."""
+    from collections import defaultdict
+    groups = defaultdict(list)
+    for p in pool:
+        groups[p.get("set_no", 0)].append(p)
+    ordered = []
+    for sno in sorted(groups.keys()):
+        grp = groups[sno]
+        random.shuffle(grp)
+        ordered.extend(grp)
+    return ordered
+
 def build_mega_player_pool():
     """Full eligible pool for Mega: every CSV player (no retained-name filter) +
     validated supplementary players from previous_rosters.json, with safe deduplication."""
@@ -589,16 +615,7 @@ def build_mega_player_pool():
         supp_names.add(norm_name)
         pool.append(extra)
 
-    from collections import defaultdict
-    set_groups = defaultdict(list)
-    for p in pool:
-        set_groups[p.get("set_no", 0)].append(p)
-    ordered = []
-    for sno in sorted(set_groups.keys()):
-        group = set_groups[sno]
-        random.shuffle(group)
-        ordered.extend(group)
-    return ordered
+    return order_pool_by_set(pool)
 
 def classify_rtm_player(player):
     """'capped', 'uncapped_indian', or None (not RTM-eligible / cannot be classified from existing data)."""
@@ -1038,7 +1055,7 @@ def build_mini_pool(gs):
             validate_player_record(player_obj)
             seen_ids.add(player_obj["id"])
             pool.append(player_obj)
-    return pool
+    return order_pool_by_set(pool)
 
 
 def finalize_retention(gs):

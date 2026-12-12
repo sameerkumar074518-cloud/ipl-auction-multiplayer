@@ -36,10 +36,11 @@ def test_previous_rosters_passes_full_audit(audit_mod):
     assert res["ok"] is True, res["errors"]
     assert res["teams"] == 10
     assert res["total_records"] == 46
-    # All 46 retained players lack an official 2025 auction base_price & full career ipl_matches cutoff
-    assert res["incomplete_records"] == 46
-    assert res["complete_records"] == 0
-    assert res["mini_pool_size"] == 574
+    # All 46 roster players now carry base_price, set, and ipl_matches (approximate; see stats_approximate)
+    assert res["incomplete_records"] == 0
+    assert res["complete_records"] == 46
+    # AI retentions are removed from the pool; released roster players join the 574 CSV entries
+    assert 574 < res["mini_pool_size"] <= 574 + 46
 
 
 def test_mini_pool_preserves_all_574_csv_entries_and_same_name_distinct_ids(A):
@@ -47,8 +48,8 @@ def test_mini_pool_preserves_all_574_csv_entries_and_same_name_distinct_ids(A):
     gs["retention"]["selections"] = {t: [] for t in gs["teams"]}
     pool = A.build_mini_pool(gs)
     pool_ids = [p["id"] for p in pool]
-    assert len(pool) == 574
-    assert len(set(pool_ids)) == 574
+    assert len(pool) == 574 + 46  # CSV + 46 released roster players
+    assert len(set(pool_ids)) == 574 + 46
     by_id = {p["id"]: p for p in pool}
     assert by_id[220]["name"] == "Akash Singh"
     assert by_id[341]["name"] == "Akash Singh"
@@ -88,9 +89,11 @@ def test_released_complete_player_enters_mini_pool_and_incomplete_excluded(A):
 
     pool_names = {p["name"] for p in gs["players_pool"]}
     assert "Verified Released Player" in pool_names
-    # Incomplete seed players remain excluded
-    assert "Ravindra Jadeja" not in pool_names
-    assert len(gs["players_pool"]) == 575
+    # Complete roster players are released into the pool with real stats and a real set
+    assert "Ravindra Jadeja" in pool_names
+    assert all(p["stats"]["ipl_matches"] > 0 for p in gs["players_pool"] if p["id"] >= 1001 and p["name"] != "Verified Released Player")
+    assert all(p["set_no"] > 0 for p in gs["players_pool"])
+    assert 575 < len(gs["players_pool"]) <= 575 + 46
 
 
 def test_mini_pool_rejects_genuine_duplicate_ids_and_allows_same_name_released(A, monkeypatch):
@@ -150,7 +153,7 @@ def test_mini_pool_rejects_genuine_duplicate_ids_and_allows_same_name_released(A
 
     pool = A.build_mini_pool(gs)
     pool_ids = [p["id"] for p in pool]
-    assert len(pool) == 575
-    assert len(set(pool_ids)) == 575
+    assert len(pool) == 575 + 46
+    assert len(set(pool_ids)) == 575 + 46
     assert 2001 in pool_ids
     assert all(p["name"] != "Duplicate ID Player" for p in pool)

@@ -117,8 +117,8 @@ def test_mini_mode_initializes_correctly(A):
         assert d["overseas_count"] == 0
     rosters = gs["retention"]["rosters"]
     assert sum(len(v) for v in rosters.values()) == 46
-    # Seed records lack full CSV fields -> marked seed_incomplete without inventing data
-    assert all(p["seed_incomplete"] is True for r in rosters.values() for p in r)
+    # Roster records now carry every required field (set, base_price, ipl_matches) -> complete
+    assert all(p["seed_incomplete"] is False for r in rosters.values() for p in r)
 
 
 # 4. Invalid auction modes rejected
