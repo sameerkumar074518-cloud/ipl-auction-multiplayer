@@ -2949,6 +2949,17 @@ def index():
                            teams=game_state['teams'],
                            team_colors=TEAM_COLORS)
 
+@app.route('/sw.js')
+def service_worker():
+    resp = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
+    resp.headers['Service-Worker-Allowed'] = '/'
+    resp.headers['Cache-Control'] = 'no-cache'
+    return resp
+
+@app.route('/manifest.webmanifest')
+def web_manifest():
+    return send_from_directory(app.static_folder, 'manifest.webmanifest', mimetype='application/manifest+json')
+
 @app.route('/api/init', methods=['GET'])
 def api_init():
     return jsonify({
@@ -5276,6 +5287,7 @@ def serialize_room_state(room):
         "room_id": room['id'],
         "room_name": room['name'],
         "is_public": room['is_public'],
+        "has_password": bool(room.get('password_hash')),
         "host_sid": room['host_sid'],
         "paused": room['paused'],
         "auto_paused": bool(room.get('auto_paused')),
@@ -5287,7 +5299,7 @@ def serialize_room_state(room):
         "timer_seq": room.get('timer_seq', 0),
         "server_ts": int(time.time() * 1000),
         "participants": [
-            {**{k: v for k, v in p.items() if k not in ('participant_token', '_last_chat')},
+            {**{k: v for k, v in p.items() if k not in ('participant_token', '_last_chat', '_last_reaction')},
              "seat_phase": _seat_phase(room, p),
              "seat_seconds_left": _seat_seconds_left(room, p)}
             for p in room['participants'].values()
@@ -5659,6 +5671,7 @@ def on_list_public_rooms():
             public_list.append({
                 "room_id": r['id'],
                 "room_name": r['name'],
+                "has_password": bool(r.get('password_hash')),
                 "participants_count": len([p for p in r['participants'].values() if p.get('connected', True)]),
                 "available_teams": available_teams,
                 "available_count": len(available_teams),
@@ -5668,6 +5681,17 @@ def on_list_public_rooms():
                 "host_name": r['participants'].get(r['host_sid'], {}).get('name', 'Host')
             })
     emit('public_rooms_list', {"rooms": public_list})
+
+REACTION_EMOJIS = ('🔥', '😂', '👏', '😱', '💰', '🏏', '😭', '🤝')
+REACTION_MIN_INTERVAL = 0.35
+
+def _room_password_ok(room, supplied):
+    """True when the room has no password, or the supplied one matches."""
+    h = room.get('password_hash')
+    if not h:
+        return True
+    from werkzeug.security import check_password_hash
+    return check_password_hash(h, (supplied or '').strip()[:32])
 
 @socketio.on('create_room')
 def on_create_room(data):
@@ -5684,6 +5708,7 @@ def on_create_room(data):
         emit('room_error', {"msg": f"Invalid auction mode: {mode}"})
         return
     bid_timer = normalize_timer_choice(data.get('bid_timer_seconds', 10))
+    room_password = (data.get('password') or '').strip()[:32]
 
     with rooms_lock:
         room_id = custom_id if (custom_id and custom_id not in rooms) else generate_room_id()
@@ -5720,6 +5745,9 @@ def on_create_room(data):
             "created_at": time.time(),
             "chat": [],
         }
+        if room_password:
+            from werkzeug.security import generate_password_hash
+            rooms[room_id]["password_hash"] = generate_password_hash(room_password)
         sid_to_room[request.sid] = room_id
         payload = serialize_room_state(rooms[room_id])
 
@@ -5789,6 +5817,11 @@ def on_join_room(data):
                 emit('room_joined', {**payload, "participant_token": old.get('participant_token')})
                 socketio.emit('room_state_update', payload, to=room_id)
                 return
+
+        if not _room_password_ok(room, data.get('password')):
+            emit('room_error', {"msg": "This room is password protected - enter the correct room password."
+                                       if not (data.get('password') or '').strip() else "Wrong room password."})
+            return
 
         owner_entry = next(((sid, p) for sid, p in room['participants'].items() if p.get('team') == team), None)
         if owner_entry:
@@ -5877,6 +5910,9 @@ def on_rejoin_room(data):
             if not team:
                 emit('room_error', {"msg": "This browser has no saved seat for that room. Pick your previous franchise - "
                                            "and rejoin from the original browser/session."})
+                return
+            if not _room_password_ok(room, data.get('password')):
+                emit('room_error', {"msg": "Wrong or missing room password."})
                 return
             existing = [(sid, p) for sid, p in room['participants'].items() if p.get('team') == team]
             if not existing:
@@ -6043,6 +6079,28 @@ def on_chat_message(data):
         if len(chat) > CHAT_HISTORY_LIMIT:
             del chat[:len(chat) - CHAT_HISTORY_LIMIT]
     socketio.emit('chat_message', msg, to=room_id)
+
+@socketio.on('reaction')
+def on_reaction(data):
+    """Emoji reaction: broadcast only (not stored in chat). Whitelisted + rate-limited per participant."""
+    room_id = sid_to_room.get(request.sid)
+    if not room_id:
+        return
+    emoji = data.get('emoji') if isinstance(data, dict) else None
+    if emoji not in REACTION_EMOJIS:
+        return
+    with rooms_lock:
+        room = rooms.get(room_id)
+        part = room['participants'].get(request.sid) if room else None
+        if not part:
+            return
+        now = time.time()
+        if now - part.get('_last_reaction', 0) < REACTION_MIN_INTERVAL:
+            return
+        part['_last_reaction'] = now
+        name = part.get('name') or 'Player'
+        team = part.get('team')
+    socketio.emit('reaction', {"emoji": emoji, "name": name, "team": team}, to=room_id)
 
 @socketio.on('disconnect')
 def on_disconnect():

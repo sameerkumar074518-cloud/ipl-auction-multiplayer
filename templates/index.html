@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>IPL 2026 Mega Auction</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#080d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IPL Auction">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
@@ -1774,6 +1782,7 @@
       </div>
     </div>
     <div class="header-actions">
+      <button id="installAppBtn" class="btn-header-action" style="display:none" onclick="installApp()" aria-label="Install app" title="Install as an app"><span class="hdr-ico">📲</span><span class="hdr-txt"> INSTALL</span></button>
       <button id="soundToggleBtn" class="btn-header-action" onclick="toggleAuctionSound()" aria-label="Toggle auction sound" aria-pressed="true" title="Auction Sound: ON"><span class="hdr-ico" id="soundToggleIcon">🔊</span><span class="hdr-txt" id="soundToggleText"> SOUND</span></button>
       <button id="tradeCenterBtn" class="btn-header-action" onclick="openTradeCenter()" aria-label="Trade Center" title="Trade Center"><span class="hdr-ico">🤝</span><span class="hdr-txt"> TRADE</span><span id="tradePendingBadge" style="display:none;margin-left:4px;background:#EF4444;color:#fff;border-radius:999px;padding:0 5px;font-size:10px;">0</span></button>
       <button class="btn-header-action" onclick="showSetsView()" aria-label="View sets"><span class="hdr-ico">📋</span><span class="hdr-txt"> VIEW SETS</span></button>
@@ -2861,6 +2870,48 @@ function getIncrement(price) {
   if (price < 1000) return 50;
   if (price < 2000) return 100;
   return 200;
+}
+
+// ── HAPTICS (vibration) - follows the sound toggle; Android/Chrome only (iOS Safari has no vibrate API) ──
+const Haptics = {
+  buzz(pattern) {
+    try {
+      if (!navigator.vibrate) return;
+      if (typeof AuctionSound !== 'undefined' && !AuctionSound.isEnabled()) return;
+      navigator.vibrate(pattern);
+    } catch (e) {}
+  },
+  outbid() { this.buzz([90, 60, 90]); },
+  sold()   { this.buzz(220); },
+  won()    { this.buzz([120, 60, 120, 60, 260]); }
+};
+
+// ── INSTALL AS APP ──
+let _deferredInstall = null;
+const _isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const _isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+function _showInstallBtn() {
+  const b = document.getElementById('installAppBtn');
+  if (b && !_isStandalone()) b.style.display = '';
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _deferredInstall = e; _showInstallBtn(); });
+window.addEventListener('appinstalled', () => {
+  _deferredInstall = null;
+  const b = document.getElementById('installAppBtn'); if (b) b.style.display = 'none';
+});
+window.addEventListener('DOMContentLoaded', () => { if (_isIOS() && !_isStandalone()) _showInstallBtn(); });
+async function installApp() {
+  if (_deferredInstall) {
+    _deferredInstall.prompt();
+    try { await _deferredInstall.userChoice; } catch (e) {}
+    _deferredInstall = null;
+    const b = document.getElementById('installAppBtn'); if (b) b.style.display = 'none';
+  } else if (_isIOS()) {
+    alert('To install: tap the Share button in Safari, then "Add to Home Screen".');
+  }
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }
 
 // ── AUCTION SOUND SYSTEM ──────────────────────────────────────────────────
@@ -4604,6 +4655,34 @@ init();
   fill: currentColor;
 }
 
+/* ── EMOJI REACTIONS (multiplayer) ── */
+#reactBar {
+  display: none; position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 9000;
+  gap: 4px; padding: 5px 8px; border-radius: 999px;
+  background: rgba(8,13,20,.88); border: 1px solid var(--border-bright);
+  backdrop-filter: blur(6px); max-width: calc(100vw - 16px);
+}
+#reactBar.active { display: flex; }
+#reactBar button {
+  background: transparent; border: 0; font-size: 22px; line-height: 1; padding: 6px;
+  border-radius: 50%; cursor: pointer; min-width: 38px; min-height: 38px;
+}
+#reactBar button:active { transform: scale(1.35); background: rgba(255,255,255,.08); }
+#reactLayer { position: fixed; inset: 0; pointer-events: none; z-index: 9500; overflow: hidden; }
+.react-float {
+  position: absolute; bottom: 70px; display: flex; flex-direction: column; align-items: center;
+  animation: reactRise 2.6s ease-out forwards;
+}
+.react-float .re { font-size: 40px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
+.react-float .rn { font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); padding: 1px 7px; border-radius: 8px; margin-top: 2px; white-space: nowrap; }
+@keyframes reactRise {
+  0% { transform: translateY(0) scale(.6); opacity: 0; }
+  12% { opacity: 1; transform: translateY(-20px) scale(1.15); }
+  100% { transform: translateY(-46vh) scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .react-float { animation-duration: 1.4s; } }
+
 /* ── LIVE CHAT (multiplayer) ── */
 #chatDock {
   display: none; width: 100%; max-width: 520px; flex-shrink: 0;
@@ -5109,6 +5188,10 @@ init();
   </div>
 </div>
 
+<div id="reactLayer" aria-hidden="true"></div>
+<div id="reactBar" role="group" aria-label="Send a reaction">
+  <button type="button" data-e="🔥" aria-label="Fire">🔥</button><button type="button" data-e="😂" aria-label="Laugh">😂</button><button type="button" data-e="👏" aria-label="Clap">👏</button><button type="button" data-e="😱" aria-label="Shock">😱</button><button type="button" data-e="💰" aria-label="Money">💰</button><button type="button" data-e="🏏" aria-label="Cricket">🏏</button><button type="button" data-e="😭" aria-label="Cry">😭</button><button type="button" data-e="🤝" aria-label="Deal">🤝</button>
+</div>
 <div id="mp-toast"></div>
 <div id="saleBanner" role="status" aria-live="polite"></div>
 <div id="pauseBanner" role="status" aria-live="polite"></div>
@@ -5144,6 +5227,7 @@ init();
       <div class="mp-row">
         <input id="mp-room-name" class="mp-input" placeholder="Room Name (optional)" maxlength="36">
         <input id="mp-custom-id" class="mp-input" placeholder="Custom ID (optional)" maxlength="12" style="max-width:150px;">
+        <input id="mp-room-pass" class="mp-input" type="text" autocomplete="off" placeholder="🔑 Password (optional)" maxlength="32" style="max-width:190px;">
         <select id="mp-mode-select" class="mp-select" style="min-width:170px;">
           <option value="legacy">Legacy Auction</option>
           <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
@@ -5164,6 +5248,7 @@ init();
       <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">Join Private / Room by ID</div>
       <div class="mp-row">
         <input id="mp-join-id" class="mp-input" placeholder="Enter Room ID (e.g. A1B2C3)" maxlength="12">
+        <input id="mp-join-pass" class="mp-input" type="password" autocomplete="off" placeholder="🔑 Password (if any)" maxlength="32" style="max-width:190px;">
         <button class="mp-btn" onclick="joinMpRoomById()">Join Room</button>
       </div>
     </div>
@@ -5318,10 +5403,10 @@ init();
       return `
       <div class="mp-public-item">
         <div>
-          <div style="font-weight:700;color:#fff;">${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
+          <div style="font-weight:700;color:#fff;">${r.has_password ? '🔒 ' : ''}${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
           <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online • ${avail}/10 franchises open${seatsHtml ? '<br>' + seatsHtml : ''}</div>
         </div>
-        <button class="mp-btn" style="padding:5px 12px;font-size:13px;${isFull ? 'opacity:0.45;cursor:not-allowed;' : ''}" ${isFull ? 'disabled' : ''} onclick="joinPublicRoom('${r.room_id}')">${isFull ? 'Full' : 'Join'}</button>
+        <button class="mp-btn" style="padding:5px 12px;font-size:13px;${isFull ? 'opacity:0.45;cursor:not-allowed;' : ''}" ${isFull ? 'disabled' : ''} onclick="joinPublicRoom('${r.room_id}', ${r.has_password ? 'true' : 'false'})">${isFull ? 'Full' : 'Join'}</button>
       </div>
     `;
     }).join('');
@@ -5354,7 +5439,8 @@ init();
       mode: mode,
       bid_timer_seconds: bidTimer,
       room_name: document.getElementById('mp-room-name').value.trim(),
-      room_id: document.getElementById('mp-custom-id').value.trim()
+      room_id: document.getElementById('mp-custom-id').value.trim(),
+      password: (document.getElementById('mp-room-pass') || {}).value || ''
     });
   };
 
@@ -5381,15 +5467,18 @@ init();
     }
     window.mpState.name = info.name;
     window.mpState.team = info.team;
-    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team });
+    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team,
+      password: (document.getElementById('mp-join-pass') || {}).value || '' });
   };
 
-  window.joinPublicRoom = function(rid) {
+  window.joinPublicRoom = function(rid, hasPw) {
     const info = getUserInputs();
     if (!info) return;
     window.mpState.name = info.name;
     window.mpState.team = info.team;
-    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team });
+    let pw = '';
+    if (hasPw) { pw = window.prompt('This room is password protected. Enter the room password:') || ''; if (!pw) return; }
+    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team, password: pw });
   };
 
   window.rejoinMpRoom = function() {
@@ -5716,6 +5805,27 @@ init();
   socket.on('chat_message', (msg) => { if (window.mpState.active) chatAppend(msg); });
   socket.on('room_joined', chatActivate);
 
+  // ── EMOJI REACTIONS ──
+  socket.on('room_joined', () => { const b = document.getElementById('reactBar'); if (b) b.classList.add('active'); });
+  document.getElementById('reactBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-e]');
+    if (!btn || !window.mpState.active) return;
+    socket.emit('reaction', { emoji: btn.dataset.e });
+  });
+  socket.on('reaction', (d) => {
+    if (!window.mpState.active || !d || !d.emoji) return;
+    const layer = document.getElementById('reactLayer');
+    if (!layer || layer.childElementCount > 30) return;
+    const el = document.createElement('div');
+    el.className = 'react-float';
+    el.style.left = (8 + Math.random() * 80) + '%';
+    const e1 = document.createElement('span'); e1.className = 're'; e1.textContent = d.emoji;
+    const n1 = document.createElement('span'); n1.className = 'rn'; n1.textContent = (d.name || '') + (d.team ? ' · ' + d.team : '');
+    el.append(e1, n1);
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 2800);
+  });
+
   socket.on('timer_expired', () => {
     if (window.mpState.active && window.mpState.isHost && typeof finalizePlayer === 'function') {
       finalizePlayer();
@@ -5728,6 +5838,7 @@ init();
   socket.on('sale_announcement', (d) => {
     if (!window.mpState.active || !d || _seenSaleEvents.has(d.event_id)) return;
     _seenSaleEvents.add(d.event_id);
+    if (d.sold) { (d.team && d.team === window.mpState.team) ? Haptics.won() : Haptics.sold(); }
     const el = document.getElementById('saleBanner');
     if (!el) return;
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -5763,6 +5874,17 @@ init();
   });
 
   function renderMpRoomState(payload) {
+    try {
+      const a = payload.auction || {};
+      const cp = a.current_player;
+      const key = cp ? (cp.name || cp.id || JSON.stringify(cp)) : null;
+      const bidder = a.current_bidder || null;
+      const me = window.mpState.team;
+      if (key && key === window.mpState._hapKey && me && window.mpState._hapBidder === me && bidder && bidder !== me) {
+        Haptics.outbid();
+      }
+      window.mpState._hapKey = key; window.mpState._hapBidder = bidder;
+    } catch (e) {}
     window.mpState.paused = !!payload.paused;
     updatePauseBanner(payload);
     if (window.mpState.team && typeof userTeam !== 'undefined' && userTeam !== window.mpState.team) {
