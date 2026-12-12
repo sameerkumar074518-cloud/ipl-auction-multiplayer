@@ -15,6 +15,9 @@
 - **Team PDF during the auction** – once your franchise has bought 3 players a "📄 My Team PDF" button appears in the room bar.
 - **About this website** block on the home screen, below the franchise tiles.
 - **New home screen** – a Single Player / Multiplayer switch replaces the floating Multiplayer button. Single Player shows auction type (Mega / Mini / Legacy), bid timer and franchise tiles; Multiplayer shows Create / Join / Rejoin / Public Rooms tabs on the same page. Mobile-friendly layout.
+- **Invite link** – the room bar has a 🔗 Invite button (native share sheet on phones, copies the link on desktop). The link `?room=ID` opens the Join tab with the Room ID filled in.
+- **Connection badge + auto-pause** – 🟢 Live / 🟡 Reconnecting / 🔴 Offline badge in the room bar. If no human is connected during a running auction it pauses automatically (banner shown) and resumes when someone returns; a host's own pause is never auto-resumed.
+- **Phone polish** – header stats no longer overlap the icon buttons; Bid/Pass stay reachable on small phones.
 
 ---
 

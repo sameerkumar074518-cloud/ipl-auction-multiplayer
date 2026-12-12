@@ -423,3 +423,44 @@ def test_bought_counts_drive_pdf_button(A):
     assert payload["auction"]["bought_counts"]["MI"] == 0
     pdf = A.app.test_client().get("/api/team_pdf?team=CSK", headers={"X-Room-Id": rid})
     assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"        # works mid-auction, not only after it ends
+
+
+# ───────────────────────── 7. auto-pause while nobody is online, resume when someone returns ─────────────────────────
+def test_auction_auto_pauses_when_no_human_online_and_resumes(A):
+    host, rid, token = make_room(A, public=True)
+    room = A.rooms[rid]
+    gs = room["game_state"]
+    gs["current_player"] = {"name": "On Block", "role": "Batter", "base_price": 200}
+    tok = A._current_game_state.set(gs)
+    try:
+        A.timer_arm(room)
+    finally:
+        A._current_game_state.reset(tok)
+    assert room["timer_running"] and not room["paused"]
+
+    host.disconnect()                                         # the only human leaves
+    with A.rooms_lock, A.AUCTION_LOCK:
+        assert rid in A._auto_pause_sync_locked()
+    assert room["paused"] and room["auto_paused"]
+    frozen = A.timer_remaining(room)
+    time.sleep(0.4)
+    assert abs(A.timer_remaining(room) - frozen) < 0.05       # the countdown does not move while paused
+    assert A.serialize_room_state(room)["auto_paused"] is True
+
+    back = A.socketio.test_client(A.app)                      # someone comes back -> auto-resume
+    back.emit("rejoin_room_event", {"room_id": rid, "team": "CSK", "token": token})
+    assert _room_joined(back)["room_id"] == rid
+    with A.rooms_lock, A.AUCTION_LOCK:
+        assert rid in A._auto_pause_sync_locked()
+    assert not room["paused"] and not room["auto_paused"]
+
+
+def test_manual_host_pause_is_not_undone_by_auto_resume(A):
+    host, rid, token = make_room(A, public=True)
+    room = A.rooms[rid]
+    room["game_state"]["current_player"] = {"name": "On Block", "role": "Batter", "base_price": 200}
+    host.emit("toggle_pause")
+    assert room["paused"] and not room["auto_paused"]
+    with A.rooms_lock, A.AUCTION_LOCK:
+        A._auto_pause_sync_locked()
+    assert room["paused"]                                     # still paused by the host

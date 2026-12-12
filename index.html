@@ -2186,6 +2186,21 @@ function mountMpPanel() {
 }
 document.addEventListener('DOMContentLoaded', () => {
   mountMpPanel();
+  // Invite link (?room=ABC123): open the Join tab with the Room ID filled in
+  try {
+    const rid = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+    if (rid) {
+      setHomeMode('multi'); mpTab('join');
+      const idEl = document.getElementById('mp-join-id'); if (idEl) idEl.value = rid;
+      const sec = document.querySelector('#mp-modal .mp-section[data-tab="join"]');
+      if (sec && !sec.querySelector('.mp-join-note')) {
+        const n = document.createElement('div'); n.className = 'mp-join-note';
+        n.textContent = `You were invited to room ${rid}. Enter your name, pick a franchise and press Join Room.`;
+        sec.appendChild(n);
+      }
+      const nm = document.getElementById('mp-display-name'); if (nm) nm.focus({ preventScroll: true });
+    }
+  } catch (e) { /* ignore */ }
   const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[soloMode] || HOME_MODE_DESC.legacy;
 });
 
@@ -4653,6 +4668,13 @@ init();
   #mpHomePanel .mp-row .mp-input, #mpHomePanel .mp-row .mp-select { min-width: 100% !important; max-width: 100% !important; width: 100%; font-size: 16px; min-height: 46px; box-sizing: border-box; }
   #mpHomePanel .mp-row .mp-btn { width: 100%; min-height: 48px; font-size: 16px; }
 }
+#mp-conn { font-size: 12px; white-space: nowrap; }
+#mp-conn.conn-retry { color: #F59E0B; border-color: rgba(245,158,11,.5); background: rgba(245,158,11,.12); }
+#mp-conn.conn-lost { color: #EF4444; border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.12); }
+#pauseBanner { display: none; position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 9450; max-width: 94vw; text-align: center;
+  padding: 8px 16px; border-radius: 999px; background: rgba(245,158,11,.95); color: #1a1405; font-family: 'Rajdhani', sans-serif; font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+#pauseBanner.show { display: block; }
+.mp-join-note { color: #22C55E; font-weight: 600; font-size: 14px; margin: 6px 0 0; }
 .team-owner { font-size: 12px; font-weight: 700; margin: -2px 0 4px; padding: 0 2px; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .team-select-owner { margin: 6px 0 0; font-size: 13px; text-align: center; max-width: 100%; }
 .team-owner.human { color: #22C55E; }
@@ -5052,6 +5074,16 @@ init();
   .timer-pick-btn.selected {
     background: rgba(232,184,75,0.16); border-color: var(--gold); color: var(--gold);
   }
+
+/* ── Phone polish: header stats never collide with the icon buttons; Bid/Pass stay reachable ── */
+@media (max-width: 480px) {
+  .header { align-items: center; }
+  .header-info { flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; line-height: 1.25; min-width: 0; }
+  .header-stat { font-size: 10px; }
+  .header-actions { gap: 4px; }
+  .btn-header-action { width: 32px; height: 32px; }
+  .controls { position: sticky; bottom: 0; z-index: 4; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg-deep, #030508) 70%, rgba(3,5,8,0)); }
+}
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
@@ -5060,6 +5092,8 @@ init();
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
     <span class="mp-badge" onclick="copyRoomId()" style="cursor:pointer;">ROOM: <span id="mp-bar-room-id">------</span><span class="mp-copy-ico"> 📋</span></span>
     <button class="mp-btn secondary" style="padding:3px 8px;font-size:12px;" onclick="copyRoomId()">Copy ID</button>
+    <button id="mp-invite-btn" class="mp-btn" style="padding:3px 10px;font-size:12px;" title="Share a link that opens this room for your friends" onclick="inviteFriends()">🔗 Invite</button>
+    <span id="mp-conn" class="mp-badge conn-ok" title="Connection to the auction server">🟢 Live</span>
     <span id="mp-bar-role" style="font-size:13px;font-weight:700;color:#22C55E;"></span>
     <span id="mp-bar-timer" class="mp-badge" style="display:none;">⏱ <span id="mp-timer-val">15</span>s</span>
     <select id="mp-bar-timer-select" class="mp-select" title="Host: bid timer (applies from the next bid)" style="display:none;padding:3px 6px;font-size:12px;" onchange="setMpBidTimer(this.value)">
@@ -5077,6 +5111,7 @@ init();
 
 <div id="mp-toast"></div>
 <div id="saleBanner" role="status" aria-live="polite"></div>
+<div id="pauseBanner" role="status" aria-live="polite"></div>
 
 <div id="mp-modal-overlay">
   <div id="mp-modal">
@@ -5473,6 +5508,45 @@ init();
     }
   };
 
+  // Invite link: opens the site on the Join tab with the Room ID already filled in
+  window.inviteFriends = async function() {
+    const rid = window.mpState.roomId;
+    if (!rid) return;
+    const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(rid)}`;
+    const text = `Join my IPL auction! Room ID: ${rid}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'IPL Auction Multiplayer', text, url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(`${text}\n${url}`); mpToast('Invite link copied - paste it in WhatsApp or anywhere'); }
+    catch (e) { window.prompt('Copy this invite link:', url); }
+  };
+
+  // Connection badge
+  function setConn(state) {
+    const el = document.getElementById('mp-conn');
+    if (!el) return;
+    el.className = 'mp-badge conn-' + state;
+    el.textContent = state === 'ok' ? '🟢 Live' : state === 'retry' ? '🟡 Reconnecting…' : '🔴 Offline';
+  }
+  socket.on('connect', () => setConn('ok'));
+  socket.on('disconnect', () => setConn('retry'));
+  socket.on('connect_error', () => setConn('retry'));
+  socket.io.on('reconnect_attempt', () => setConn('retry'));
+  window.addEventListener('offline', () => setConn('lost'));
+  window.addEventListener('online', () => setConn(socket.connected ? 'ok' : 'retry'));
+
+  function updatePauseBanner(payload) {
+    const el = document.getElementById('pauseBanner');
+    if (!el) return;
+    if (!payload.paused) { el.classList.remove('show'); return; }
+    el.textContent = payload.auto_paused
+      ? '⏸ Auction paused - waiting for players to come back'
+      : '⏸ Auction paused by the host';
+    el.classList.add('show');
+  }
+  window._updatePauseBanner = updatePauseBanner;
+
   window.toggleMpPause = function() {
     socket.emit('toggle_pause');
   };
@@ -5690,6 +5764,7 @@ init();
 
   function renderMpRoomState(payload) {
     window.mpState.paused = !!payload.paused;
+    updatePauseBanner(payload);
     if (window.mpState.team && typeof userTeam !== 'undefined' && userTeam !== window.mpState.team) {
       selectTeam(window.mpState.team);
     }

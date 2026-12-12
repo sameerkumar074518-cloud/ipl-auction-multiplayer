@@ -5278,6 +5278,7 @@ def serialize_room_state(room):
         "is_public": room['is_public'],
         "host_sid": room['host_sid'],
         "paused": room['paused'],
+        "auto_paused": bool(room.get('auto_paused')),
         "bid_timer_seconds": room.get('bid_timer_seconds', gs.get('bid_timer_seconds', 10)),
         "timer_seconds": int(math.ceil(timer_remaining(room))) if room.get('timer_running') else room.get('timer_seconds', 10),
         "timer_running": room['timer_running'],
@@ -5463,6 +5464,29 @@ def _prune_disconnected_locked():
             changed.append(rid)
     return changed
 
+def _auto_pause_sync_locked():
+    """No human connected in a running auction -> pause it (timer frozen, nothing is sold while everyone is away);
+    the first human who comes back resumes it. A host's own manual pause is never undone automatically.
+    Call with rooms_lock + AUCTION_LOCK held. Returns the room ids whose state changed."""
+    changed = []
+    for rid, room in list(rooms.items()):
+        gs = room['game_state']
+        anyone = any(p.get('connected', True) for p in room['participants'].values())
+        running = bool(room.get('timer_running') or gs.get('current_player'))
+        if not anyone and running and not room.get('paused'):
+            room['paused'] = True
+            room['auto_paused'] = True
+            timer_pause(room)
+            changed.append(rid)
+        elif anyone and room.get('auto_paused'):
+            room['auto_paused'] = False
+            if room.get('paused'):
+                room['paused'] = False
+                timer_resume(room)
+            changed.append(rid)
+    return changed
+
+
 def room_timer_loop():
     """
     ONE background loop for every room (and nothing else). Per room it:
@@ -5478,6 +5502,7 @@ def room_timer_loop():
             with rooms_lock:
                 with AUCTION_LOCK:
                     pruned_rooms = _prune_disconnected_locked()
+                    pruned_rooms = list(dict.fromkeys(pruned_rooms + _auto_pause_sync_locked()))
                     now = time.monotonic()
                     for rid, room in list(rooms.items()):
                         gs = room['game_state']
@@ -5952,6 +5977,7 @@ def on_toggle_pause():
             return
         with AUCTION_LOCK:
             room['paused'] = not room['paused']
+            room['auto_paused'] = False          # a manual toggle by the host always wins over the auto-pause
             if room['paused']:
                 timer_pause(room)             # freeze the remaining time
             else:
