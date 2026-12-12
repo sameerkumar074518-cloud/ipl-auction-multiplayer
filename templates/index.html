@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>IPL 2026 Mega Auction</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#080d14">
+<meta name="theme-color" content="#F3EFE6" id="metaThemeColor">
+<script>(function(){var t='light';try{var v=localStorage.getItem('ipl_theme');if(v==='dark'||v==='light')t=v;}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="IPL Auction">
@@ -15,21 +16,61 @@
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg-deep: #030508;
-    --bg-panel: #080d14;
-    --bg-card: #0d1520;
-    --bg-elevated: #111b28;
-    --border: rgba(255,255,255,0.06);
-    --border-bright: rgba(255,255,255,0.14);
-    --gold: #E8B84B;
-    --gold-dim: #9a7a2e;
-    --red: #E83535;
-    --green: #22C55E;
-    --blue: #3B82F6;
-    --text-primary: #F1F5F9;
-    --text-secondary: #94A3B8;
-    --text-dim: #475569;
+  :root, :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-deep: #F3EFE6;
+    --bg-panel: #FBF9F4;
+    --bg-card: #FFFFFF;
+    --bg-elevated: #F6F1E6;
+    --border: rgba(16,26,58,0.10);
+    --border-bright: rgba(16,26,58,0.20);
+    --gold: #A87413;
+    --gold-dim: #8A6416;
+    --red: #D42C2C;
+    --green: #15803D;
+    --blue: #1D4ED8;
+    --text-primary: #101A3A;
+    --text-secondary: #47536E;
+    --text-dim: #6F7A94;
+    --setup-bg: radial-gradient(ellipse at 50% -10%, #FFFFFF 0%, #F3EFE6 55%, #E9E2D2 100%);
+    --stage-bg: radial-gradient(ellipse at 50% 35%, #FFFFFF 0%, #F3EFE6 70%);
+    --header-bg: linear-gradient(90deg, #0F1D45, #162B63, #0F1D45);
+    --header-text: #F4F6FC;
+    --shadow-card: 0 1px 2px rgba(16,26,58,0.06), 0 12px 32px rgba(16,26,58,0.10);
+    --photo-bg: linear-gradient(135deg, #E9E2D2, #F6F1E6);
+    --logo-grad: linear-gradient(135deg, #0F1D45 0%, #1D4ED8 45%, #A87413 100%);
+    --bid-box-bg: linear-gradient(180deg, #FFFDF7, #F6F0DF);
+    --tag-role-fg: #1D4ED8; --tag-os-fg: #B42318; --tag-ipl-fg: #15803D;
+    --on-gold: #1a1405;
+    --banner-grad: linear-gradient(90deg, #A87413, #E8B84B, #A87413);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-deep: #0B1328;
+    --bg-panel: #101A36;
+    --bg-card: #15213F;
+    --bg-elevated: #1C2B52;
+    --border: rgba(255,255,255,0.10);
+    --border-bright: rgba(255,255,255,0.22);
+    --gold: #F0C25A;
+    --gold-dim: #B38B2F;
+    --red: #F04848;
+    --green: #34D399;
+    --blue: #60A5FA;
+    --text-primary: #F5F7FC;
+    --text-secondary: #C0CAE0;
+    --text-dim: #8E9BBA;
+    --setup-bg: radial-gradient(ellipse at 50% -10%, #1F3A7A 0%, #0F1B3D 50%, #0B1328 100%);
+    --stage-bg: radial-gradient(ellipse at 50% 30%, #1B2D5C 0%, #0B1328 72%);
+    --header-bg: linear-gradient(90deg, #0A1230, #101D45, #0A1230);
+    --header-text: #F5F7FC;
+    --shadow-card: 0 1px 2px rgba(0,0,0,0.3), 0 18px 44px rgba(3,8,24,0.45);
+    --photo-bg: linear-gradient(135deg, #1C2B52, #24366B);
+    --logo-grad: linear-gradient(135deg, #F0C25A, #FFF3CF, #F0C25A);
+    --bid-box-bg: linear-gradient(180deg, #1A2A55, #121E40);
+    --tag-role-fg: #93C5FD; --tag-os-fg: #FCA5A5; --tag-ipl-fg: #86EFAC;
+    --on-gold: #1a1405;
+    --banner-grad: linear-gradient(90deg, #F0C25A, #FFF3CF, #F0C25A);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
@@ -45,7 +86,7 @@
   /* ── SETUP SCREEN ── */
   #setupScreen {
     position: fixed; inset: 0;
-    background: radial-gradient(ellipse at 50% 30%, #0a1930 0%, #030508 70%);
+    background: var(--setup-bg);
     display: flex; align-items: center; justify-content: flex-start;
     z-index: 1000;
     flex-direction: column;
@@ -58,7 +99,7 @@
     font-family: 'Bebas Neue', sans-serif;
     font-size: 80px;
     letter-spacing: 16px;
-    background: linear-gradient(135deg, #E8B84B, #fff, #E8B84B);
+    background: var(--logo-grad);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     text-shadow: none;
@@ -236,19 +277,19 @@
     border-radius: 50%;
     border: 3px solid rgba(232,184,75,0.3);
     object-fit: cover;
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    background: var(--photo-bg);
   }
   .retained-player-photo-placeholder {
     width: 80px;
     height: 80px;
     border-radius: 50%;
     border: 3px solid rgba(232,184,75,0.3);
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    background: var(--photo-bg);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 32px;
-    color: #666;
+    color: var(--text-dim);
   }
   .retained-player-name {
     font-family: 'Rajdhani', sans-serif;
@@ -293,7 +334,7 @@
   /* Header */
   .header {
     height: 54px;
-    background: linear-gradient(90deg, #050a12, #080f1a, #050a12);
+    background: var(--header-bg);
     border-bottom: 1px solid rgba(232,184,75,0.2);
     display: flex;
     align-items: center;
@@ -479,7 +520,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(ellipse at 50% 40%, #0a1428 0%, var(--bg-deep) 70%);
+    background: var(--stage-bg);
     position: relative;
     overflow: hidden;
     padding: 20px;
@@ -503,7 +544,7 @@
     border-radius: 16px;
     overflow: hidden;
     position: relative;
-    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+    box-shadow: var(--shadow-card);
   }
   .player-photo {
     position: absolute;
@@ -514,7 +555,7 @@
     border-radius: 50%;
     border: 3px solid rgba(232,184,75,0.3);
     object-fit: cover;
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    background: var(--photo-bg);
     z-index: 5;
   }
   .player-photo-placeholder {
@@ -522,8 +563,8 @@
     align-items: center;
     justify-content: center;
     font-size: 38px;
-    color: #666;
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    color: var(--text-dim);
+    background: var(--photo-bg);
     position: absolute;
     top: 50px;
     right: 16px;
@@ -535,7 +576,7 @@
   }
   .player-card-banner {
     height: 6px;
-    background: linear-gradient(90deg, var(--gold), #fff, var(--gold));
+    background: var(--banner-grad);
   }
   .player-card-body { padding: 24px; }
   .player-set-badge {
@@ -555,7 +596,7 @@
     font-size: 52px;
     line-height: 0.95;
     letter-spacing: 2px;
-    color: #fff;
+    color: var(--text-primary);
     margin-bottom: 8px;
     word-break: break-word;
     padding-right: 110px;
@@ -571,12 +612,12 @@
     letter-spacing: 0.5px;
     text-transform: uppercase;
   }
-  .player-tag.role { background: rgba(59,130,246,0.15); color: #93C5FD; border: 1px solid rgba(59,130,246,0.2); }
+  .player-tag.role { background: rgba(59,130,246,0.15); color: var(--tag-role-fg); border: 1px solid rgba(59,130,246,0.2); }
   .player-tag.country { background: rgba(255,255,255,0.06); color: var(--text-secondary); border: 1px solid var(--border-bright); }
-  .player-tag.overseas { background: rgba(239,68,68,0.15); color: #FCA5A5; border: 1px solid rgba(239,68,68,0.2); }
+  .player-tag.overseas { background: rgba(239,68,68,0.15); color: var(--tag-os-fg); border: 1px solid rgba(239,68,68,0.25); }
   .player-tag.overseas::before { content: '✈️ '; }
   .player-tag.capped { background: rgba(232,184,75,0.1); color: var(--gold); border: 1px solid rgba(232,184,75,0.2); }
-  .player-tag.ipl { background: rgba(34,197,94,0.1); color: #86EFAC; border: 1px solid rgba(34,197,94,0.2); }
+  .player-tag.ipl { background: rgba(34,197,94,0.1); color: var(--tag-ipl-fg); border: 1px solid rgba(34,197,94,0.25); }
 
   .player-stats-row {
     display: grid; grid-template-columns: 1fr 1fr 1fr;
@@ -846,7 +887,7 @@
     font-weight: 600;
   }
   .squad-item-price { margin-left: auto; font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--gold); }
-  .squad-item.overseas-player { border-left: 2px solid #FCA5A5; }
+  .squad-item.overseas-player { border-left: 2px solid var(--tag-os-fg); }
   .squad-retained-badge {
     font-size: 9px;
     padding: 1px 5px;
@@ -1265,6 +1306,55 @@
     #mp-modal { padding: 16px; max-height: 88dvh; }
     .mp-input, .mp-select { min-width: 100%; font-size: 14px; }
   }
+
+  /* ══ PREMIUM THEME LAYER (light = ivory & navy, dark = midnight & gold) ══ */
+  body { background: var(--bg-deep); color: var(--text-primary); -webkit-font-smoothing: antialiased; }
+  .setup-logo { filter: none; animation: none; letter-spacing: 10px; font-size: clamp(34px, 8vw, 76px); }
+  .setup-sub { color: var(--gold); letter-spacing: 6px; }
+  .setup-title { color: var(--text-primary); }
+  .team-select-card {
+    background: var(--bg-card); border: 1px solid var(--border-bright); border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(16,26,58,0.05), 0 6px 18px rgba(16,26,58,0.06);
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .team-select-card:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(16,26,58,0.16); border-color: var(--gold); }
+  .team-select-card.selected {
+    border: 2px solid var(--gold); background: var(--bg-card);
+    box-shadow: 0 0 0 4px rgba(232,184,75,0.22), 0 12px 30px rgba(16,26,58,0.18);
+  }
+  .btn-start-auction { background: linear-gradient(135deg, #F0C25A, #C99A30); color: var(--on-gold); border-radius: 14px; box-shadow: 0 10px 28px rgba(168,116,19,0.35); }
+
+  .header { --text-primary: var(--header-text); --text-secondary: #C0CAE0; --gold: #F0C25A;
+    border-bottom: 2px solid #F0C25A; box-shadow: 0 4px 18px rgba(16,26,58,0.25); }
+  .btn-header-action { background: rgba(240,194,90,0.14); border: 1px solid rgba(240,194,90,0.45); color: #F0C25A; border-radius: 999px; }
+  .btn-header-action:hover { background: rgba(240,194,90,0.26); }
+
+  .player-card { border-radius: 20px; border: 1px solid var(--border-bright); background: var(--bg-card); }
+  .player-card-banner { height: 8px; }
+  .player-name { letter-spacing: 1px; }
+  .player-tag { border-radius: 999px; padding: 4px 12px; }
+  .player-tag.country { background: var(--bg-elevated); }
+  .player-set-badge { background: var(--gold); color: var(--on-gold); border: none; }
+  .player-card [class*="stat"] { color: var(--text-primary); }
+  .bid-amount { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+  .current-bidder-box { background: var(--bid-box-bg); border: 1px solid var(--border-bright); border-radius: 16px; }
+
+  .btn-bid { border-radius: 14px; background: linear-gradient(180deg, #22A559, #15803D); box-shadow: 0 8px 22px rgba(21,128,61,0.35); }
+  .btn-bid:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(21,128,61,0.45); }
+  .btn-pass { border-radius: 14px; background: var(--bg-card); color: var(--text-primary); border: 1.5px solid var(--border-bright); }
+  .btn-pass:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+
+  .team-card { background: var(--bg-card); border-radius: 12px; box-shadow: 0 1px 2px rgba(16,26,58,0.05); }
+  .team-card.user-team { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232,184,75,0.22); }
+  .rpanel-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+  #themeToggleBtn { min-width: 38px; }
+  #themeToggleFloat {
+    position: fixed; top: 12px; right: 12px; z-index: 1002; width: 42px; height: 42px; border-radius: 50%;
+    background: var(--bg-card); border: 1px solid var(--border-bright); color: var(--text-primary);
+    font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(16,26,58,0.18);
+  }
+  #setupScreen.hidden ~ #themeToggleFloat, #auctionUI.visible ~ #themeToggleFloat { display: none; }
 </style>
 </head>
 <body>
@@ -1376,7 +1466,7 @@
 
     <div style="background:#080d14; border:1px solid rgba(232,184,75,0.28); border-radius:12px; padding:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <div style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:#f8fafc;">YOUR PREVIOUS ROSTER</div>
+        <div style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:var(--text-primary);">YOUR PREVIOUS ROSTER</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="retClearBtn" class="mp-btn secondary" onclick="clearMyRetention()">Clear (0 Retained)</button>
           <button id="retConfirmBtn" class="mp-btn" onclick="confirmMyRetention()">✓ Confirm Retention</button>
@@ -1782,6 +1872,7 @@
       </div>
     </div>
     <div class="header-actions">
+      <button id="themeToggleBtn" class="btn-header-action" onclick="toggleTheme()" aria-label="Switch light or dark theme" title="Switch theme"><span class="hdr-ico" id="themeToggleIcon">🌙</span><span class="hdr-txt" id="themeToggleText"> DARK</span></button>
       <button id="installAppBtn" class="btn-header-action" style="display:none" onclick="installApp()" aria-label="Install app" title="Install as an app"><span class="hdr-ico">📲</span><span class="hdr-txt"> INSTALL</span></button>
       <button id="soundToggleBtn" class="btn-header-action" onclick="toggleAuctionSound()" aria-label="Toggle auction sound" aria-pressed="true" title="Auction Sound: ON"><span class="hdr-ico" id="soundToggleIcon">🔊</span><span class="hdr-txt" id="soundToggleText"> SOUND</span></button>
       <button id="tradeCenterBtn" class="btn-header-action" onclick="openTradeCenter()" aria-label="Trade Center" title="Trade Center"><span class="hdr-ico">🤝</span><span class="hdr-txt"> TRADE</span><span id="tradePendingBadge" style="display:none;margin-left:4px;background:#EF4444;color:#fff;border-radius:999px;padding:0 5px;font-size:10px;">0</span></button>
@@ -2872,6 +2963,20 @@ function getIncrement(price) {
   return 200;
 }
 
+// ── THEME (light = ivory & navy, dark = midnight & gold) ──
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem('ipl_theme', t); } catch (e) {}
+  const dark = t === 'dark';
+  const m = document.getElementById('metaThemeColor'); if (m) m.setAttribute('content', dark ? '#0B1328' : '#F3EFE6');
+  const ic = dark ? '☀️' : '🌙';
+  ['themeToggleIcon'].forEach(id => { const e = document.getElementById(id); if (e) e.textContent = ic; });
+  const tx = document.getElementById('themeToggleText'); if (tx) tx.textContent = dark ? ' LIGHT' : ' DARK';
+  const fl = document.getElementById('themeToggleFloat'); if (fl) fl.textContent = ic;
+}
+function toggleTheme() { applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
+document.addEventListener('DOMContentLoaded', () => applyTheme(document.documentElement.getAttribute('data-theme') || 'light'));
+
 // ── HAPTICS (vibration) - follows the sound toggle; Android/Chrome only (iOS Safari has no vibrate API) ──
 const Haptics = {
   buzz(pattern) {
@@ -3281,7 +3386,7 @@ async function handleAIRTMFlow(data) {
           <span style="font-size:11px;letter-spacing:2px;color:#FF6B35;font-weight:700;text-transform:uppercase;">Right To Match</span>
           <span style="font-size:11px;color:#64748B;margin-left:auto;">${data.rtm_team || ''}</span>
         </div>
-        <div style="font-size:12px;color:#94A3B8;margin-bottom:8px;">Highest bid: <b style="color:#fff;">${formatAuctionMoney(data.highest_bid||0)}</b> by ${data.highest_bidder||'?'}</div>
+        <div style="font-size:12px;color:#94A3B8;margin-bottom:8px;">Highest bid: <b style="color:var(--text-primary);">${formatAuctionMoney(data.highest_bid||0)}</b> by ${data.highest_bidder||'?'}</div>
         <div id="rtmStepLog" style="display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto;"></div>
       </div>
     `;
@@ -3739,7 +3844,7 @@ function renderFranchiseResultsSection() {
           <span style="font-family:'Bebas Neue',sans-serif;font-size:20px;color:${f.color};">${t}</span>
           <span style="font-size:12px;color:#94A3B8;">${f.total_players} players</span>
         </div>
-        <div style="font-size:12px;color:#E2E8F0;">Left: <strong>${formatAuctionMoney(f.remaining_purse)}</strong></div>
+        <div style="font-size:12px;color:var(--text-primary);">Left: <strong>${formatAuctionMoney(f.remaining_purse)}</strong></div>
       </button>`;
     }).join('');
   }
@@ -4030,7 +4135,7 @@ function _renderTradeCardHtml(t, myTeam, mode) {
           <div style="font-size:12px;color:#94A3B8;">${r.role || ''} • ${formatAuctionMoney(r.price || 0)}${r.is_overseas ? ' • 🌍 OS' : ''}</div>
         </div>
       </div>
-      <div style="font-size:12px;color:#CBD5E1;">💰 Cash: <strong style="color:var(--gold);">${_formatTradeCashLabel(t)}</strong> • By: ${t.created_by || 'Owner'}</div>
+      <div style="font-size:12px;color:var(--text-secondary);">💰 Cash: <strong style="color:var(--gold);">${_formatTradeCashLabel(t)}</strong> • By: ${t.created_by || 'Owner'}</div>
       ${actionsHtml ? `<div class="trd-actions">${actionsHtml}</div>` : ''}
     </div>
   `;
@@ -4819,7 +4924,7 @@ init();
   #mp-room-bar {
     display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 9400;
     background: rgba(8,13,20,0.96); border-bottom: 1px solid rgba(232,184,75,0.35);
-    padding: 8px 16px; font-family: 'Rajdhani', sans-serif; color: #f8fafc;
+    padding: 8px 16px; font-family: 'Rajdhani', sans-serif; color: var(--text-primary);
     align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     backdrop-filter: blur(8px);
   }
@@ -4839,7 +4944,7 @@ init();
   .mp-open-seat { background: rgba(34,197,94,0.14); color: #22C55E; border: 1px solid #22C55E; border-radius: 999px;
                   padding: 1px 8px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 4px; }
   #mp-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 10050; display: none;
-              background: #0d1520; color: #f8fafc; border: 1px solid #E8B84B; border-radius: 10px; padding: 10px 16px;
+              background: #0d1520; color: var(--text-primary); border: 1px solid #E8B84B; border-radius: 10px; padding: 10px 16px;
               font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; box-shadow: 0 8px 30px rgba(0,0,0,.5);
               max-width: 90vw; text-align: center; }
   #mp-modal-overlay {
@@ -5163,6 +5268,52 @@ init();
   .btn-header-action { width: 32px; height: 32px; }
   .controls { position: sticky; bottom: 0; z-index: 4; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg-deep, #030508) 70%, rgba(3,5,8,0)); }
 }
+
+/* ══ THEME OVERRIDES for the home / multiplayer UI (follow the light/dark variables) ══ */
+.mobile-nav-bar, .creator-footer { background: var(--bg-panel); border-color: var(--border); }
+.mobile-nav-btn { background: var(--bg-card); border: 1px solid var(--border-bright); color: var(--text-secondary); }
+.site-about { background: var(--bg-card); color: var(--text-secondary); border-color: var(--border-bright); box-shadow: 0 1px 2px rgba(16,26,58,.05); }
+.site-about-title { color: var(--text-primary); }
+.site-about strong, .creator-footer .creator-name { color: var(--gold); }
+.creator-socials a { color: var(--text-primary); }
+.creator-socials a:hover { color: var(--gold); }
+.creator-socials svg { fill: currentColor; }
+.home-switch { background: var(--bg-card); border-color: var(--border-bright); box-shadow: 0 2px 10px rgba(16,26,58,.08); }
+.home-switch-btn { color: var(--text-secondary); }
+.home-switch-btn.active { background: linear-gradient(135deg, #F0C25A, #C99A30); color: var(--on-gold); }
+.home-mode-label, .home-mode-desc { color: var(--text-secondary); }
+.home-chip, .mp-tab { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-bright); box-shadow: 0 1px 2px rgba(16,26,58,.05); }
+.home-chip.selected, .mp-tab.active { border: 2px solid var(--gold); background: rgba(232,184,75,0.16); color: var(--text-primary); }
+.mp-chip { background: var(--bg-elevated); color: var(--text-primary); }
+#mp-modal { background: var(--bg-card); color: var(--text-primary); border-color: var(--border-bright); }
+.mp-input, .mp-select { background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border-bright); }
+.mp-input::placeholder { color: var(--text-dim); }
+.mp-btn.secondary { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-bright); }
+.mp-public-item { background: var(--bg-panel); border: 1px solid var(--border); }
+.res-badge, .timer-mode-pill { background: var(--bg-elevated); color: var(--text-primary); }
+.trd-btn.cancel { background: var(--bg-elevated); color: var(--text-primary); }
+:root[data-theme="light"] .trd-notif.ok { color: #166534; }
+:root[data-theme="light"] .trd-notif.err { color: #991B1B; }
+:root[data-theme="light"] .site-about-note { color: var(--text-dim); }
+
+/* header + contrast refinements */
+.user-team-badge { background: rgba(255,255,255,0.10); border: 1px solid rgba(240,194,90,0.45); }
+.user-team-badge .label { color: #C0CAE0; }
+.header-stat { white-space: nowrap; }
+.header-stat span { white-space: nowrap; }
+#themeToggleBtn .hdr-txt, #installAppBtn .hdr-txt { display: none; }
+.current-bidder-box { background: transparent !important; border: 0 !important; }
+:root[data-theme="light"] .overview-table td:first-child,
+:root[data-theme="light"] .team-card .team-name,
+:root[data-theme="light"] .team-card-header > :first-child,
+:root[data-theme="light"] .team-select-card .team-abbr { filter: brightness(0.72) saturate(1.25); }
+.bid-display { background: var(--bid-box-bg); border-radius: 16px; border-color: var(--border-bright); }
+/* light theme: darken inline pastel/gray accent text that was authored for a dark background */
+:root[data-theme="light"] [style*="color:#94a3b8" i], :root[data-theme="light"] [style*="color: #94a3b8" i] { color: var(--text-secondary) !important; }
+:root[data-theme="light"] [style*="color:#E8B84B" i], :root[data-theme="light"] [style*="color: #E8B84B" i] { color: var(--gold) !important; }
+:root[data-theme="light"] [style*="color:#22C55E" i], :root[data-theme="light"] [style*="color: #22C55E" i] { color: #15803D !important; }
+:root[data-theme="light"] [style*="color:#3B82F6" i], :root[data-theme="light"] [style*="color: #3B82F6" i] { color: #1D4ED8 !important; }
+:root[data-theme="light"] [style*="color:#EF4444" i], :root[data-theme="light"] [style*="color: #EF4444" i] { color: #C62828 !important; }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
@@ -5192,6 +5343,7 @@ init();
 <div id="reactBar" role="group" aria-label="Send a reaction">
   <button type="button" data-e="🔥" aria-label="Fire">🔥</button><button type="button" data-e="😂" aria-label="Laugh">😂</button><button type="button" data-e="👏" aria-label="Clap">👏</button><button type="button" data-e="😱" aria-label="Shock">😱</button><button type="button" data-e="💰" aria-label="Money">💰</button><button type="button" data-e="🏏" aria-label="Cricket">🏏</button><button type="button" data-e="😭" aria-label="Cry">😭</button><button type="button" data-e="🤝" aria-label="Deal">🤝</button>
 </div>
+<button id="themeToggleFloat" onclick="toggleTheme()" aria-label="Switch light or dark theme" title="Switch theme">🌙</button>
 <div id="mp-toast"></div>
 <div id="saleBanner" role="status" aria-live="polite"></div>
 <div id="pauseBanner" role="status" aria-live="polite"></div>
@@ -5225,9 +5377,9 @@ init();
     <div class="mp-section" data-tab="create" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">Create Room</div>
       <div class="mp-row">
-        <input id="mp-room-name" class="mp-input" placeholder="Room Name (optional)" maxlength="36">
-        <input id="mp-custom-id" class="mp-input" placeholder="Custom ID (optional)" maxlength="12" style="max-width:150px;">
-        <input id="mp-room-pass" class="mp-input" type="text" autocomplete="off" placeholder="🔑 Password (optional)" maxlength="32" style="max-width:190px;">
+        <input id="mp-room-name" class="mp-input" placeholder="Room name" title="Room name (optional)" maxlength="36">
+        <input id="mp-custom-id" class="mp-input" placeholder="Custom ID" title="Custom room ID (optional)" maxlength="12" style="max-width:150px;">
+        <input id="mp-room-pass" class="mp-input" type="text" autocomplete="off" placeholder="🔑 Password" title="Room password (optional)" maxlength="32" style="max-width:190px;">
         <select id="mp-mode-select" class="mp-select" style="min-width:170px;">
           <option value="legacy">Legacy Auction</option>
           <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
@@ -5403,7 +5555,7 @@ init();
       return `
       <div class="mp-public-item">
         <div>
-          <div style="font-weight:700;color:#fff;">${r.has_password ? '🔒 ' : ''}${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
+          <div style="font-weight:700;color:var(--text-primary);">${r.has_password ? '🔒 ' : ''}${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
           <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online • ${avail}/10 franchises open${seatsHtml ? '<br>' + seatsHtml : ''}</div>
         </div>
         <button class="mp-btn" style="padding:5px 12px;font-size:13px;${isFull ? 'opacity:0.45;cursor:not-allowed;' : ''}" ${isFull ? 'disabled' : ''} onclick="joinPublicRoom('${r.room_id}', ${r.has_password ? 'true' : 'false'})">${isFull ? 'Full' : 'Join'}</button>
@@ -6209,7 +6361,7 @@ init();
             <div onclick="${myData.confirmed ? '' : `toggleRetentionPlayer('${safeName}')`}"
                  style="cursor:${myData.confirmed ? 'default' : 'pointer'}; background:${isSel ? 'rgba(232,184,75,0.12)' : '#0d1520'}; border:1px solid ${isSel ? '#E8B84B' : 'rgba(255,255,255,0.1)'}; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <div>
-                <div style="font-weight:700; font-size:14px; color:#f8fafc;">${p.is_overseas ? '✈️ ' : ''}${p.name}</div>
+                <div style="font-weight:700; font-size:14px; color:var(--text-primary);">${p.is_overseas ? '✈️ ' : ''}${p.name}</div>
                 <div style="font-size:12px; color:#94a3b8;">${p.role} • ${formatAuctionMoney(p.price)}</div>
               </div>
               <input type="checkbox" ${isSel ? 'checked' : ''} ${myData.confirmed ? 'disabled' : ''} onclick="event.stopPropagation(); ${myData.confirmed ? '' : `toggleRetentionPlayer('${safeName}')`}" style="width:18px; height:18px; accent-color:#E8B84B; cursor:pointer;">
@@ -6236,7 +6388,7 @@ init();
         const playersHtml = (td.retained_players || []).length === 0
           ? `<div style="font-size:12px; color:#64748b;">0 retained</div>`
           : td.retained_players.map(rp => `
-              <div style="display:flex; justify-content:space-between; font-size:12px; color:#e2e8f0; padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
+              <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-primary); padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
                 <span>${rp.is_overseas ? '✈️ ' : ''}${rp.name}</span>
                 <span style="color:#E8B84B; font-weight:600;">${formatAuctionMoney(rp.price)}</span>
               </div>
