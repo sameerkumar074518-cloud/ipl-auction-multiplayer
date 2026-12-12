@@ -14,6 +14,7 @@
 - **Sold card + chat** – every sale shows a SOLD card for ~3.5 s on all screens and posts "Player SOLD to TEAM for ₹X Cr" in the room chat (RTM and unsold too); the next player starts only after the card has been shown.
 - **Team PDF during the auction** – once your franchise has bought 3 players a "📄 My Team PDF" button appears in the room bar.
 - **About this website** block on the home screen, below the franchise tiles.
+- **New home screen** – a Single Player / Multiplayer switch replaces the floating Multiplayer button. Single Player shows auction type (Mega / Mini / Legacy), bid timer and franchise tiles; Multiplayer shows Create / Join / Rejoin / Public Rooms tabs on the same page. Mobile-friendly layout.
 
 ---
 

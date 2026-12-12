@@ -1210,7 +1210,7 @@
     .team-select-card { min-height: 104px; padding: 10px 4px; gap: 2px; }
     .team-select-logo { height: 52px; max-width: 72px; }
     .team-select-card .team-abbr { font-size: 22px; margin-bottom: 0; }
-    #setupScreen > .btn-start-auction { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+    #soloPanel .btn-start-auction { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
     .btn-start-auction { width: 100%; max-width: 340px; padding: 14px 18px; font-size: 20px; }
     .mode-opt { padding: 12px; }
 
@@ -1267,13 +1267,38 @@
     <div class="setup-logo">AUCTION SIMULATOR</div>
     <div class="setup-sub">MEGA & MINI</div>
   </div>
-  <div>
-    <div class="setup-title">SELECT YOUR FRANCHISE</div>
+  <div class="home-switch" id="homeSwitch" role="tablist" aria-label="Play mode">
+    <button type="button" class="home-switch-btn active" id="hsSolo" role="tab" onclick="setHomeMode('solo')">👤 Single Player</button>
+    <button type="button" class="home-switch-btn" id="hsMulti" role="tab" onclick="setHomeMode('multi')">👥 Multiplayer</button>
   </div>
-  <div class="team-grid" id="teamSelectGrid">
-    <!-- Populated by JS -->
+
+  <div id="soloPanel">
+    <div id="homeModeBox" class="home-mode-box">
+      <div class="home-mode-label">AUCTION TYPE</div>
+      <div class="home-chips" id="homeModeChips">
+        <button type="button" class="home-chip" data-mode="mega" onclick="pickSoloMode('mega')">🔥 Mega</button>
+        <button type="button" class="home-chip" data-mode="mini" onclick="pickSoloMode('mini')">⚡ Mini</button>
+        <button type="button" class="home-chip selected" data-mode="legacy" onclick="pickSoloMode('legacy')">🏆 Legacy</button>
+      </div>
+      <div class="home-mode-desc" id="homeModeDesc"></div>
+      <div class="home-mode-label">BID TIMER</div>
+      <div class="home-chips two">
+        <button type="button" class="home-chip" data-timer="5" onclick="pickSoloTimer(5)">⏱️ 5 sec / bid</button>
+        <button type="button" class="home-chip selected" data-timer="10" onclick="pickSoloTimer(10)">⏱️ 10 sec / bid</button>
+      </div>
+    </div>
+    <div>
+      <div class="setup-title">SELECT YOUR FRANCHISE</div>
+    </div>
+    <div class="team-grid" id="teamSelectGrid">
+      <!-- Populated by JS -->
+    </div>
+    <button class="btn-start-auction" onclick="startAsTeam()">START AUCTION</button>
   </div>
-  <button class="btn-start-auction" onclick="startAsTeam()">START AUCTION</button>
+
+  <div id="mpHomePanel">
+    <div id="mpHomeMount"></div>
+  </div>
 
   <section class="site-about" aria-label="About this website">
     <div class="site-about-title">About this website</div>
@@ -2097,8 +2122,7 @@ async function startAsTeam() {
 
   // Solo play: choose the auction type first, then launch
   if (!(window.mpState && window.mpState.active)) {
-    openModeModal();
-    return;
+    return confirmSoloMode();      // type + timer are chosen on the home screen
   }
   return launchAuctionSetup();
 }
@@ -2131,6 +2155,40 @@ async function launchAuctionSetup() {
 }
 
 // ── SOLO: AUCTION TYPE PICKER ─────────────────────────────────────────────
+// ── HOME SCREEN: Single Player / Multiplayer switch ──
+function setHomeMode(mode) {
+  const multi = mode === 'multi';
+  const solo = document.getElementById('soloPanel'), mp = document.getElementById('mpHomePanel');
+  if (solo) solo.style.display = multi ? 'none' : '';
+  if (mp) mp.style.display = multi ? 'block' : 'none';
+  document.getElementById('hsSolo')?.classList.toggle('active', !multi);
+  document.getElementById('hsMulti')?.classList.toggle('active', multi);
+  if (multi) {
+    mountMpPanel();
+    mpTab(window._mpActiveTab || 'create');
+    if (typeof window.refreshPublicRooms === 'function') window.refreshPublicRooms();
+  }
+}
+function mpTab(name) {
+  window._mpActiveTab = name;
+  document.querySelectorAll('#mp-modal .mp-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('#mp-modal .mp-section').forEach(sec => { sec.style.display = sec.dataset.tab === name ? '' : 'none'; });
+  if (name === 'public' && typeof window.refreshPublicRooms === 'function') window.refreshPublicRooms();
+}
+const HOME_MODE_DESC = {
+  legacy: 'Real 2025 retained squads and remaining purses.',
+  mega: 'Empty squads, ₹120 Cr purse each, all players in the pool.',
+  mini: 'Retain up to 6 players first, then bid with ₹120 Cr.'
+};
+function mountMpPanel() {
+  const mount = document.getElementById('mpHomeMount'), modal = document.getElementById('mp-modal');
+  if (mount && modal && modal.parentElement !== mount) { mount.appendChild(modal); mpTab(window._mpActiveTab || 'create'); }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  mountMpPanel();
+  const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[soloMode] || HOME_MODE_DESC.legacy;
+});
+
 let soloMode = 'legacy';
 function openModeModal() {
   const line = document.getElementById('modeTeamLine');
@@ -2145,10 +2203,13 @@ let soloBidTimer = 10;
 function pickSoloMode(mode) {
   soloMode = mode;
   document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+  document.querySelectorAll('#homeModeChips .home-chip').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+  const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[mode] || '';
 }
 function pickSoloTimer(secs) {
   soloBidTimer = secs === 5 ? 5 : 10;
   document.querySelectorAll('#modeModal .timer-pick-btn').forEach(b => b.classList.toggle('selected', Number(b.dataset.timer) === soloBidTimer));
+  document.querySelectorAll('#homeModeBox .home-chip[data-timer]').forEach(b => b.classList.toggle('selected', Number(b.dataset.timer) === soloBidTimer));
 }
 async function confirmSoloMode() {
   const mode = soloMode;
@@ -4563,6 +4624,35 @@ init();
 .chat-msg .chat-who { font-weight: 700; margin-right: 6px; }
 .chat-msg .chat-time { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
 .chat-msg.mine .chat-who { color: var(--gold); }
+/* ── Home screen: mode switch, auction-type chips, inline multiplayer panel ── */
+#soloPanel { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 100%; }
+.home-switch { display: flex; gap: 6px; padding: 5px; border-radius: 14px; background: rgba(255,255,255,0.05); border: 1px solid rgba(232,184,75,0.25); width: min(460px, 100%); margin: 0 auto; }
+.home-switch-btn { flex: 1; min-height: 48px; border: 0; border-radius: 10px; background: transparent; color: #94A3B8; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: .5px; cursor: pointer; transition: background .15s, color .15s; }
+.home-switch-btn.active { background: linear-gradient(135deg, #E8B84B, #b88928); color: #030508; box-shadow: 0 4px 14px rgba(232,184,75,.3); }
+.home-mode-box { width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; }
+.home-mode-label { font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #94A3B8; margin-top: 4px; }
+.home-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.home-chips.two { grid-template-columns: repeat(2, 1fr); }
+.home-chip { min-height: 46px; padding: 8px 6px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: #0f1722; color: #cbd5e1; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 16px; cursor: pointer; }
+.home-chip.selected { border-color: #E8B84B; background: rgba(232,184,75,0.14); color: #E8B84B; }
+.home-mode-desc { min-height: 20px; font-family: 'Rajdhani', sans-serif; font-size: 14px; color: #94A3B8; }
+#mpHomePanel { display: none; width: 100%; }
+#mpHomePanel #mp-modal { position: static; width: min(720px, 100%); max-width: 100%; max-height: none; margin: 0 auto; box-shadow: none; transform: none; }
+#mpHomePanel #mp-modal > div:first-child, #mpHomePanel #mp-modal > p { display: none !important; }      /* no heading / close X: the switch is enough */
+.mp-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 2px; }
+.mp-tab { min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: #0f1722; color: #cbd5e1; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; cursor: pointer; }
+.mp-tab.active { border-color: #E8B84B; background: rgba(232,184,75,0.14); color: #E8B84B; }
+.in-room .home-switch, .in-room #mpHomePanel, .in-room #homeModeBox { display: none !important; }
+.in-room #soloPanel { display: flex !important; }
+@media (max-width: 600px) {
+  .home-switch-btn { font-size: 16px; min-height: 52px; }
+  .home-chip { font-size: 15px; min-height: 48px; }
+  .mp-tab { font-size: 13px; padding: 4px 2px; min-height: 48px; }
+  #mpHomePanel #mp-modal { padding: 14px 12px; border-radius: 14px; }
+  #mpHomePanel .mp-row { flex-direction: column; align-items: stretch; }
+  #mpHomePanel .mp-row .mp-input, #mpHomePanel .mp-row .mp-select { min-width: 100% !important; max-width: 100% !important; width: 100%; font-size: 16px; min-height: 46px; box-sizing: border-box; }
+  #mpHomePanel .mp-row .mp-btn { width: 100%; min-height: 48px; font-size: 16px; }
+}
 .team-owner { font-size: 12px; font-weight: 700; margin: -2px 0 4px; padding: 0 2px; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .team-select-owner { margin: 6px 0 0; font-size: 13px; text-align: center; max-width: 100%; }
 .team-owner.human { color: #22C55E; }
@@ -4609,6 +4699,7 @@ init();
   }
 }
 
+  #mp-open-btn { display: none !important; }   /* replaced by the Single Player / Multiplayer switch on the home screen */
   #mp-open-btn {
     position: fixed; bottom: 18px; right: 18px; z-index: 9500;
     background: linear-gradient(135deg, #E8B84B, #b88928); color: #030508;
@@ -5006,7 +5097,14 @@ init();
       </select>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-tabs" id="mpTabs" role="tablist">
+      <button type="button" class="mp-tab active" data-tab="create" onclick="mpTab('create')">➕ Create</button>
+      <button type="button" class="mp-tab" data-tab="join" onclick="mpTab('join')">🔑 Join</button>
+      <button type="button" class="mp-tab" data-tab="rejoin" onclick="mpTab('rejoin')">🔄 Rejoin</button>
+      <button type="button" class="mp-tab" data-tab="public" onclick="mpTab('public')">🌍 Public</button>
+    </div>
+
+    <div class="mp-section" data-tab="create" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">Create Room</div>
       <div class="mp-row">
         <input id="mp-room-name" class="mp-input" placeholder="Room Name (optional)" maxlength="36">
@@ -5027,7 +5125,7 @@ init();
       </div>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-section" data-tab="join" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">Join Private / Room by ID</div>
       <div class="mp-row">
         <input id="mp-join-id" class="mp-input" placeholder="Enter Room ID (e.g. A1B2C3)" maxlength="12">
@@ -5035,7 +5133,7 @@ init();
       </div>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-section" data-tab="rejoin" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:2px;">🔄 Rejoin Existing Auction</div>
       <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Left a room? Enter its Room ID, your previous franchise and the player name you used. Private room: held for you for 10 minutes. Public room: AI plays your team while you are away; for 5 minutes only you can take it back, after that another player may take the seat - you can still return as long as nobody has.</div>
       <div class="mp-row">
@@ -5053,7 +5151,7 @@ init();
       </div>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-section" data-tab="public" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span style="font-weight:700;color:#E8B84B;">Live Public Rooms</span>
         <button class="mp-btn secondary" style="padding:3px 10px;font-size:12px;" onclick="refreshPublicRooms()">↻ Refresh</button>
@@ -5150,7 +5248,7 @@ init();
   }
 
   window.openMpModal = function() {
-    document.getElementById('mp-modal-overlay').style.display = 'flex';
+    if (typeof setHomeMode === 'function') setHomeMode('multi');
     document.getElementById('mp-error-msg').textContent = '';
     const saved = readMpSession();
     const rejoinIdEl = document.getElementById('mp-rejoin-id');
@@ -5162,7 +5260,7 @@ init();
     refreshPublicRooms();
   };
   window.closeMpModal = function() {
-    document.getElementById('mp-modal-overlay').style.display = 'none';
+    if (typeof setHomeMode === 'function') setHomeMode('solo');
   };
   window.refreshPublicRooms = function() {
     socket.emit('list_public_rooms');
@@ -5610,6 +5708,7 @@ init();
       timerVal.textContent = payload.timer_seconds;
     }
 
+    document.body.classList.toggle('in-room', !!window.mpState.active);
     window.mpState.seatInfo = {};
     (payload.participants || []).forEach(p => {
       if (p.team) window.mpState.seatInfo[p.team] = {
