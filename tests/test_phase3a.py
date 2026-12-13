@@ -63,7 +63,7 @@ def test_create_room_modes_and_legacy_default(A):
     c2.emit("create_room", {"name": "H2", "team": "MI", "mode": "mega"})
     p_mega = [e["args"][0] for e in c2.get_received() if e["name"] == "room_joined"][0]
     assert p_mega["auction_mode"] == "mega"
-    assert p_mega["auction"]["players_remaining"] == 574
+    assert p_mega["auction"]["players_remaining"] == 620
     assert p_mega["retention"] is None
 
     # Mini
@@ -162,6 +162,11 @@ def test_host_transfer_updates_user_team(A):
     c1, c2, rid, sid1, sid2 = _create_two_player_mini_room(A, "CSK", "KKR", "mini")
     try:
         c1.disconnect()
+        with A.rooms_lock:
+            for p in A.rooms[rid]["participants"].values():
+                if not p.get("connected"):
+                    p["disconnected_at"] = 0
+            A._prune_disconnected_locked()
         updates_c2 = [e["args"][0] for e in c2.get_received() if e["name"] == "room_state_update"]
         assert updates_c2[-1]["host_sid"] == sid2
         with A.rooms_lock:

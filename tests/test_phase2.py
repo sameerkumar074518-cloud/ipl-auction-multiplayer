@@ -45,6 +45,18 @@ def A():
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         mod.client = None  # keep tests offline and fast
+        _cid = "test-phase2-client"
+        mod.SOLO_GAMES[_cid] = {
+            "game_state": mod.default_game_state,
+            "holder": mod.SOLO_HOLDER,
+            "last_seen": 1e12,
+        }
+        _orig_tc = mod.app.test_client
+        def _tc(*a, **kw):
+            c = _orig_tc(*a, **kw)
+            c.set_cookie("ipl_client_id", _cid)
+            return c
+        mod.app.test_client = _tc
         return mod
     finally:
         os.chdir(old)
@@ -99,7 +111,7 @@ def test_legacy_and_mega_modes_remain_intact(A):
     assert mega["teams"]["CSK"]["budget"] == 12000
     assert mega["teams"]["CSK"]["squad"] == []
     assert mega["rtm_cards_available"] == {t: 6 for t in mega["teams"]}
-    assert len(mega["players_pool"]) == 574
+    assert len(mega["players_pool"]) == 620
 
 
 # 3. Mini initialization

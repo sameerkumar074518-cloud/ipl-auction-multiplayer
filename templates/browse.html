@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse Public Rooms | [SITE NAME]</title>
+  <script>(function(){var t='light';try{var v=localStorage.getItem('ipl_theme');if(v==='dark'||v==='light')t=v;}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
+  <style>
+    :root, :root[data-theme="light"] { --bg:#f8fafc; --card:#ffffff; --text:#0f172a; --dim:#475569; --border:#e2e8f0; }
+    :root[data-theme="dark"] { --bg:#080d1a; --card:#0e1628; --text:#f8fafc; --dim:#94a3b8; --border:#1e293b; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:800px; margin:0 auto; padding:20px 16px 48px; display:flex; flex-direction:column; gap:16px; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .btn { min-height:44px; padding:10px 16px; border-radius:12px; border:1px solid var(--border); background:var(--card); color:var(--text); font-weight:700; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; }
+    .btn-cta { background:#ea580c; color:#fff; border:none; }
+    .room-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .chips { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--dim); margin-top:4px; }
+    .chip { padding:3px 9px; border-radius:999px; border:1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a class="btn" href="/">← Home</a>
+      <h1 style="margin:0;font-size:22px;">Public Rooms</h1>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="loadRooms()">↻ Refresh</button>
+        <button class="btn btn-cta" onclick="quickMatch()">⚡ Quick match</button>
+      </div>
+    </div>
+    <div id="roomsList">Loading rooms...</div>
+  </div>
+  <script>
+    async function loadRooms() {
+      const r = await fetch('/api/public_rooms');
+      const d = await r.json();
+      const el = document.getElementById('roomsList');
+      if (!d.rooms || !d.rooms.length) {
+        el.innerHTML = '<div class="room-card">No public rooms open right now. Click Quick match to start one!</div>';
+        return;
+      }
+      el.innerHTML = d.rooms.map(rm => `
+        <div class="room-card">
+          <div>
+            <strong>${rm.has_password ? '🔒 ' : ''}${rm.name}</strong>
+            <div class="chips">
+              <span class="chip">${rm.mode}</span>
+              <span class="chip">${rm.human_count} human · ${rm.ai_count} AI</span>
+              <span class="chip">${rm.status === 'live' ? '🔴 Live' : '⏳ Waiting'}</span>
+            </div>
+          </div>
+          <a class="btn btn-cta" href="/?room=${encodeURIComponent(rm.room_id)}">Join</a>
+        </div>
+      `).join('');
+    }
+    async function quickMatch() {
+      const r = await fetch('/api/quick_match', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mode:'mega'}) });
+      const d = await r.json();
+      if (d.room_id) window.location.href = '/?room=' + encodeURIComponent(d.room_id);
+    }
+    loadRooms();
+    setInterval(loadRooms, 5000);
+  </script>
+</body>
+</html>

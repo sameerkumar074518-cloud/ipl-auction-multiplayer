@@ -666,3 +666,8 @@ Contributions are welcome! If you'd like to contribute, please follow these step
 - Host picks 5s or 10s per bid; the server owns the deadline (rooms and solo). Accepted bids reset it; at zero the player is SOLD to the top bidder or UNSOLD.
 - All bids (human and AI) go through `apply_bid_locked()`; AI uses per-franchise profiles (`STYLE_PROFILES`) on top of the existing valuation engine.
 - `AUCTION_TIMER_BYPASS=1` (tests only) lets headless scripts finalize/poll without real-time waits.
+
+## Environment Variables
+
+- `SECRET_KEY`: Flask session/SocketIO signing key. Uses a development default locally; **must be set** when `FLASK_ENV=production` (app refuses to start with the default key in production).
+- `CORS_ALLOWED_ORIGINS`: Comma-separated list of allowed origins for SocketIO (defaults to `*` for local development).

@@ -42,7 +42,20 @@ def _load(name, folder):
 
 @pytest.fixture(scope="module")
 def A():
-    return _load("app_new", PROJECT)
+    mod = _load("app_new", PROJECT)
+    _cid = "test-phase1-client"
+    mod.SOLO_GAMES[_cid] = {
+        "game_state": mod.default_game_state,
+        "holder": mod.SOLO_HOLDER,
+        "last_seen": 1e12,
+    }
+    _orig_tc = mod.app.test_client
+    def _tc_with_cookie(*a, **kw):
+        c = _orig_tc(*a, **kw)
+        c.set_cookie("ipl_client_id", _cid)
+        return c
+    mod.app.test_client = _tc_with_cookie
+    return mod
 
 @pytest.fixture(scope="module")
 def P():
@@ -83,6 +96,15 @@ def run_auction(m, seed, max_players, rcb_bids=True):
     """Headless AI auction (user team RCB). Returns the final team table."""
     random.seed(seed)
     rng = random.Random(seed + 1)
+    _orig_bypass = getattr(m, "TIMER_BYPASS", False)
+    m.TIMER_BYPASS = True
+    try:
+        return _run_auction_inner(m, seed, max_players, rcb_bids, rng)
+    finally:
+        m.TIMER_BYPASS = _orig_bypass
+
+
+def _run_auction_inner(m, seed, max_players, rcb_bids, rng):
     c = m.app.test_client()
     quiet(c.post, "/api/reset", **({"json": {"mode": "mega"}} if getattr(m, "AUCTION_MODES", None) and m.game_state.get("auction_mode") == "mega" else {}))
     c.post("/api/set_team", json={"team": "RCB"})
@@ -190,7 +212,7 @@ def test_mega_state_shape(A):
     assert g["rtm_cards_available"] == {t: 6 for t in g["teams"]}
     assert g["rtm_used_capped"] == {t: 0 for t in g["teams"]} and g["rtm_used_uncapped"] == {t: 0 for t in g["teams"]}
     ids = [p["id"] for p in g["players_pool"]]
-    assert len(ids) == 574 and len(set(ids)) == 574
+    assert len(ids) == 620 and len(set(ids)) == 620
     assert g["players_pool"] is not A.PLAYERS_POOL_MASTER
 
 def test_mega_teams_do_not_share_squad_lists(A):
@@ -213,24 +235,27 @@ def test_mega_pool_ignores_retained_filter_but_legacy_applies_it(A, monkeypatch)
     assert name in [p["name"] for p in A.build_mega_player_pool()]
 
 def test_supplementary_hook_default_empty_and_validated(A, monkeypatch):
-    assert A.load_supplementary_players() == []
+    assert len(A.load_supplementary_players()) == 46
     good = pl(A, id=9001, name="Supp Star")
     monkeypatch.setattr(A, "load_supplementary_players", lambda: [good])
     pool = A.build_mega_player_pool()
-    assert len(pool) == 575 and pool[-1]["name"] == "Supp Star"
+    assert len(pool) == 575 and any(p["name"] == "Supp Star" for p in pool)
     bad = dict(good); bad.pop("age")
     monkeypatch.setattr(A, "load_supplementary_players", lambda: [bad])
     with pytest.raises(ValueError): A.build_mega_player_pool()
-    dup = pl(A, id=9002, name=A.load_players(skip_retained=False)[0]["name"])
+    first_csv = A.load_players(skip_retained=False)[0]
+    dup_name = first_csv["name"]
+    dup = pl(A, id=9002, name=dup_name, country=first_csv["country"])
     monkeypatch.setattr(A, "load_supplementary_players", lambda: [dup])
-    with pytest.raises(ValueError): A.build_mega_player_pool()
+    pool_dup = A.build_mega_player_pool()
+    assert sum(1 for p in pool_dup if p["name"] == dup_name) == 1
 
 def test_reset_mega_via_api_keeps_human_teams(A):
     reset(A, "legacy"); A.game_state["_human_teams"].update({"MI", "CSK"}); A.game_state["user_team"] = "MI"
     reset(A, "mega")
     g = A.game_state
     assert g["auction_mode"] == "mega" and g["_human_teams"] == {"MI", "CSK"} and g["user_team"] == "MI"
-    assert g["teams"]["RCB"]["budget"] == 12000 and len(g["players_pool"]) == 574
+    assert g["teams"]["RCB"]["budget"] == 12000 and len(g["players_pool"]) == 620
     reset(A)                                  # no body: stays in the room's current mode
     assert A.game_state["auction_mode"] == "mega"
     reset(A, "legacy")

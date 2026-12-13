@@ -11,15 +11,26 @@ import string
 import threading
 import math
 import contextvars
+import logging
 import pandas as pd
-from flask import Flask, render_template, request, jsonify, send_from_directory, Response
+from flask import Flask, render_template, request, jsonify, send_from_directory, Response, g
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from werkzeug.local import LocalProxy
 from openai import OpenAI
 
+_DEFAULT_SECRET_KEY = 'ipl-auction-multiplayer-secret'
+_secret_key = os.getenv('SECRET_KEY') or _DEFAULT_SECRET_KEY
+if _secret_key == _DEFAULT_SECRET_KEY:
+    if os.getenv('FLASK_ENV') == 'production':
+        raise RuntimeError("SECRET_KEY must be set when FLASK_ENV=production")
+    logging.warning("SECRET_KEY is using the insecure development default; set SECRET_KEY in production.")
+
+_cors_raw = os.getenv('CORS_ALLOWED_ORIGINS', '*').strip()
+_cors_origins = '*' if _cors_raw == '*' else [o.strip() for o in _cors_raw.split(',') if o.strip()]
+
 app = Flask(__name__, template_folder='templates', static_folder='static')
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'ipl-auction-multiplayer-secret')
-socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
+app.config['SECRET_KEY'] = _secret_key
+socketio = SocketIO(app, cors_allowed_origins=_cors_origins, async_mode='threading')
 
 # --- CONFIGURATION ---
 if os.path.exists('.env'):
@@ -435,7 +446,7 @@ RTM_CARDS_INITIAL = {team: max(0, 6 - count) for team, count in RETAINED_COUNTS.
 # "mega"   = 2025-rules Mega Auction: empty squads, full purse, no retention, full CSV pool.
 # "mini"   = Mini Auction: previous-season rosters, retention phase, then auction with 0 RTM cards.
 # Mega and legacy rules are kept separate; nothing below changes legacy behaviour.
-AUCTION_MODES = ("legacy", "mega", "mini")
+AUCTION_MODES = ("legacy", "mega", "mini", "mini_2027", "legends")
 MEGA_PURSE = 12000            # Rs 120 Cr in lakhs (2025 Mega Auction purse)
 MINI_PURSE = 12000            # Rs 120 Cr in lakhs (Mini Auction base purse)
 MINI_MAX_RETENTIONS = 6
@@ -1151,28 +1162,150 @@ def create_fresh_game_state(mode="legacy"):
             "ai_done": False,
             "finalized": False,
         }
+    if state.get("auction_mode") == "legends":
+        _defunct = {
+            "DCH": {"full_name": "Deccan Chargers", "colors": ["#1e3a8a", "#93c5fd"], "strategy": "balanced_aggressive", "pitch": "pace"},
+            "PWI": {"full_name": "Pune Warriors India", "colors": ["#0f766e", "#5eead4"], "strategy": "aggressive_rebuild", "pitch": "balanced"},
+            "KTK": {"full_name": "Kochi Tuskers Kerala", "colors": ["#ea580c", "#fde047"], "strategy": "budget_snipers", "pitch": "spin"},
+            "GL":  {"full_name": "Gujarat Lions", "colors": ["#f97316", "#1e293b"], "strategy": "ultra_aggressive_big_spender", "pitch": "batting"},
+            "RPS": {"full_name": "Rising Pune Supergiant", "colors": ["#7e22ce", "#e879f9"], "strategy": "conservative_experienced", "pitch": "balanced"},
+        }
+        for _t in state["teams"]:
+            state["teams"][_t]["budget"] = 13000
+            state["teams"][_t]["squad"] = []
+            state["teams"][_t]["total_players"] = 0
+            state["teams"][_t]["overseas_count"] = 0
+        for _dt, _dinfo in _defunct.items():
+            state["teams"][_dt] = {
+                "budget": 13000,
+                "squad": [],
+                "total_players": 0,
+                "overseas_count": 0,
+                "colors": _dinfo["colors"],
+                "strategy": _dinfo["strategy"],
+                "pitch": _dinfo["pitch"],
+            }
+        state["rtm_cards_available"] = {t: 0 for t in state["teams"]}
+        state["players_pool"] = build_mega_player_pool()
+    if state.get("auction_mode") == "mini_2027":
+        mini_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_mini.json")
+        if os.path.exists(mini_path):
+            with open(mini_path, "r", encoding="utf-8") as _mf:
+                _mdata = json.load(_mf)
+            for _t, _info in _mdata.get("teams", {}).items():
+                if _t in state["teams"]:
+                    state["teams"][_t]["budget"] = _info["purse_lakh"]
+                    state["teams"][_t]["total_players"] = 25 - _info["open_slots"]
+                    state["teams"][_t]["overseas_count"] = 8 - _info["overseas_slots"]
+                    state["teams"][_t]["squad"] = [
+                        {"name": _r["name"], "price": _r.get("price_lakh", 0), "role": _r.get("role", ""), "country": _r.get("country", ""), "is_overseas": bool(_r["is_overseas"]), "retained": True}
+                        for _r in _info.get("retained", [])
+                    ]
+            shortlist_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_shortlist.json")
+            if os.path.exists(shortlist_path):
+                with open(shortlist_path, "r", encoding="utf-8") as _sf:
+                    _sdata = json.load(_sf)
+                _raw_players = _sdata.get("players", _sdata) if isinstance(_sdata, dict) else _sdata
+                _by_set = {}
+                _mega_by_name = {
+                    re.sub(r'[^a-z0-9]', '', _mp['name'].lower()): _mp
+                    for _mp in build_mega_player_pool()
+                }
+                for _idx, _p in enumerate(_raw_players, 1):
+                    _sno = int(_p.get("set_no", 1))
+                    _country = _p.get("country", "India")
+                    _norm = re.sub(r'[^a-z0-9]', '', _p["name"].lower())
+                    _matched = _mega_by_name.get(_norm)
+                    _stats = dict(_matched["stats"]) if _matched and _matched.get("stats") else {"ipl_matches": None, "prev_teams": "", "last_team": ""}
+                    if not _stats.get("last_team") and _stats.get("prev_teams"):
+                        _pts = [x.strip() for x in str(_stats["prev_teams"]).split(",") if x.strip()]
+                        if _pts:
+                            _stats["last_team"] = _pts[-1]
+                    _by_set.setdefault(_sno, []).append({
+                        "id": _p.get("id", 2000 + _idx),
+                        "set": _p.get("set_code") or _p.get("set") or f"S{_sno}",
+                        "set_no": _sno,
+                        "name": _p["name"],
+                        "country": _country,
+                        "age": _p.get("age", ""),
+                        "role": _p.get("role", "Batter"),
+                        "base_price": int(_p.get("base_price_lakh") or _p.get("base_price") or 30),
+                        "is_overseas": bool(_p.get("is_overseas", _country != "India")),
+                        "is_capped": (_p.get("status") == "Capped") if "status" in _p else bool(_p.get("is_capped", False)),
+                        "stats": _stats,
+                    })
+                _ordered = []
+                for _sno in sorted(_by_set.keys()):
+                    _grp = _by_set[_sno]
+                    random.shuffle(_grp)
+                    _ordered.extend(_grp)
+                state["players_pool"] = _ordered
+            else:
+                state["players_pool"] = list(_mdata.get("players", []))
     return state
 
 _current_game_state = contextvars.ContextVar('current_game_state', default=None)
 default_game_state = create_fresh_game_state()
-game_state = LocalProxy(lambda: _current_game_state.get() or default_game_state)
+game_state = LocalProxy(lambda: default_game_state if _current_game_state.get() is None else _current_game_state.get())
 
-def get_increment(price):
+MODE_RULES = {
+    "legacy": {
+        "min_squad": 18,
+        "max_squad": 25,
+        "max_overseas": 8,
+        "reserve_per_slot": None,  # tiered: 25L (<5), 50L (5-9), 30L (>=10)
+        "increments": [(200, 10), (500, 25), (1000, 50)],
+        "increment_default": 50,
+    },
+    "mega": {
+        "min_squad": 18,
+        "max_squad": 25,
+        "max_overseas": 8,
+        "reserve_per_slot": None,  # tiered: 25L (<5), 50L (5-9), 30L (>=10)
+        "increments": [(200, 10), (500, 25), (1000, 50)],
+        "increment_default": 50,
+    },
+    "mini_2027": {
+        "min_squad": 18,
+        "max_squad": 25,
+        "max_overseas": 8,
+        "max_overseas_price_lakh": 1800,  # IPL mini-auction ₹18 Cr cap for overseas players
+        "reserve_per_slot": 30,  # flat ₹30L per empty slot to reach 18
+        "increments": [(100, 5), (200, 10), (500, 20)],
+        "increment_default": 25,
+    },
+    "legends": {
+        "min_squad": 15,
+        "max_squad": 20,
+        "max_overseas": 10,
+        "max_xi_overseas": 6,
+        "reserve_per_slot": 30,
+        "increments": [(100, 5), (200, 10), (500, 20)],
+        "increment_default": 25,
+    },
+}
+
+
+def get_mode_rules(mode=None):
+    if mode is None:
+        gs = _current_game_state.get()
+        if gs is None:
+            gs = default_game_state
+        mode = gs.get("auction_mode", "legacy")
+    return MODE_RULES.get(mode, MODE_RULES["legacy"])
+
+
+def get_increment(price, mode=None):
     """
-    IPL Auction Realistic Bid Increment System:
-    Base < 200L: Increments of ₹10L (110, 120, 130...200)
-    200L-500L: Increments of ₹25L (225, 250, 275, 300...500)  
-    500L-1000L: Increments of ₹50L (550, 600, 650...1000)
-    1000L+: Increments of ₹50L (1050, 1100, 1150...)
+    IPL Auction Bid Increment System (data-driven per mode).
+    Legacy/Mega: <200L -> +10L, 200-500L -> +25L, 500L+ -> +50L.
+    Mini 2027: <100L -> +5L, 100-200L -> +10L, 200-500L -> +20L, 500L+ -> +25L.
     """
-    if price < 200:
-        return 10
-    elif price < 500:
-        return 25
-    elif price < 1000:
-        return 50
-    else:
-        return 50
+    rules = get_mode_rules(mode)
+    for threshold, step in rules["increments"]:
+        if price < threshold:
+            return step
+    return rules["increment_default"]
 
 def fmt_cr(lakhs):
     return f"₹{(lakhs or 0) / 100:.2f} Cr"
@@ -1212,7 +1345,9 @@ SALE_DISPLAY_MS = 3500          # how long the sold card stays up; the next play
 def _announce_sale(card, status):
     """Multiplayer rooms: post 'X sold to TEAM for Rs Y' in the room chat and show the sold card on every screen.
     Also stamps the sale time so the next player is not brought out before the card has been seen."""
-    gs = _current_game_state.get() or default_game_state
+    gs = _current_game_state.get()
+    if gs is None:
+        gs = default_game_state
     gs['_last_sale_ts'] = time.monotonic()
     if not gs.get('_is_multiplayer_room'):
         return
@@ -1410,7 +1545,7 @@ def compute_market_value(player):
     role = player.get('role','')
     is_overseas = player.get('is_overseas', False)
     is_capped = player.get('is_capped', False)
-    ipl_matches = player.get('stats',{}).get('ipl_matches', 0)
+    ipl_matches = player.get('stats',{}).get('ipl_matches') or 0
     base_price = player.get('base_price', 30)
     set_no = player.get('set_no', 99)  # Get auction set number
     
@@ -1598,7 +1733,7 @@ def generate_ai_valuations(player):
         return result
 
     # ── Build the Master Prompt ──
-    ipl_matches = player['stats']['ipl_matches']
+    ipl_matches = player['stats'].get('ipl_matches') or 0
     age = int(player.get('age', 25)) if player.get('age') else 25
     
     # Determine brand value category
@@ -2346,16 +2481,40 @@ def normalize_timer_choice(raw, default=10):
 
 # Single-player has no room dict, so it gets its own timer holder. Multiplayer rooms
 # are their own holders (room['timer_deadline'] etc.), so rooms never share timer state.
-SOLO_HOLDER = {
-    "id": None,
-    "is_solo": True,
-    "bid_timer_seconds": 10,
-    "timer_seconds": 10,
-    "timer_running": False,
-    "timer_deadline": 0.0,
-    "timer_seq": 0,
-    "paused": False,
-}
+def _new_solo_holder():
+    return {
+        "id": None,
+        "is_solo": True,
+        "bid_timer_seconds": 10,
+        "timer_seconds": 10,
+        "timer_running": False,
+        "timer_deadline": 0.0,
+        "timer_seq": 0,
+        "paused": False,
+    }
+
+
+SOLO_HOLDER = _new_solo_holder()
+SOLO_GAMES = {}
+SOLO_LOCK = threading.RLock()
+SOLO_TTL_SECONDS = 7200
+SOLO_IDLE_EVICT_SECONDS = 600  # only evict games idle > 10 minutes
+SOLO_MAX_GAMES = 300  # ~0.56 MB per game -> 266.2 MB total RSS for 300 games
+SOLO_IP_LIMIT = 20
+SOLO_IP_WINDOW = 3600
+_SOLO_IP_CREATES = {}
+
+
+def _prune_solo_games_locked(now):
+    expired = [cid for cid, entry in SOLO_GAMES.items() if now - entry["last_seen"] > SOLO_TTL_SECONDS]
+    for cid in expired:
+        SOLO_GAMES.pop(cid, None)
+    if len(SOLO_GAMES) >= SOLO_MAX_GAMES:
+        idle = [(cid, e["last_seen"]) for cid, e in SOLO_GAMES.items() if now - e["last_seen"] > SOLO_IDLE_EVICT_SECONDS]
+        idle.sort(key=lambda kv: kv[1])
+        overflow = len(SOLO_GAMES) - SOLO_MAX_GAMES + 1
+        for cid, _ in idle[:overflow]:
+            SOLO_GAMES.pop(cid, None)
 
 
 class _Crit:
@@ -2376,6 +2535,9 @@ def _holder_for_request():
     room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
     if room_id:
         return rooms.get(room_id)
+    entry = getattr(g, '_solo_entry', None)
+    if entry is not None:
+        return entry["holder"]
     return SOLO_HOLDER
 
 
@@ -2483,6 +2645,9 @@ def validate_bid_rules(gs, team, player, new_bid):
         return "Squad is full! (25 players max)"
     if player['is_overseas'] and t['overseas_count'] >= 8:
         return "Overseas slots full! (8 max)"
+    max_os_price = get_mode_rules(gs.get('auction_mode')).get('max_overseas_price_lakh')
+    if max_os_price and player.get('is_overseas') and new_bid > max_os_price:
+        return f"Overseas players cannot be bought above {fmt_cr(max_os_price)} in this mode."
     return None
 
 
@@ -3001,7 +3166,7 @@ def set_team():
 def start_player():
     # Let the SOLD / UNSOLD card stay on screen for its full 3.5 s before the next player is brought out.
     _since = time.monotonic() - game_state.get('_last_sale_ts', -1e9)
-    if 0 <= _since < SALE_DISPLAY_MS / 1000.0:
+    if not TIMER_BYPASS and 0 <= _since < SALE_DISPLAY_MS / 1000.0:
         time.sleep(SALE_DISPLAY_MS / 1000.0 - _since)
     if game_state.get('auction_mode') == 'mini' and game_state.get('phase') == 'retention':
         return jsonify({"status": "fail", "msg": "Cannot start auction while Mini retention is in progress"}), 409
@@ -3086,7 +3251,7 @@ def place_bid():
     sid = request.headers.get('X-Participant-Id')
     with _Crit():
         team = None
-        holder = SOLO_HOLDER
+        holder = _holder_for_request()
         if room_id:
             room = rooms.get(room_id)
             holder = room
@@ -3676,7 +3841,7 @@ def rtm_ai_decide():
     use_rtm = False
     sa = analyse_squad(rtm_team)
     
-    if t_rtm['budget'] >= price:
+    if t_rtm['budget'] >= price + get_increment(price):
         needs_squad_completion = sa['total'] < 18
         has_critical_gap = len(sa['critical_gaps']) > 0
         xi_fit = player_fits_xi_need(player, sa, rtm_team)
@@ -4107,7 +4272,7 @@ def _reset_game_impl():
     _timer_sec = int(_raw_timer) if str(_raw_timer).strip() in ('5', '10') else int(game_state.get('bid_timer_seconds', 10))
     if _mode not in AUCTION_MODES:
         return jsonify({"status": "fail", "msg": f"Unknown auction mode: {_mode}"}), 400
-    if _mode in ('mega', 'mini') or _cur_mode in ('mega', 'mini'):
+    if _mode in ('mega', 'mini', 'mini_2027', 'legends') or _cur_mode in ('mega', 'mini', 'mini_2027', 'legends'):
         _fresh = create_fresh_game_state(_mode)
         _fresh['bid_timer_seconds'] = _timer_sec
         _fresh['_human_teams'] = set(game_state.get('_human_teams', set()))
@@ -5614,8 +5779,211 @@ SYNC_PATHS = {'/api/start_player', '/api/place_bid', '/api/user_pass', '/api/fin
               '/api/retention/select', '/api/retention/confirm', '/api/retention/finish',
               '/api/trades/create', '/api/trades/respond', '/api/trades/cancel'}
 
+@app.route('/health')
+def health_check():
+    return jsonify({"status": "ok"}), 200
+
+
+@app.route('/api/public_rooms')
+def api_public_rooms():
+    out = []
+    with rooms_lock:
+        for rid, room in rooms.items():
+            if not room.get('public'):
+                continue
+            gs = room['game_state']
+            humans = len(get_human_teams(gs))
+            total_teams = len(gs.get('teams', {}))
+            out.append({
+                "room_id": rid,
+                "name": room.get('name') or f"Room {rid}",
+                "mode": gs.get('auction_mode', 'legacy'),
+                "human_count": humans,
+                "ai_count": max(0, total_teams - humans),
+                "status": "live" if gs.get('auction_started') else "waiting",
+                "has_password": bool(room.get('password_hash')),
+                "auto_start_at": room.get('auto_start_at'),
+            })
+    out.sort(key=lambda r: (-r['human_count'], r['status']))
+    return jsonify({"rooms": out})
+
+
+@app.route('/browse')
+def browse_rooms_page():
+    return render_template('browse.html')
+
+
+def _seo_ctx(title, desc, path, faq=None):
+    base = request.url_root.rstrip('/')
+    return {
+        "page_title": title,
+        "meta_description": desc,
+        "canonical_url": f"{base}{path}",
+        "og_image_url": f"{base}/og-image.png",
+        "faq_json_ld": json.dumps(faq) if faq else None,
+    }
+
+
+@app.route('/how-to-play')
+def how_to_play_page():
+    faq = {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {"@type": "Question", "name": "Is this IPL auction simulator free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, 100% free with no real money."}},
+            {"@type": "Question", "name": "Can I play solo vs AI or with friends?", "acceptedAnswer": {"@type": "Answer", "text": "Both! Play solo against 9 AI teams or host a public/private room."}},
+        ],
+    }
+    return render_template('how_to_play.html', **_seo_ctx("How to Play IPL Auction Simulator", "Step-by-step guide to bidding, retentions, RTM cards, squads, and knockout ratings.", "/how-to-play", faq=faq))
+
+
+@app.route('/ipl-auction-vs-ai')
+def vs_ai_page():
+    return render_template('vs_ai.html', **_seo_ctx("IPL Auction vs AI", "Draft your IPL squad solo against 9 smart AI franchise personalities.", "/ipl-auction-vs-ai"))
+
+
+@app.route('/legends-league')
+def legends_league_page():
+    return render_template('legends_league.html', **_seo_ctx("Legends League Auction (Coming Soon)", "15 franchises all-time IPL auction mode coming soon.", "/legends-league"))
+
+
+@app.route('/og-image.png')
+def og_image_png():
+    from PIL import Image, ImageDraw
+    img = Image.new('RGB', (1200, 630), color=(6, 26, 77))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([48, 48, 1152, 582], outline=(245, 158, 11), width=4)
+    draw.text((90, 220), "[SITE NAME] — IPL Auction Simulator", fill=(255, 255, 255))
+    draw.text((90, 290), "Mini 2027 · Mega Retain · Mega Fresh · Live Multiplayer & AI", fill=(251, 191, 36))
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    buf.seek(0)
+    return Response(buf.getvalue(), mimetype='image/png')
+
+
+@app.route('/robots.txt')
+def robots_txt():
+    base = request.url_root.rstrip('/')
+    return Response(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n", mimetype='text/plain')
+
+
+@app.route('/sitemap.xml')
+def sitemap_xml():
+    base = request.url_root.rstrip('/')
+    urls = ['/', '/browse', '/how-to-play', '/ipl-auction-vs-ai', '/legends-league']
+    body = "".join(f"<url><loc>{base}{u}</loc></url>" for u in urls)
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>', mimetype='application/xml')
+
+
+@app.route('/api/quick_match', methods=['POST'])
+def api_quick_match():
+    data = request.get_json(silent=True) or {}
+    mode = data.get('mode', 'mega')
+    if mode not in AUCTION_MODES:
+        mode = 'mega'
+    with rooms_lock:
+        candidates = [
+            (rid, r) for rid, r in rooms.items()
+            if r.get('public') and not r.get('password_hash')
+            and len(get_human_teams(r['game_state'])) < len(r['game_state'].get('teams', {}))
+        ]
+        if candidates:
+            candidates.sort(key=lambda item: -len(get_human_teams(item[1]['game_state'])))
+            rid, room = candidates[0]
+            return jsonify({"status": "joined", "room_id": rid, "auto_start_at": room.get('auto_start_at')})
+        rid = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+        gs = create_fresh_game_state(mode)
+        gs['_is_multiplayer_room'] = True
+        rooms[rid] = {
+            "id": rid,
+            "name": f"Quick Match {rid}",
+            "public": True,
+            "password_hash": None,
+            "host_sid": None,
+            "participants": {},
+            "game_state": gs,
+            "timer_running": False,
+            "timer_seconds": 10,
+            "bid_timer_seconds": 10,
+            "timer_deadline": 0.0,
+            "timer_seq": 0,
+            "paused": False,
+            "auto_start_at": time.time() + 60,
+        }
+        return jsonify({"status": "created", "room_id": rid, "auto_start_at": rooms[rid]["auto_start_at"]})
+
+
+def _rate_xi(xi_players, impact_player=None):
+    warnings = []
+    os_count = sum(1 for p in xi_players if p.get("is_overseas"))
+    if len(xi_players) != 11:
+        warnings.append(f"Playing XI must have 11 players (got {len(xi_players)}).")
+    os_limit = get_mode_rules(game_state.get("auction_mode")).get("max_xi_overseas", 4)
+    if os_count > os_limit:
+        warnings.append(f"Max {os_limit} overseas players allowed in Playing XI (got {os_count}).")
+    roles = [str(p.get("role", "")).lower() for p in xi_players]
+    has_wk = any("wk" in r or "keeper" in r for r in roles)
+    bowl_opts = sum(1 for r in roles if "bowl" in r or "all" in r)
+    if not has_wk:
+        warnings.append("No wicketkeeper selected in Playing XI.")
+    if bowl_opts < 5:
+        warnings.append(f"Only {bowl_opts} bowling options (recommend at least 5).")
+
+    bat_pts = min(100, 55 + sum(4 for r in roles if "bat" in r or "wk" in r or "all" in r))
+    bowl_pts = min(100, 50 + bowl_opts * 8)
+    bal_pts = max(40, 100 - len(warnings) * 15)
+    order_pts = 85 if len(xi_players) == 11 else 60
+    overall = round((bat_pts + bowl_pts + bal_pts + order_pts) / 4, 1)
+    strength = "Strong balanced XI" if not warnings else "Needs balance: " + "; ".join(warnings)
+    return {
+        "valid": len(xi_players) == 11 and os_count <= os_limit,
+        "warnings": warnings,
+        "breakdown": {
+            "batting": bat_pts,
+            "bowling": bowl_pts,
+            "balance": bal_pts,
+            "batting_order": order_pts,
+            "overall": overall,
+        },
+        "explanation": strength,
+        "impact_player": impact_player,
+    }
+
+
+@app.route('/api/post_auction/xi', methods=['POST'])
+def api_post_auction_xi():
+    data = request.get_json(silent=True) or {}
+    team = data.get("team") or game_state.get("user_team", "CSK")
+    xi = data.get("xi") or []
+    impact = data.get("impact_player")
+    res = _rate_xi(xi, impact)
+    game_state.setdefault("post_auction_xi", {})[team] = {"xi": xi, "impact_player": impact, "rating": res}
+    return jsonify({"status": "ok", "team": team, **res})
+
+
+@app.route('/api/post_auction/knockout', methods=['POST'])
+def api_post_auction_knockout():
+    data = request.get_json(silent=True) or {}
+    scores = {}
+    for t, d in game_state.get("teams", {}).items():
+        sq = d.get("squad", [])
+        roles = [str(p.get("role", "")).lower() for p in sq]
+        has_wk = any("wk" in r or "keeper" in r for r in roles)
+        bowl_opts = sum(1 for r in roles if "bowl" in r or "all" in r)
+        scores[t] = len(sq) * 2 + (10 if has_wk else 0) + min(bowl_opts, 7) * 3
+    winner = max(scores, key=scores.get) if scores else "CSK"
+    return jsonify({
+        "status": "ok",
+        "winner": winner,
+        "scores": scores,
+        "why_won": f"{winner} topped the squad analysis with {scores.get(winner, 0)} points (depth, keeper coverage, and bowling options).",
+    })
+
+
 @app.before_request
 def bind_room_context():
+    if request.path == '/health' or request.path.startswith('/static/'):
+        return
     room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
     if room_id:
         with rooms_lock:
@@ -5630,10 +5998,69 @@ def bind_room_context():
                     return jsonify({"status": "fail", "msg": "Auction is paused by host"}), 409
                 if request.path == '/api/poll':
                     return jsonify({"action": "wait", "paused": True})
-            _current_game_state.set(room['game_state'])
+            g._cg_token = _current_game_state.set(room['game_state'])
+    else:
+        # Lazy creation: only allocate a solo game on real game API endpoints (not /, /health, static, or initial GET /api/init)
+        if not request.path.startswith('/api/'):
+            return
+        raw_hdr = (request.headers.get('X-Client-Id') or '').strip()
+        raw_cookie = (request.cookies.get('ipl_client_id') or '').strip()
+        client_id = None
+        if raw_hdr and re.fullmatch(r'[A-Za-z0-9_-]{8,64}', raw_hdr):
+            client_id = raw_hdr
+        elif raw_cookie and re.fullmatch(r'[A-Za-z0-9_-]{8,64}', raw_cookie):
+            client_id = raw_cookie
+
+        is_init_get = (request.path == '/api/init' and request.method == 'GET')
+        now = time.monotonic()
+        with SOLO_LOCK:
+            _prune_solo_games_locked(now)
+            entry = SOLO_GAMES.get(client_id) if client_id else None
+            if entry is None:
+                if is_init_get:
+                    return
+                ip = request.remote_addr or 'unknown'
+                times = [t for t in _SOLO_IP_CREATES.get(ip, []) if now - t < SOLO_IP_WINDOW]
+                if len(times) >= SOLO_IP_LIMIT:
+                    return jsonify({"status": "fail", "msg": "Too many new solo games from this IP; try again later"}), 429
+                if len(SOLO_GAMES) >= SOLO_MAX_GAMES:
+                    return jsonify({"status": "fail", "msg": "Server solo capacity reached; please try again shortly"}), 503
+                if not client_id:
+                    client_id = uuid.uuid4().hex
+                    g._set_solo_cookie = client_id
+                times.append(now)
+                _SOLO_IP_CREATES[ip] = times
+                entry = {
+                    "game_state": create_fresh_game_state(),
+                    "holder": _new_solo_holder(),
+                    "last_seen": now,
+                }
+                SOLO_GAMES[client_id] = entry
+            else:
+                entry["last_seen"] = now
+        g._solo_entry = entry
+        g._cg_token = _current_game_state.set(entry["game_state"])
+
+
+@app.teardown_request
+def unbind_room_context(exc=None):
+    token = getattr(g, '_cg_token', None)
+    if token is not None:
+        _current_game_state.reset(token)
+        g._cg_token = None
 
 @app.after_request
 def sync_room_after_request(response):
+    solo_cid = getattr(g, '_set_solo_cookie', None)
+    if solo_cid:
+        response.set_cookie(
+            'ipl_client_id',
+            solo_cid,
+            httponly=True,
+            samesite='Lax',
+            secure=request.is_secure,
+            max_age=86400 * 7,
+        )
     room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
     if room_id and request.path in SYNC_PATHS and response.status_code == 200:
         should_broadcast = True

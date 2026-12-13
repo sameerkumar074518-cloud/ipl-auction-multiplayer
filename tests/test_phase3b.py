@@ -94,9 +94,15 @@ def test_human_join_switch_and_disconnect_updates_ai_and_human_teams(A):
         assert upd["retention"]["teams"]["MI"]["confirmed"] is False
         assert upd["retention"]["teams"]["MI"]["retained_players"] == []
 
-        # P2 disconnects -> MI returns to AI and auto-selects
+        # P2 disconnects -> expire hold timer -> MI returns to AI and auto-selects
         c1.get_received()
         c2.disconnect()
+        with A.rooms_lock:
+            for p in A.rooms[rid]["participants"].values():
+                if not p.get("connected"):
+                    p["disconnected_at"] = 0
+            A._prune_disconnected_locked()
+        A.broadcast_room_state(rid)
         upd2 = [e["args"][0] for e in c1.get_received() if e["name"] == "room_state_update"][-1]
         assert upd2["retention"]["teams"]["MI"]["is_human"] is False
         assert upd2["retention"]["teams"]["MI"]["confirmed"] is True
