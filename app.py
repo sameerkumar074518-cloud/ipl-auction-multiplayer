@@ -5853,7 +5853,7 @@ def og_image_png():
     img = Image.new('RGB', (1200, 630), color=(6, 26, 77))
     draw = ImageDraw.Draw(img)
     draw.rectangle([48, 48, 1152, 582], outline=(245, 158, 11), width=4)
-    draw.text((90, 220), "[SITE NAME] — IPL Auction Simulator", fill=(255, 255, 255))
+    draw.text((90, 220), "IPL Auction — Cricket Auction Simulator", fill=(255, 255, 255))
     draw.text((90, 290), "Mini 2027 · Mega Retain · Mega Fresh · Live Multiplayer & AI", fill=(251, 191, 36))
     buf = io.BytesIO()
     img.save(buf, format='PNG')

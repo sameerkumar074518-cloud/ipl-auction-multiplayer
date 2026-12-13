@@ -1456,6 +1456,18 @@
     .p1-shell { padding-bottom: 84px; }
     .p1-sticky-play { position: sticky; bottom: 10px; z-index: 40; }
   }
+  /* ── LIVE AUCTION STAGE RESTYLE (Horizontal Team Carousel + Wide Center Stage) ── */
+  #auctionUI.visible .main-layout {
+    display: flex !important; flex-direction: column !important; max-width: 1120px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
+  }
+  #auctionUI.visible .left-panel {
+    width: 100% !important; max-width: 100% !important; display: flex !important; flex-direction: row !important;
+    overflow-x: auto !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 16px !important;
+  }
+  #auctionUI.visible .left-panel .team-card { min-width: 155px; flex: 0 0 auto; }
+  #auctionUI.visible .center-stage { width: 100% !important; max-width: 100% !important; }
+  #auctionUI.visible .player-card { border-radius: 18px !important; }
+  #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
 </head>
 <body>
@@ -1468,17 +1480,17 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M14 4l6 6-2 2-6-6 2-2zm-3 3l6 6-7 7H4v-6l7-7z" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round"/>
         </svg>
-        <span id="p1BrandText">[SITE <span class="p1-brand-accent">NAME]</span></span>
+        <span id="p1BrandText">IPL <span class="p1-brand-accent">AUCTION</span></span>
       </div>
       <div class="p1-badges">
-        <span class="p1-pill">IPL 2025–26 Pool</span>
+        <span class="p1-pill">IPL 2027 · 16 Dec 2026</span>
         <button type="button" class="p1-theme-btn" onclick="toggleTheme()" aria-label="Toggle light or dark theme" title="Toggle theme">☀️</button>
       </div>
     </header>
 
     <section class="p1-hero">
       <div class="p1-badges">
-        <span class="p1-pill p1-pill-gold">Next real auction · 16 Dec 2026, Goa</span>
+        <span class="p1-pill p1-pill-gold">Next real auction · 16 Dec 2026</span>
       </div>
       <h1>IPL Cricket Auction Simulator</h1>
       <p>Draft your squad solo against 9 smart AI franchises or host a live multiplayer room with friends—complete with retentions, RTM cards, trades, and knockout ratings.</p>
@@ -1487,7 +1499,7 @@
     <section aria-label="Auction modes">
       <div class="p1-modes" id="p1ModeCards">
         <button type="button" class="p1-mode-card" data-mode="mini_2027" onclick="p1SelectMode('mini_2027', this)">
-          <span class="p1-mode-chip">16 Dec 2026 · Goa</span>
+          <span class="p1-mode-chip">16 Dec 2026 · Mini</span>
           <div class="p1-mode-title">Mini 2027</div>
           <div class="p1-mode-desc">Real retained squads, leftover purses, and the 2027 shortlist.</div>
         </button>
@@ -1615,7 +1627,7 @@
   <button type="button" class="p1-feedback-fab" onclick="alert('Feedback: open an issue or share your thoughts with the host!')">Feedback</button>
 </div>
 <script>
-  window.SITE_NAME = '[SITE NAME]';
+  window.SITE_NAME = 'IPL Auction';
   window._p1Vis = 'public';
   function p1SetTimer(sec) {
     document.getElementById('p1Timer5').classList.toggle('selected', sec === 5);
@@ -5652,6 +5664,18 @@ init();
     .p1-shell { padding-bottom: 84px; }
     .p1-sticky-play { position: sticky; bottom: 10px; z-index: 40; }
   }
+  /* ── LIVE AUCTION STAGE RESTYLE (Horizontal Team Carousel + Wide Center Stage) ── */
+  #auctionUI.visible .main-layout {
+    display: flex !important; flex-direction: column !important; max-width: 1120px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
+  }
+  #auctionUI.visible .left-panel {
+    width: 100% !important; max-width: 100% !important; display: flex !important; flex-direction: row !important;
+    overflow-x: auto !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 16px !important;
+  }
+  #auctionUI.visible .left-panel .team-card { min-width: 155px; flex: 0 0 auto; }
+  #auctionUI.visible .center-stage { width: 100% !important; max-width: 100% !important; }
+  #auctionUI.visible .player-card { border-radius: 18px !important; }
+  #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
