@@ -98,8 +98,8 @@ def test_serialized_room_state_retention_fields(A):
         assert set(ret["human_teams"]) == {"CSK", "KKR"}
         assert ret["selections"]["CSK"] == []
         assert ret["confirmed"]["CSK"] is False
-        assert ret["teams"]["CSK"]["remaining_purse"] == 13000
-        assert ret["teams"]["KKR"]["remaining_purse"] == 13000
+        assert ret["teams"]["CSK"]["remaining_purse"] == 12000
+        assert ret["teams"]["KKR"]["remaining_purse"] == 12000
         # No internal server objects exposed
         assert "ai_valuations" not in payload
         assert "_human_teams" not in payload
@@ -119,7 +119,7 @@ def test_retention_select_confirm_finish_sync(A):
         assert r_sel.status_code == 200
         updates_c1 = [e["args"][0] for e in c1.get_received() if e["name"] == "room_state_update"]
         assert updates_c1[-1]["retention"]["selections"]["KKR"] == ["Sunil Narine"]
-        assert updates_c1[-1]["retention"]["teams"]["KKR"]["remaining_purse"] == 11800
+        assert updates_c1[-1]["retention"]["teams"]["KKR"]["remaining_purse"] == 10800
 
         # KKR confirms
         c1.get_received()
@@ -150,7 +150,7 @@ def test_retention_select_confirm_finish_sync(A):
         last = updates_c2[-1]
         assert last["phase"] == "auction"
         assert last["retention"]["finalized"] is True
-        assert last["auction"]["teams"]["KKR"]["budget"] == 11800
+        assert last["auction"]["teams"]["KKR"]["budget"] == 10800
         assert last["auction"]["teams"]["KKR"]["total_players"] == 1
         assert last["auction"]["players_remaining"] > 0
     finally:

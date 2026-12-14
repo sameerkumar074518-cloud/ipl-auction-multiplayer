@@ -222,7 +222,7 @@ def test_mega_teams_do_not_share_squad_lists(A):
 
 def test_mega_state_independent_of_legacy_state(A):
     m, l = A.create_fresh_game_state("mega"), A.create_fresh_game_state("legacy")
-    assert l["teams"]["CSK"]["budget"] == 6500 and len(l["teams"]["CSK"]["squad"]) == 5
+    assert l["teams"]["CSK"]["budget"] == 5500 and len(l["teams"]["CSK"]["squad"]) == 5
     assert "rtm_used_capped" not in l
 
 def test_unknown_mode_raises(A):
@@ -259,7 +259,7 @@ def test_reset_mega_via_api_keeps_human_teams(A):
     reset(A)                                  # no body: stays in the room's current mode
     assert A.game_state["auction_mode"] == "mega"
     reset(A, "legacy")
-    assert A.game_state["auction_mode"] == "legacy" and A.game_state["teams"]["CSK"]["budget"] == 6500 and "rtm_used_capped" not in A.game_state
+    assert A.game_state["auction_mode"] == "legacy" and A.game_state["teams"]["CSK"]["budget"] == 5500 and "rtm_used_capped" not in A.game_state
 
 # =================================================================================================
 # C. MEGA RTM ELIGIBILITY (all three restrictions together)
