@@ -116,9 +116,9 @@ RETAINED_PLAYERS = {
 
 # Realistic post-retention budgets (in Lakhs)
 INITIAL_BUDGETS = {
-    "CSK": 5500, "DC": 7300, "GT": 6900, "KKR": 5100,
-    "LSG": 6900, "MI": 4500, "PBKS": 11050, "RCB": 8300,
-    "RR": 4100, "SRH": 4500,
+    "CSK": 6500, "DC": 8300, "GT": 7900, "KKR": 6100,
+    "LSG": 7900, "MI": 5500, "PBKS": 12050, "RCB": 9300,
+    "RR": 5100, "SRH": 5500,
 }
 
 # Team colors for UI
@@ -305,6 +305,43 @@ TEAM_STRATEGIES = {
     },
 }
 
+LEGEND_TEAMS = {
+    "DCH": ("Deccan Chargers", "#3B6FD4", "balanced_aggressive"),
+    "PWI": ("Pune Warriors India", "#14A99A", "aggressive_rebuild"),
+    "KTK": ("Kochi Tuskers Kerala", "#F08A24", "budget_snipers"),
+    "GL":  ("Gujarat Lions", "#E4572E", "ultra_aggressive_big_spender"),
+    "RPS": ("Rising Pune Supergiant", "#A855F7", "conservative_experienced"),
+}
+for _code, (_full, _color, _style) in LEGEND_TEAMS.items():
+    TEAM_PITCH_PROFILE[_code] = {"ground": "Neutral venue", "type": "balanced", "spin_pref": 0.65,
+                                 "pace_pref": 0.65, "bat_first": False, "desc": "Balanced neutral pitch"}
+    TEAM_STRATEGIES[_code] = {
+        "persona": _full, "home_pitch": "Balanced neutral pitch", "xi_template": "Balanced XI",
+        "captain_profile": "Wants an experienced leader", "bidding_style": _style,
+        "spend_philosophy": "Balanced spending on proven IPL performers", "urgency_roles": [],
+        "avoid_roles": [], "overseas_preference": [],
+        "budget_tiers": {"star": 1500, "quality": 700, "utility": 250, "filler": 50}, "squad_target": 18,
+    }
+ALL_TEAM_COLORS = dict(TEAM_COLORS, **{c: {"primary": v[1], "secondary": "#111827", "accent": v[1]}
+                                       for c, v in LEGEND_TEAMS.items()})
+LEGENDS_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legends_players.csv")
+
+def build_legends_player_pool():
+    """All-time IPL pool from data/legends_players.csv (built by data/build_legends.py)."""
+    pool = []
+    with open(LEGENDS_CSV, encoding="utf-8", newline="") as f:
+        for i, r in enumerate(csv.DictReader(f)):
+            pool.append({
+                "id": 3000 + i, "set": r["set_name"], "set_no": int(r["set_no"]), "name": r["name"],
+                "country": r["country"], "role": r["role"], "base_price": int(r["base_price_lakh"]),
+                "is_overseas": r["is_overseas"] == "True", "is_capped": r["is_capped"] == "True",
+                "bat_style": r["bat_style"] or "RHB", "bowl_style": r["bowl_style"], "age": "",
+                "stats": {"ipl_matches": int(r["ipl_matches"]), "prev_teams": r["ipl_teams"],
+                          "last_team": r["last_team"], "runs": int(r["runs"]), "wickets": int(r["wickets"]),
+                          "rating": int(r["rating"])},
+            })
+    return order_pool_by_set(pool)
+
 def build_initial_teams():
     teams = {}
     for team, retained in RETAINED_PLAYERS.items():
@@ -447,8 +484,9 @@ RTM_CARDS_INITIAL = {team: max(0, 6 - count) for team, count in RETAINED_COUNTS.
 # "mini"   = Mini Auction: previous-season rosters, retention phase, then auction with 0 RTM cards.
 # Mega and legacy rules are kept separate; nothing below changes legacy behaviour.
 AUCTION_MODES = ("legacy", "mega", "mini", "mini_2027", "legends")
-MEGA_PURSE = 12000            # Rs 120 Cr in lakhs (2025 Mega Auction purse)
-MINI_PURSE = 12000            # Rs 120 Cr in lakhs (Mini Auction base purse)
+MEGA_PURSE = 13000            # Rs 130 Cr in lakhs
+MINI_PURSE = 13000            # Rs 130 Cr in lakhs (retention mode base purse)
+LEGENDS_PURSE = 13000
 MINI_MAX_RETENTIONS = 6
 MINI_MAX_CAPPED_RETENTIONS = 5
 MINI_MAX_UNCAPPED_RETENTIONS = 2
@@ -791,7 +829,7 @@ def _retention_reserve_warning(retained_count, remaining_purse):
     if retained_count >= 18:
         return []
     slots_to_18 = max(0, 18 - retained_count)
-    _reserve_mult = 30 if retained_count >= 10 else (50 if retained_count >= 5 else 25)
+    _reserve_mult = 30
     min_reserve = slots_to_18 * _reserve_mult
     if remaining_purse < min_reserve:
         return [
@@ -1163,30 +1201,15 @@ def create_fresh_game_state(mode="legacy"):
             "finalized": False,
         }
     if state.get("auction_mode") == "legends":
-        _defunct = {
-            "DCH": {"full_name": "Deccan Chargers", "colors": ["#1e3a8a", "#93c5fd"], "strategy": "balanced_aggressive", "pitch": "pace"},
-            "PWI": {"full_name": "Pune Warriors India", "colors": ["#0f766e", "#5eead4"], "strategy": "aggressive_rebuild", "pitch": "balanced"},
-            "KTK": {"full_name": "Kochi Tuskers Kerala", "colors": ["#ea580c", "#fde047"], "strategy": "budget_snipers", "pitch": "spin"},
-            "GL":  {"full_name": "Gujarat Lions", "colors": ["#f97316", "#1e293b"], "strategy": "ultra_aggressive_big_spender", "pitch": "batting"},
-            "RPS": {"full_name": "Rising Pune Supergiant", "colors": ["#7e22ce", "#e879f9"], "strategy": "conservative_experienced", "pitch": "balanced"},
-        }
-        for _t in state["teams"]:
-            state["teams"][_t]["budget"] = 13000
-            state["teams"][_t]["squad"] = []
-            state["teams"][_t]["total_players"] = 0
-            state["teams"][_t]["overseas_count"] = 0
-        for _dt, _dinfo in _defunct.items():
-            state["teams"][_dt] = {
-                "budget": 13000,
-                "squad": [],
-                "total_players": 0,
-                "overseas_count": 0,
-                "colors": _dinfo["colors"],
-                "strategy": _dinfo["strategy"],
-                "pitch": _dinfo["pitch"],
+        state["teams"] = build_empty_teams(LEGENDS_PURSE)
+        for _t, (_full, _color, _style) in LEGEND_TEAMS.items():
+            state["teams"][_t] = {
+                "budget": LEGENDS_PURSE, "squad": [], "total_players": 0, "overseas_count": 0,
+                "colors": ALL_TEAM_COLORS[_t], "strategy": TEAM_STRATEGIES[_t],
+                "pitch": TEAM_PITCH_PROFILE[_t], "full_name": _full,
             }
         state["rtm_cards_available"] = {t: 0 for t in state["teams"]}
-        state["players_pool"] = build_mega_player_pool()
+        state["players_pool"] = build_legends_player_pool()
     if state.get("auction_mode") == "mini_2027":
         mini_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_mini.json")
         if os.path.exists(mini_path):
@@ -1253,24 +1276,24 @@ MODE_RULES = {
         "min_squad": 18,
         "max_squad": 25,
         "max_overseas": 8,
-        "reserve_per_slot": None,  # tiered: 25L (<5), 50L (5-9), 30L (>=10)
-        "increments": [(200, 10), (500, 25), (1000, 50)],
-        "increment_default": 50,
+        "reserve_per_slot": 30,  # flat Rs 30L per empty slot up to min_squad
+        "increments": [(100, 5), (200, 10), (500, 20)],
+        "increment_default": 25,
     },
     "mega": {
         "min_squad": 18,
         "max_squad": 25,
         "max_overseas": 8,
-        "reserve_per_slot": None,  # tiered: 25L (<5), 50L (5-9), 30L (>=10)
-        "increments": [(200, 10), (500, 25), (1000, 50)],
-        "increment_default": 50,
+        "reserve_per_slot": 30,  # flat Rs 30L per empty slot up to min_squad
+        "increments": [(100, 5), (200, 10), (500, 20)],
+        "increment_default": 25,
     },
     "mini_2027": {
         "min_squad": 18,
         "max_squad": 25,
         "max_overseas": 8,
         "max_overseas_price_lakh": 1800,  # IPL mini-auction ₹18 Cr cap for overseas players
-        "reserve_per_slot": 30,  # flat ₹30L per empty slot to reach 18
+        "reserve_per_slot": 30,  # flat Rs 30L per empty slot up to min_squad
         "increments": [(100, 5), (200, 10), (500, 20)],
         "increment_default": 25,
     },
@@ -1279,7 +1302,7 @@ MODE_RULES = {
         "max_squad": 20,
         "max_overseas": 10,
         "max_xi_overseas": 6,
-        "reserve_per_slot": 30,
+        "reserve_per_slot": 30,  # flat Rs 30L per empty slot up to min_squad
         "increments": [(100, 5), (200, 10), (500, 20)],
         "increment_default": 25,
     },
@@ -1295,11 +1318,15 @@ def get_mode_rules(mode=None):
     return MODE_RULES.get(mode, MODE_RULES["legacy"])
 
 
+def squad_limits(mode=None):
+    """(min_squad, max_squad, max_overseas) for a mode (default: the current game's)."""
+    r = get_mode_rules(mode)
+    return r["min_squad"], r["max_squad"], r["max_overseas"]
+
 def get_increment(price, mode=None):
     """
     IPL Auction Bid Increment System (data-driven per mode).
-    Legacy/Mega: <200L -> +10L, 200-500L -> +25L, 500L+ -> +50L.
-    Mini 2027: <100L -> +5L, 100-200L -> +10L, 200-500L -> +20L, 500L+ -> +25L.
+    All modes: <100L -> +5L, 100-200L -> +10L, 200-500L -> +20L, 500L+ -> +25L.
     """
     rules = get_mode_rules(mode)
     for threshold, step in rules["increments"]:
@@ -1326,7 +1353,7 @@ def create_player_card(player, winner, price, status="sold"):
         "country":     player['country'],
         "set":         player.get('set', 'Unknown'),
         "status":      status,
-        "color":       TEAM_COLORS.get(winner, {}).get("primary", "#666") if winner else "#666",
+        "color":       ALL_TEAM_COLORS.get(winner, {}).get("primary", "#666") if winner else "#666",
         "timestamp":   datetime.datetime.now().strftime('%H:%M:%S'),
         "player":      player,
         "bid_log":     [b for b in game_state.get('bid_history', []) if b.get('player_name') == player.get('name')],
@@ -1391,8 +1418,8 @@ def analyse_squad(team_name):
     os_count   = t['overseas_count']
     total      = t['total_players']
     budget     = t['budget']
-    remaining_spots = 25 - total
-    remaining_os_spots = 8 - os_count
+    remaining_spots = squad_limits()[1] - total
+    remaining_os_spots = squad_limits()[2] - os_count
     
     # Bat-style diversity (LHB vs RHB)
     lhb_count = sum(1 for p in squad if 'LHB' in p.get('bat_style','') or 'Left' in p.get('bat_style',''))
@@ -1548,6 +1575,10 @@ def compute_market_value(player):
     ipl_matches = player.get('stats',{}).get('ipl_matches') or 0
     base_price = player.get('base_price', 30)
     set_no = player.get('set_no', 99)  # Get auction set number
+    
+    rating = player.get('stats', {}).get('rating')   # Legends pool: value follows the all-time rating
+    if rating:
+        return int(max(base_price, 30 + 1500 * max(0.0, (rating - 60) / 39.0) ** 2))
     
     # Start from base price
     value = base_price
@@ -2207,14 +2238,14 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     def _compute_team_fallback_val(team, t_data, sa):
         strat = TEAM_STRATEGIES[team]
         budget = t_data['budget']
-        remaining_slots = 25 - sa['total']
+        remaining_slots = squad_limits()[1] - sa['total']
         style = strat['bidding_style']
         prof = AI_PERSONALITY_PROFILES.get(style, AI_PERSONALITY_PROFILES['balanced_budget_friendly'])
 
         if remaining_slots <= 0 or budget < bp:
             val_meta[team] = {"val": 0, "safe": 0, "need": 0.0, "style": style, "reason": "No slots or below base price"}
             return 0
-        if player['is_overseas'] and sa['overseas'] >= 8:
+        if player['is_overseas'] and sa['overseas'] >= squad_limits()[2]:
             val_meta[team] = {"val": 0, "safe": 0, "need": 0.0, "style": style, "reason": "Overseas limit (8) reached"}
             return 0
 
@@ -2230,7 +2261,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
             budget_mult = 0.62
 
         # Whole-auction purse pacing: slow down if already spent heavily with many slots left
-        slots_to_18 = max(0, 18 - sa['total'])
+        slots_to_18 = max(0, squad_limits()[0] - sa['total'])
         if slots_to_18 > 4 and budget_pct_remaining < 0.42:
             budget_mult *= 0.85
 
@@ -2291,7 +2322,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         variance = random.uniform(0.88, 1.12) if p_set_no <= 2 else random.uniform(0.90, 1.10)
         val = int(val * variance)
 
-        _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
+        _reserve_mult = 30
         safety_reserve = slots_to_18 * _reserve_mult
         if budget - safety_reserve < bp:
             val_meta[team] = {"val": 0, "safe": 0, "need": xi_score, "style": style, "reason": "Protected 18-slot reserve"}
@@ -2365,9 +2396,9 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
                     # Enforce hard constraints on LLM output
                     llm_val = max(0, int(llm_val))
                     llm_val = min(llm_val, t_data.get('budget', 0))
-                    if player['is_overseas'] and t_data.get('overseas_count', 0) >= 8:
+                    if player['is_overseas'] and t_data.get('overseas_count', 0) >= squad_limits()[2]:
                         llm_val = 0
-                    if t_data.get('total_players', 0) >= 25:
+                    if t_data.get('total_players', 0) >= squad_limits()[1]:
                         llm_val = 0
                     if sa and sa['budget_pressure'] == 'critical':
                         llm_val = min(llm_val, sa['budget_per_slot'] * 2)
@@ -2386,8 +2417,8 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
                 if team not in human_teams:
                     sa = team_analyses.get(team)
                     if sa:
-                        slots_to_18 = max(0, 18 - sa['total'])
-                        _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
+                        slots_to_18 = max(0, squad_limits()[0] - sa['total'])
+                        _reserve_mult = 30
                         min_reserve = slots_to_18 * _reserve_mult
                         if sa['budget'] - min_reserve < player['base_price']:
                             merged[team] = 0
@@ -2413,8 +2444,8 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         if team not in human_teams:
             sa = team_analyses.get(team)
             if sa:
-                slots_to_18 = max(0, 18 - sa['total'])
-                _reserve_mult = 30 if sa['total'] >= 10 else (50 if sa['total'] >= 5 else 25)
+                slots_to_18 = max(0, squad_limits()[0] - sa['total'])
+                _reserve_mult = 30
                 min_reserve = slots_to_18 * _reserve_mult
                 if sa['budget'] - min_reserve < player['base_price']:
                     default_result[team] = 0
@@ -2442,8 +2473,8 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
             varied_val = int(default_result[team] * variance)
             sa_check = team_analyses.get(team)
             if sa_check:
-                slots_to_18 = max(0, 18 - sa_check['total'])
-                _reserve_mult = 30 if sa_check['total'] >= 10 else (50 if sa_check['total'] >= 5 else 25)
+                slots_to_18 = max(0, squad_limits()[0] - sa_check['total'])
+                _reserve_mult = 30
                 min_reserve = slots_to_18 * _reserve_mult
                 max_safe = max(0, sa_check['budget'] - min_reserve)
                 varied_val = min(varied_val, max_safe, 2000 if p_set_fallback <= 2 else 1000)
@@ -2622,7 +2653,7 @@ def timer_snapshot(holder):
 # ─── SHARED BID RULES (used by humans AND AI) ─────────────────────────────────
 def _reserve_multiplier(total_players):
     # Tiered reserve: >=10 players -> 30L/slot, >=5 -> 50L/slot, <5 -> 25L/slot
-    return 30 if total_players >= 10 else (50 if total_players >= 5 else 25)
+    return 30
 
 
 def next_bid_amount(gs):
@@ -2634,17 +2665,18 @@ def next_bid_amount(gs):
 def validate_bid_rules(gs, team, player, new_bid):
     """Return None when `team` may legally bid `new_bid` on `player`, else the error text."""
     t = gs['teams'][team]
+    min_squad, max_squad, max_os = squad_limits(gs.get('auction_mode', 'legacy'))
     if new_bid > t['budget']:
         return f"Not enough budget! You have {fmt_cr(t['budget'])}"
-    slots_to_18 = max(0, 18 - t['total_players'])
-    min_reserve = slots_to_18 * _reserve_multiplier(t['total_players'])
-    if t['total_players'] < 18 and (t['budget'] - new_bid) < min_reserve:
-        return (f"⚠️ This bid would leave insufficient budget to complete minimum 18-player squad! "
-                f"You need {fmt_cr(min_reserve)} reserved for {slots_to_18} more slots.")
-    if t['total_players'] >= 25:
-        return "Squad is full! (25 players max)"
-    if player['is_overseas'] and t['overseas_count'] >= 8:
-        return "Overseas slots full! (8 max)"
+    slots_left = max(0, min_squad - t['total_players'])
+    min_reserve = slots_left * _reserve_multiplier(t['total_players'])
+    if slots_left and (t['budget'] - new_bid) < min_reserve:
+        return (f"⚠️ This bid would leave insufficient budget to complete minimum {min_squad}-player squad! "
+                f"You need {fmt_cr(min_reserve)} reserved for {slots_left} more slots.")
+    if t['total_players'] >= max_squad:
+        return f"Squad is full! ({max_squad} players max)"
+    if player['is_overseas'] and t['overseas_count'] >= max_os:
+        return f"Overseas slots full! ({max_os} max)"
     max_os_price = get_mode_rules(gs.get('auction_mode')).get('max_overseas_price_lakh')
     if max_os_price and player.get('is_overseas') and new_bid > max_os_price:
         return f"Overseas players cannot be bought above {fmt_cr(max_os_price)} in this mode."
@@ -2906,7 +2938,7 @@ def ai_build_ctx(gs, team, player):
     stage_f = 1.0 if progress < 0.6 else 0.96
 
     # ── 4. purse health + previous spending ──
-    slots_left = max(1, 25 - total)
+    slots_left = max(1, squad_limits()[1] - total)
     per_slot = purse / slots_left
     health_f = 0.93 if per_slot < 60 else (1.10 if per_slot > 260 else 1.02)
     spent = sum(sp.get('price', 0) for sp in t.get('squad', []))
@@ -2951,7 +2983,7 @@ def ai_build_ctx(gs, team, player):
         stretch_cap = 0.0
 
     # ── hard cap: legal reserve + soft reserve + share of purse for one player ──
-    reserve_legal = max(0, 18 - total) * _reserve_multiplier(total)
+    reserve_legal = max(0, squad_limits()[0] - total) * _reserve_multiplier(total)
     if priority == 'essential':
         share = prof['share_ess']
     elif priority == 'high':
@@ -3001,6 +3033,12 @@ def ai_dynamic_ceiling(ctx, war):
 
 def ai_team_wants_to_bid(gs, ctx, war, next_bid, opening, remaining, total):
     """One-shot decision (made once per team per accepted bid). Returns True/False."""
+    if gs.get('auction_mode') == 'legends':
+        # Pace the purse: 15 teams share one pool, so each must keep enough to finish a squad.
+        t = gs['teams'][ctx['team']]
+        short = squad_limits('legends')[0] - t['total_players']
+        if short > 0 and next_bid > max(gs['current_player']['base_price'], 2.5 * t['budget'] / short):
+            return False
     prof, pr = ctx['prof'], ctx['priority']
     ceiling = ai_dynamic_ceiling(ctx, war)
     if next_bid > ceiling:                                       # price exceeded my calculated value
@@ -3112,7 +3150,7 @@ def ai_bidding_step_locked(gs, holder, now=None):
     if opening and not plan['fallback_done'] and remaining <= 0.5 * total:
         plan['fallback_done'] = True
         needy = [t for t in gs['teams']
-                 if _is_ai_controlled_team(gs, t) and gs['teams'][t]['total_players'] < 18
+                 if _is_ai_controlled_team(gs, t) and gs['teams'][t]['total_players'] < squad_limits()[0]
                  and t != gs.get('rtm_eligible_team')
                  and validate_bid_rules(gs, t, player, next_bid) is None]
         needy.sort(key=lambda t: gs['teams'][t]['total_players'])
@@ -3129,7 +3167,7 @@ def ai_bidding_step_locked(gs, holder, now=None):
 def index():
     return render_template('index.html',
                            teams=game_state['teams'],
-                           team_colors=TEAM_COLORS)
+                           team_colors=ALL_TEAM_COLORS)
 
 @app.route('/sw.js')
 def service_worker():
@@ -3152,7 +3190,7 @@ def api_init():
             "squad": v["squad"],
             "colors": v["colors"],
         } for k, v in game_state['teams'].items()},
-        "team_colors": TEAM_COLORS,
+        "team_colors": ALL_TEAM_COLORS,
         "total_players_pool": len(game_state['players_pool']),
     })
 
@@ -3326,7 +3364,7 @@ def poll_auction():
             "action": "bid",
             "team": winner,
             "amount": amount,
-            "team_color": TEAM_COLORS.get(winner, {}).get("primary", "#fff"),
+            "team_color": ALL_TEAM_COLORS.get(winner, {}).get("primary", "#fff"),
             "user_can_counter": user_can_bid,
             "is_ai": True,
             "power": res['power'],
@@ -3456,7 +3494,9 @@ def _finalize_core():
         # UNSOLD - Move to additional set (will come back at the end)
         game_state['total_unsold'] += 1
         game_state['unsold_players'].append(player)
-        game_state['additional_set'].append(player)  # Add to additional set pool
+        # Legends: one second chance only, so the auction can finish.
+        if game_state.get('auction_mode') != 'legends' or not player.get('_reoffered'):
+            game_state['additional_set'].append(dict(player, _reoffered=True) if game_state.get('auction_mode') == 'legends' else player)
         msg    = "UNSOLD"
         status = "unsold"
     
@@ -3471,7 +3511,7 @@ def _finalize_core():
         "is_overseas": player['is_overseas'],
         "country":     player['country'],
         "status":      status,
-        "color":       TEAM_COLORS.get(winner, {}).get("primary", "#666") if winner else "#666",
+        "color":       ALL_TEAM_COLORS.get(winner, {}).get("primary", "#666") if winner else "#666",
         "player":      player,
     }
     game_state['sold_history'].insert(0, history_entry)
@@ -3540,8 +3580,8 @@ def rtm_exercise():
             return jsonify({"status": "error", "msg": f"RTM raise price ₹{rtm_raise_price}L exceeds your budget ₹{t_rtm['budget']}L"}), 400
         
         # Check budget reserve
-        slots_to_18 = max(0, 18 - t_rtm['total_players'])
-        _reserve_mult = 30 if t_rtm['total_players'] >= 10 else (50 if t_rtm['total_players'] >= 5 else 25)
+        slots_to_18 = max(0, squad_limits()[0] - t_rtm['total_players'])
+        _reserve_mult = 30
         min_reserve = slots_to_18 * _reserve_mult
         if t_rtm['budget'] - rtm_raise_price < min_reserve:
             return jsonify({"status": "error", "msg": f"RTM raise would compromise squad completion. Need ₹{min_reserve}L reserved."}), 400
@@ -3597,7 +3637,7 @@ def rtm_exercise():
             "is_overseas": player['is_overseas'],
             "country": player['country'],
             "status": "sold",
-            "color": TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
+            "color": ALL_TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
             "player": player,
         })
         
@@ -3694,7 +3734,7 @@ def rtm_increment():
             "is_overseas": player['is_overseas'],
             "country": player['country'],
             "status": "sold_rtm",
-            "color": TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
+            "color": ALL_TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
             "player": player,
         })
         
@@ -3763,7 +3803,7 @@ def rtm_final_match():
             "is_overseas": player['is_overseas'],
             "country": player['country'],
             "status": "sold_rtm",
-            "color": TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
+            "color": ALL_TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
             "player": player,
         })
         
@@ -3795,7 +3835,7 @@ def rtm_final_match():
             "is_overseas": player['is_overseas'],
             "country": player['country'],
             "status": "sold",
-            "color": TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
+            "color": ALL_TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
             "player": player,
         })
         
@@ -3842,7 +3882,7 @@ def rtm_ai_decide():
     sa = analyse_squad(rtm_team)
     
     if t_rtm['budget'] >= price + get_increment(price):
-        needs_squad_completion = sa['total'] < 18
+        needs_squad_completion = sa['total'] < squad_limits()[0]
         has_critical_gap = len(sa['critical_gaps']) > 0
         xi_fit = player_fits_xi_need(player, sa, rtm_team)
         
@@ -3963,7 +4003,7 @@ def rtm_ai_decide():
                 "is_overseas": player['is_overseas'],
                 "country": player['country'],
                 "status": status_type,
-                "color": TEAM_COLORS.get(final_winner, {}).get("primary", "#666"),
+                "color": ALL_TEAM_COLORS.get(final_winner, {}).get("primary", "#666"),
                 "player": player,
             })
             
@@ -4020,7 +4060,7 @@ def rtm_ai_decide():
             "is_overseas": player['is_overseas'],
             "country": player['country'],
             "status": "sold",
-            "color": TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
+            "color": ALL_TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
             "player": player,
         })
         
@@ -4112,7 +4152,7 @@ def rtm_ai_counter():
             "is_overseas": player['is_overseas'],
             "country": player['country'],
             "status": "sold_rtm",
-            "color": TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
+            "color": ALL_TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
             "player": player,
         })
         
@@ -4206,7 +4246,7 @@ def rtm_ai_final():
         "is_overseas": player['is_overseas'],
         "country": player['country'],
         "status": status_type,
-        "color": TEAM_COLORS.get(winner, {}).get("primary", "#666"),
+        "color": ALL_TEAM_COLORS.get(winner, {}).get("primary", "#666"),
         "player": player,
     })
     
@@ -4733,7 +4773,7 @@ def _build_auction_results_payload(gs):
         total_squad_spent += team_spent
         franchises[team] = {
             "team": team,
-            "color": TEAM_COLORS.get(team, {}).get("primary", "#E8B84B"),
+            "color": ALL_TEAM_COLORS.get(team, {}).get("primary", "#E8B84B"),
             "total_players": int(tdata.get('total_players', len(squad_list))),
             "overseas_count": int(tdata.get('overseas_count', 0)),
             "remaining_purse": rem,
@@ -4944,7 +4984,7 @@ def build_team_pdf(report):
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     team = report['team']
-    hex_color = (TEAM_COLORS.get(team, {}).get('primary') or '#1F3A5F')
+    hex_color = (ALL_TEAM_COLORS.get(team, {}).get('primary') or '#1F3A5F')
     try:
         accent = colors.HexColor(hex_color)
     except Exception:
@@ -5153,19 +5193,20 @@ def _validate_trade_offer(gs, from_team, to_team, give_name, receive_name, cash_
     if _find_squad_player(from_tdata.get('squad', []), rec_player['name'])[1] is not None:
         return None, f"{from_team} already owns {rec_player['name']}."
 
-    # Squad size limits (<= 25)
-    if len(from_tdata.get('squad', [])) > 25 or len(to_tdata.get('squad', [])) > 25:
-        return None, "Trade would exceed maximum squad size of 25."
+    # Squad size limits
+    _, max_squad, max_os = squad_limits()
+    if len(from_tdata.get('squad', [])) > max_squad or len(to_tdata.get('squad', [])) > max_squad:
+        return None, f"Trade would exceed maximum squad size of {max_squad}."
 
-    # Overseas limits (<= 8)
+    # Overseas limits 
     give_os = 1 if give_player.get('is_overseas') else 0
     rec_os = 1 if rec_player.get('is_overseas') else 0
     from_os_after = int(from_tdata.get('overseas_count', 0)) - give_os + rec_os
     to_os_after = int(to_tdata.get('overseas_count', 0)) - rec_os + give_os
-    if from_os_after > 8:
-        return None, f"{from_team} would exceed the maximum 8 overseas players limit."
-    if to_os_after > 8:
-        return None, f"{to_team} would exceed the maximum 8 overseas players limit."
+    if from_os_after > max_os:
+        return None, f"{from_team} would exceed the maximum {max_os} overseas players limit."
+    if to_os_after > max_os:
+        return None, f"{to_team} would exceed the maximum {max_os} overseas players limit."
 
     # Purse & affordability checks
     from_budget = int(from_tdata.get('budget', 0))
@@ -5844,7 +5885,7 @@ def vs_ai_page():
 
 @app.route('/legends-league')
 def legends_league_page():
-    return render_template('legends_league.html', **_seo_ctx("Legends League Auction (Coming Soon)", "15 franchises all-time IPL auction mode coming soon.", "/legends-league"))
+    return render_template('legends_league.html', **_seo_ctx("Legends League Auction", "Bid for IPL greats from 2008 to 2026 with 15 current and past franchises.", "/legends-league"))
 
 
 @app.route('/og-image.png')
@@ -6105,7 +6146,7 @@ def on_list_public_rooms():
         for r in rooms.values():
             if not r.get('is_public') or is_auction_completed(r['game_state']):
                 continue
-            available_teams = [t for t in TEAM_COLORS if _team_joinable_by_new_player(r, t)]
+            available_teams = [t for t in r['game_state']['teams'] if _team_joinable_by_new_player(r, t)]
             open_seats = [{"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
                           for p in r['participants'].values()
                           if p.get('team') and _seat_phase(r, p) == 'ai']

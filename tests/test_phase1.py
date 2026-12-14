@@ -207,7 +207,7 @@ def test_mega_state_shape(A):
     g = A.create_fresh_game_state("mega")
     assert g["auction_mode"] == "mega" and len(g["teams"]) == 10
     for t, d in g["teams"].items():
-        assert d["budget"] == 12000 and d["total_players"] == 0 and d["overseas_count"] == 0 and d["squad"] == []
+        assert d["budget"] == 13000 and d["total_players"] == 0 and d["overseas_count"] == 0 and d["squad"] == []
         assert d["colors"] and d["strategy"] and d["pitch"]
     assert g["rtm_cards_available"] == {t: 6 for t in g["teams"]}
     assert g["rtm_used_capped"] == {t: 0 for t in g["teams"]} and g["rtm_used_uncapped"] == {t: 0 for t in g["teams"]}
@@ -222,7 +222,7 @@ def test_mega_teams_do_not_share_squad_lists(A):
 
 def test_mega_state_independent_of_legacy_state(A):
     m, l = A.create_fresh_game_state("mega"), A.create_fresh_game_state("legacy")
-    assert l["teams"]["CSK"]["budget"] == 5500 and len(l["teams"]["CSK"]["squad"]) == 5
+    assert l["teams"]["CSK"]["budget"] == 6500 and len(l["teams"]["CSK"]["squad"]) == 5
     assert "rtm_used_capped" not in l
 
 def test_unknown_mode_raises(A):
@@ -255,11 +255,11 @@ def test_reset_mega_via_api_keeps_human_teams(A):
     reset(A, "mega")
     g = A.game_state
     assert g["auction_mode"] == "mega" and g["_human_teams"] == {"MI", "CSK"} and g["user_team"] == "MI"
-    assert g["teams"]["RCB"]["budget"] == 12000 and len(g["players_pool"]) == 620
+    assert g["teams"]["RCB"]["budget"] == 13000 and len(g["players_pool"]) == 620
     reset(A)                                  # no body: stays in the room's current mode
     assert A.game_state["auction_mode"] == "mega"
     reset(A, "legacy")
-    assert A.game_state["auction_mode"] == "legacy" and A.game_state["teams"]["CSK"]["budget"] == 5500 and "rtm_used_capped" not in A.game_state
+    assert A.game_state["auction_mode"] == "legacy" and A.game_state["teams"]["CSK"]["budget"] == 6500 and "rtm_used_capped" not in A.game_state
 
 # =================================================================================================
 # C. MEGA RTM ELIGIBILITY (all three restrictions together)
@@ -433,7 +433,7 @@ def test_full_headless_mega_run_invariants(A, seed):
         assert d["total_players"] == len(d["squad"]) <= 25
         assert d["overseas_count"] == sum(1 for s in d["squad"] if s["is_overseas"]) <= 8
         assert d["budget"] >= 0
-        assert d["budget"] + sum(s["price"] for s in d["squad"]) == 12000
+        assert d["budget"] + sum(s["price"] for s in d["squad"]) == 13000
         seen += [s["name"] for s in d["squad"]]
     assert len(seen) == len(set(seen)) and len(seen) > 100          # nobody owned twice; auction actually happened
     rtm_cards = [cd for cd in g["auction_log_cards"] if cd["status"] == "sold_rtm"]

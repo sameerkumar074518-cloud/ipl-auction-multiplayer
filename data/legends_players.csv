@@ -1,0 +1,321 @@
+name,country,role,is_overseas,is_capped,bat_style,bowl_style,ipl_teams,last_team,ipl_matches,runs,wickets,first_season,last_season,rating,base_price_lakh,set_no,set_name
+Virat Kohli,India,Batter,False,True,RHB,,RCB,RCB,282,9346,4,2008,2026,99,200,1,Icons
+Ravindra Jadeja,India,All-Rounder,False,True,LHB,Slow Left Orthodox,"RR,KTK,CSK,GL",RR,267,3526,180,2008,2026,96,200,1,Icons
+Rohit Sharma,India,Batter,False,True,RHB,,"DCH,MI",MI,281,7331,15,2008,2026,95,200,1,Icons
+Shikhar Dhawan,India,Batter,False,True,LHB,,"DC,MI,DCH,SRH,PBKS",PBKS,222,6769,4,2008,2024,92,200,1,Icons
+MS Dhoni,India,WK-Batter,False,True,RHB,,"CSK,RPS",CSK,277,5439,0,2008,2025,92,200,1,Icons
+Sunil Narine,West Indies,All-Rounder,True,True,LHB,RA Off Spin,KKR,KKR,201,1820,209,2012,2026,91,200,1,Icons
+David Warner,Australia,Batter,True,True,LHB,,"DC,SRH",DC,184,6567,0,2009,2024,91,200,1,Icons
+Suresh Raina,India,Batter,False,True,LHB,,"CSK,GL",CSK,204,5536,25,2008,2021,90,200,1,Icons
+Dinesh Karthik,India,WK-Batter,False,True,RHB,,"DC,PBKS,MI,RCB,GL,KKR",RCB,257,4843,0,2008,2024,90,200,1,Icons
+Dwayne Bravo,West Indies,All-Rounder,True,True,RHB,RA Medium,"MI,CSK,GL",CSK,160,1560,183,2008,2022,89,200,1,Icons
+Bhuvneshwar Kumar,India,Bowler,False,True,RHB,RA Medium,"PWI,SRH,RCB",RCB,206,354,226,2011,2026,89,200,1,Icons
+KL Rahul,India,WK-Batter,False,True,RHB,,"RCB,SRH,PBKS,LSG,DC",DC,160,5828,0,2013,2026,88,200,1,Icons
+Ajinkya Rahane,India,Batter,False,True,RHB,,"MI,RR,RPS,DC,KKR,CSK",KKR,212,5367,1,2008,2026,88,200,1,Icons
+AB de Villiers,South Africa,WK-Batter,True,True,RHB,,"DC,RCB",RCB,183,5181,0,2008,2021,88,200,1,Icons
+Axar Patel,India,All-Rounder,False,True,LHB,Slow Left Orthodox,"MI,PBKS,DC",DC,177,2089,139,2013,2026,88,200,1,Icons
+Ravichandran Ashwin,India,All-Rounder,False,True,RHB,RA Off Spin,"CSK,RPS,PBKS,DC,RR",CSK,219,833,187,2009,2025,88,200,1,Icons
+Shane Watson,Australia,All-Rounder,True,True,RHB,RA Fast,"RR,RCB,CSK",CSK,145,3880,92,2008,2020,88,200,1,Icons
+Yuzvendra Chahal,India,Bowler,False,True,RHB,RA Leg Spin,"MI,RCB,RR,PBKS",PBKS,189,37,233,2013,2026,88,200,1,Icons
+Robin Uthappa,India,WK-Batter,False,True,RHB,,"MI,RCB,PWI,KKR,RR,CSK",CSK,205,4954,0,2008,2022,88,200,1,Icons
+Sanju Samson,India,WK-Batter,False,True,RHB,,"RR,DC,CSK",CSK,190,5181,0,2013,2026,88,200,1,Icons
+Kieron Pollard,West Indies,All-Rounder,True,True,RHB,RA Medium,MI,MI,189,3437,69,2010,2022,88,200,1,Icons
+Piyush Chawla,India,All-Rounder,False,True,LHB,RA Leg Spin,"PBKS,KKR,CSK,MI",MI,192,624,192,2008,2024,87,200,1,Icons
+Andre Russell,West Indies,All-Rounder,True,True,RHB,RA Fast,"DC,KKR",KKR,139,2655,123,2012,2025,87,200,1,Icons
+Hardik Pandya,India,All-Rounder,False,True,RHB,RA Medium,"MI,GT",MI,162,2964,82,2015,2026,86,200,1,Icons
+Chris Gayle,West Indies,All-Rounder,True,True,LHB,RA Off Spin,"KKR,RCB,PBKS",PBKS,141,4997,18,2009,2021,86,200,1,Icons
+Rashid Khan,Afghanistan,All-Rounder,True,False,RHB,RA Leg Spin,"SRH,GT",GT,153,635,179,2017,2026,86,200,1,Icons
+Faf du Plessis,South Africa,Batter,True,True,RHB,,"CSK,RPS,RCB,DC",DC,154,4773,0,2011,2025,86,200,1,Icons
+Suryakumar Yadav,India,Batter,False,True,RHB,,"MI,KKR",MI,179,4581,0,2012,2026,85,200,1,Icons
+Ambati Rayudu,India,WK-Batter,False,True,RHB,,"MI,CSK",CSK,204,4348,0,2010,2023,85,200,1,Icons
+Jos Buttler,England,WK-Batter,True,True,RHB,,"MI,RR,GT",GT,138,4647,0,2016,2026,85,200,1,Icons
+Krunal Pandya,India,All-Rounder,False,True,LHB,Slow Left Orthodox,"MI,LSG,RCB",RCB,158,1982,107,2016,2026,85,200,3,All-rounders 1
+Harbhajan Singh,India,Bowler,False,True,RHB,RA Off Spin,"MI,CSK,KKR",KKR,163,833,150,2008,2021,84,200,5,Bowlers 1
+Jasprit Bumrah,India,Bowler,False,True,RHB,RA Fast,MI,MI,158,75,190,2013,2026,84,200,5,Bowlers 1
+Amit Mishra,India,Bowler,False,True,RHB,RA Leg Spin,"DC,DCH,SRH,LSG",LSG,162,381,174,2008,2024,84,200,5,Bowlers 1
+Manish Pandey,India,Batter,False,True,RHB,,"MI,RCB,PWI,KKR,SRH,LSG,DC",KKR,180,4021,0,2008,2026,84,200,2,Batters 1
+Shubman Gill,India,Batter,False,True,RHB,,"KKR,GT",GT,134,4598,0,2018,2026,84,200,2,Batters 1
+Yusuf Pathan,India,All-Rounder,False,True,RHB,RA Off Spin,"RR,KKR,SRH",SRH,174,3222,42,2008,2019,84,200,3,All-rounders 1
+Shreyas Iyer,India,Batter,False,True,RHB,,"DC,KKR,PBKS",PBKS,147,4233,0,2015,2026,83,200,2,Batters 1
+Rishabh Pant,India,WK-Batter,False,True,LHB,,"DC,LSG",LSG,139,3879,0,2016,2026,83,200,4,Wicket-keepers 1
+Gautam Gambhir,India,Batter,False,True,LHB,,"DC,KKR",DC,154,4217,0,2008,2018,83,200,2,Batters 1
+Lasith Malinga,Sri Lanka,Bowler,True,True,RHB,RA Fast,MI,MI,122,88,170,2009,2019,82,200,5,Bowlers 1
+Glenn Maxwell,Australia,All-Rounder,True,True,RHB,RA Off Spin,"DC,MI,PBKS,RCB",PBKS,141,2820,41,2012,2025,82,200,3,All-rounders 1
+Umesh Yadav,India,Bowler,False,True,RHB,RA Fast,"DC,KKR,RCB,GT",GT,148,208,144,2010,2024,82,200,5,Bowlers 1
+Ishan Kishan,India,WK-Batter,False,True,LHB,,"GL,MI,SRH",SRH,134,3600,0,2016,2026,82,200,4,Wicket-keepers 1
+Harshal Patel,India,All-Rounder,False,True,RHB,RA Fast,"RCB,DC,PBKS,SRH",SRH,123,280,151,2012,2026,82,200,3,All-rounders 1
+David Miller,South Africa,Batter,True,True,LHB,,"PBKS,RR,GT,LSG,DC",DC,152,3288,0,2012,2026,81,200,2,Batters 1
+Wriddhiman Saha,India,WK-Batter,False,True,RHB,,"KKR,CSK,PBKS,SRH,GT",GT,169,2934,0,2008,2024,81,200,4,Wicket-keepers 1
+Sandeep Sharma,India,Bowler,False,True,RHB,RA Fast,"PBKS,SRH,RR",RR,142,60,151,2013,2026,81,200,5,Bowlers 1
+Kagiso Rabada,South Africa,Bowler,True,True,LHB,RA Fast,"DC,PBKS,GT",GT,101,262,151,2017,2026,81,200,5,Bowlers 1
+Quinton de Kock,South Africa,WK-Batter,True,True,LHB,,"SRH,DC,RCB,MI,LSG,KKR",MI,118,3444,0,2013,2026,81,200,4,Wicket-keepers 1
+Jacques Kallis,South Africa,All-Rounder,True,True,RHB,RA Fast,"RCB,KKR",KKR,98,2427,65,2008,2014,81,200,3,All-rounders 1
+Trent Boult,New Zealand,Bowler,True,True,RHB,LA Fast,"SRH,KKR,DC,MI,RR",MI,124,93,145,2015,2026,81,200,5,Bowlers 1
+Mohammed Shami,India,Bowler,False,True,RHB,RA Fast,"KKR,DC,PBKS,GT,SRH,LSG",LSG,132,115,145,2013,2026,81,200,5,Bowlers 1
+Yuvraj Singh,India,Batter,False,True,LHB,,"PBKS,PWI,RCB,DC,SRH,MI",MI,132,2754,36,2008,2019,81,200,2,Batters 1
+Mohit Sharma,India,Bowler,False,True,RHB,RA Fast,"CSK,PBKS,DC,GT",DC,120,125,134,2013,2025,80,200,5,Bowlers 1
+Parthiv Patel,India,WK-Batter,False,True,LHB,,"CSK,KTK,DCH,SRH,RCB,MI",RCB,139,2848,0,2008,2019,80,200,4,Wicket-keepers 1
+Mohammed Siraj,India,Bowler,False,True,RHB,RA Fast,"SRH,RCB,GT",GT,125,117,128,2017,2026,80,200,5,Bowlers 1
+Marcus Stoinis,Australia,All-Rounder,True,True,RHB,RA Medium,"PBKS,RCB,DC,LSG",PBKS,123,2242,46,2016,2026,79,200,3,All-rounders 1
+Nitish Rana,India,All-Rounder,False,True,LHB,RA Off Spin,"MI,KKR,RR,DC",DC,127,3078,10,2016,2026,79,200,3,All-rounders 1
+Shardul Thakur,India,Bowler,False,True,RHB,RA Medium,"PBKS,RPS,CSK,DC,KKR,LSG,MI",MI,114,349,119,2015,2026,79,200,5,Bowlers 1
+Mayank Agarwal,India,Batter,False,True,RHB,,"RCB,DC,RPS,PBKS,SRH",RCB,130,2764,0,2011,2025,78,150,2,Batters 1
+Irfan Pathan,India,All-Rounder,False,True,LHB,LA Medium,"PBKS,DC,SRH,RPS,GL",GL,103,1150,80,2008,2017,78,150,3,All-rounders 1
+Jaydev Unadkat,India,Bowler,False,True,RHB,LA Medium,"KKR,RCB,DC,RPS,RR,MI,LSG,SRH",SRH,116,201,114,2010,2026,78,150,5,Bowlers 1
+Brendon McCullum,New Zealand,WK-Batter,True,True,RHB,,"KKR,KTK,CSK,GL,RCB",RCB,109,2882,0,2008,2018,78,150,4,Wicket-keepers 1
+Dwayne Smith,West Indies,All-Rounder,True,True,RHB,RA Medium,"MI,DCH,CSK,GL",GL,91,2385,26,2008,2017,78,150,3,All-rounders 1
+Kuldeep Yadav,India,Bowler,False,True,LHB,LA Leg Spin,"KKR,DC",DC,111,210,112,2016,2026,78,150,5,Bowlers 1
+Vinay Kumar,India,Bowler,False,True,RHB,RA Medium,"RCB,KTK,KKR,MI",KKR,104,310,105,2008,2018,78,150,5,Bowlers 1
+Virender Sehwag,India,Batter,False,True,RHB,,"DC,PBKS",PBKS,104,2728,6,2008,2015,77,150,2,Batters 1
+Albie Morkel,South Africa,All-Rounder,True,True,LHB,RA Medium,"CSK,RCB,DC,RPS",RPS,90,975,85,2008,2016,77,150,3,All-rounders 1
+Chris Morris,South Africa,All-Rounder,True,True,RHB,RA Fast,"CSK,RR,DC,RCB",RR,81,618,96,2013,2021,77,150,3,All-rounders 1
+Ruturaj Gaikwad,India,WK-Batter,False,True,RHB,,CSK,CSK,85,2839,0,2020,2026,77,150,4,Wicket-keepers 1
+Murali Vijay,India,Batter,False,True,RHB,,"CSK,DC,PBKS",CSK,106,2619,0,2009,2020,77,150,2,Batters 1
+Nicolas Pooran,West Indies,WK-Batter,True,True,LHB,,"PBKS,SRH,LSG",LSG,104,2527,0,2019,2026,77,150,4,Wicket-keepers 1
+Steve Smith,Australia,Batter,True,True,RHB,,"PWI,RR,RPS,DC",DC,103,2495,0,2012,2021,77,150,2,Batters 1
+Arshdeep Singh,India,Bowler,False,True,LHB,LA Medium,PBKS,PBKS,97,32,111,2019,2026,77,150,5,Bowlers 1
+Varun Chakravarthy,India,Bowler,False,True,RHB,RA Leg Spin,"PBKS,KKR",KKR,94,31,111,2019,2026,76,150,5,Bowlers 1
+Abhishek Sharma,India,All-Rounder,False,True,LHB,Slow Left Orthodox,"DC,SRH",SRH,92,2379,11,2018,2026,76,150,3,All-rounders 1
+Praveen Kumar,India,Bowler,False,True,RHB,RA Medium,"RCB,PBKS,MI,SRH,GL",GL,119,340,90,2008,2017,76,150,5,Bowlers 1
+Pat Cummins,Australia,Bowler,True,True,RHB,RA Fast,"KKR,DC,SRH",SRH,80,642,87,2014,2026,76,150,5,Bowlers 1
+Zaheer Khan,India,Bowler,False,True,RHB,LA Fast,"RCB,MI,DC",DC,99,117,102,2008,2017,76,150,5,Bowlers 1
+Ishant Sharma,India,Bowler,False,True,RHB,RA Fast,"KKR,DCH,SRH,RPS,PBKS,DC,GT",GT,117,57,96,2008,2025,76,150,5,Bowlers 1
+Ashish Nehra,India,Bowler,False,True,RHB,LA Fast,"MI,DC,PWI,CSK,SRH",SRH,88,41,106,2008,2017,76,150,5,Bowlers 1
+Dale Steyn,South Africa,Bowler,True,True,RHB,RA Fast,"RCB,DCH,SRH,GL",RCB,95,167,97,2008,2020,76,150,5,Bowlers 1
+JP Duminy,South Africa,All-Rounder,True,True,LHB,RA Off Spin,"MI,DCH,DC",MI,83,2029,23,2009,2018,76,150,3,All-rounders 1
+Yashasvi Jaiswal,India,Batter,False,True,LHB,,RR,RR,82,2593,0,2020,2026,76,150,2,Batters 1
+Deepak Chahar,India,Bowler,False,True,RHB,RA Medium,"RPS,CSK,MI",MI,103,142,96,2016,2026,76,150,5,Bowlers 1
+Rahul Tewatia,India,All-Rounder,False,False,LHB,RA Leg Spin,"RR,PBKS,DC,GT",GT,124,1302,32,2014,2026,76,150,3,All-rounders 1
+Mitchell Marsh,Australia,Batter,True,True,RHB,,"DCH,PWI,RPS,SRH,DC,LSG",LSG,68,1855,37,2010,2026,76,150,2,Batters 1
+Rahul Tripathi,India,Batter,False,True,RHB,,"RPS,RR,KKR,SRH,CSK",CSK,100,2291,0,2017,2025,75,150,2,Batters 1
+Karn Sharma,India,All-Rounder,False,True,LHB,RA Leg Spin,"RCB,SRH,MI,CSK",MI,90,352,83,2009,2025,75,150,3,All-rounders 1
+Devdutt Padikkal,India,Batter,False,True,LHB,,"RCB,RR,LSG",RCB,90,2270,0,2020,2026,75,150,2,Batters 1
+Riyan Parag,India,All-Rounder,False,True,RHB,RA Leg Spin,RR,RR,97,1879,9,2019,2026,75,150,3,All-rounders 1
+Adam Gilchrist,Australia,WK-Batter,True,True,LHB,,"DCH,PBKS",PBKS,80,2069,1,2008,2013,75,150,4,Wicket-keepers 1
+Shaun Marsh,Australia,Batter,True,True,LHB,,PBKS,PBKS,71,2489,0,2008,2017,75,150,2,Batters 1
+Shivam Dube,India,All-Rounder,False,True,LHB,RA Medium,"RCB,RR,CSK",CSK,92,2129,6,2019,2026,75,150,3,All-rounders 1
+Deepak Hooda,India,All-Rounder,False,True,RHB,RA Off Spin,"RR,SRH,PBKS,LSG,CSK",CSK,125,1497,10,2015,2025,75,150,3,All-rounders 1
+R. P. Singh,India,Bowler,False,True,RHB,LA Fast,"DCH,KTK,MI,RCB,RPS",RPS,82,52,90,2008,2016,75,150,5,Bowlers 1
+Sam Curran,England,All-Rounder,True,True,LHB,LA Medium,"PBKS,CSK",CSK,64,997,59,2019,2025,75,150,3,All-rounders 1
+Avesh Khan,India,Bowler,False,True,RHB,RA Fast,"RCB,DC,LSG,RR",LSG,82,68,93,2017,2026,74,150,5,Bowlers 1
+Dhawal Kulkarni,India,All-Rounder,False,True,RHB,RA Medium,"MI,RR,GL",MI,92,104,86,2008,2021,74,150,3,All-rounders 1
+Sachin Tendulkar,India,Batter,False,True,RHB,,MI,MI,78,2334,0,2008,2013,74,200,1,Icons
+Jofra Archer,England,Bowler,True,True,RHB,RA Fast,"RR,MI",RR,68,326,84,2018,2026,74,100,5,Bowlers 1
+Pragyan Ojha,India,Bowler,False,True,LHB,Slow Left Orthodox,"DCH,MI",MI,92,16,89,2008,2015,74,100,5,Bowlers 1
+Aaron Finch,Australia,Batter,True,True,RHB,,"RR,DC,PWI,SRH,MI,GL,PBKS,RCB,KKR",KKR,92,2092,1,2010,2022,74,100,2,Batters 1
+Kane Williamson,New Zealand,Batter,True,True,RHB,,"SRH,GT",GT,79,2132,0,2015,2024,74,100,2,Batters 1
+Sai Sudharsan,India,Batter,False,True,LHB,,GT,GT,57,2515,0,2022,2026,74,100,2,Batters 1
+Rajat Bhatia,India,All-Rounder,False,False,RHB,RA Medium,"DC,KKR,RR,RPS",RPS,95,342,71,2008,2017,74,100,3,All-rounders 1
+Prasidh Krishna,India,Bowler,False,True,RHB,RA Fast,"KKR,RR,GT",GT,78,15,91,2018,2026,74,100,5,Bowlers 1
+Naman Ojha,India,WK-Batter,False,True,RHB,,"RR,DC,SRH",DC,113,1554,0,2009,2018,74,100,4,Wicket-keepers 1
+Shakib Al Hasan,Bangladesh,All-Rounder,True,True,LHB,Slow Left Orthodox,"KKR,SRH",KKR,71,795,63,2011,2021,74,100,3,All-rounders 1
+Ravi Bishnoi,India,Bowler,False,True,RHB,RA Leg Spin,"PBKS,LSG,RR",RR,86,45,83,2020,2026,74,100,5,Bowlers 1
+Rahul Dravid,India,Batter,False,True,RHB,,"RCB,RR",RR,89,2174,0,2008,2013,74,100,2,Batters 1
+Moeen Ali,England,All-Rounder,True,True,LHB,RA Off Spin,"RCB,CSK,KKR",KKR,73,1167,41,2018,2025,74,100,3,All-rounders 1
+Heinrich Klaasen,South Africa,WK-Batter,True,True,RHB,,"RR,RCB,SRH",SRH,64,2104,0,2018,2026,74,100,4,Wicket-keepers 1
+Khaleel Ahmed,India,Bowler,False,True,RHB,LA Fast,"SRH,DC,CSK",CSK,76,2,91,2018,2026,74,100,5,Bowlers 1
+Mandeep Singh,India,All-Rounder,False,True,RHB,RA Medium,"KKR,PBKS,RCB,DC",KKR,111,1706,0,2010,2023,73,100,3,All-rounders 1
+Manoj Tiwary,India,Batter,False,True,RHB,,"DC,KKR,RPS,PBKS",PBKS,98,1695,1,2008,2018,73,100,2,Batters 1
+Rahul Chahar,India,Bowler,False,True,RHB,RA Leg Spin,"RPS,MI,PBKS,SRH,CSK",CSK,80,129,75,2017,2026,73,100,5,Bowlers 1
+Moisés Henriques,Australia,All-Rounder,True,True,RHB,RA Fast,"KKR,DC,RCB,SRH,PBKS",PBKS,62,1000,42,2009,2021,73,100,3,All-rounders 1
+Tilak Varma,India,All-Rounder,False,True,LHB,RA Off Spin,MI,MI,68,1858,0,2022,2026,73,100,3,All-rounders 1
+Mitchell Starc,Australia,Bowler,True,True,LHB,LA Fast,"RCB,KKR,DC",DC,58,111,76,2014,2026,73,100,5,Bowlers 1
+Washington Sundar,India,All-Rounder,False,True,LHB,RA Off Spin,"RPS,RCB,SRH,GT",GT,83,888,40,2017,2026,73,100,3,All-rounders 1
+Shimron Hetmyer,West Indies,Batter,True,True,LHB,,"RCB,DC,RR",RR,94,1566,0,2019,2026,73,100,2,Batters 1
+Mahela Jayawardene,Sri Lanka,Batter,True,True,RHB,,"PBKS,KTK,DC",DC,80,1808,0,2008,2013,73,100,2,Batters 1
+Jason Holder,West Indies,All-Rounder,True,True,RHB,RA Medium,"CSK,SRH,KKR,LSG,RR,GT",GT,57,324,70,2013,2026,73,100,3,All-rounders 1
+Morné Morkel,South Africa,Bowler,True,True,LHB,RA Fast,"RR,DC,KKR",KKR,70,126,77,2009,2016,73,100,5,Bowlers 1
+Aiden Markram,South Africa,Batter,True,True,RHB,,"PBKS,SRH,LSG",LSG,69,1671,6,2021,2026,73,100,2,Batters 1
+Kumar Sangakkara,Sri Lanka,WK-Batter,True,True,LHB,,"PBKS,DCH,SRH",SRH,71,1687,0,2008,2013,73,100,4,Wicket-keepers 1
+Prithvi Shaw,India,Batter,False,True,RHB,,DC,DC,79,1892,0,2018,2024,72,100,2,Batters 1
+James Faulkner,Australia,All-Rounder,True,True,RHB,LA Fast,"PWI,PBKS,RR,GL",GL,60,527,61,2011,2017,72,100,3,All-rounders 1
+Imran Tahir,South Africa,Bowler,True,True,RHB,RA Leg Spin,"DC,RPS,CSK",CSK,59,33,82,2014,2021,72,100,5,Bowlers 1
+Michael Hussey,Australia,Batter,True,True,LHB,,"CSK,MI",CSK,59,1977,0,2008,2015,72,100,2,Batters 1
+Karun Nair,India,Batter,False,True,RHB,,"RCB,RR,DC,PBKS,KKR",DC,86,1712,0,2013,2026,72,100,2,Batters 1
+Lakshmipathy Balaji,India,Bowler,False,True,RHB,RA Fast,"CSK,KKR,PBKS",PBKS,73,36,76,2008,2014,72,100,5,Bowlers 1
+Brad Hodge,Australia,Batter,True,True,RHB,,"KKR,KTK,RR",RR,66,1400,17,2008,2014,72,100,2,Batters 1
+Munaf Patel,India,Bowler,False,True,RHB,RA Fast,"RR,MI,GL",GL,63,39,74,2008,2017,72,100,5,Bowlers 1
+Simran Singh,India,WK-Batter,False,False,RHB,,PBKS,PBKS,66,1865,0,2019,2026,72,100,4,Wicket-keepers 1
+Thangarasu Natarajan,India,Bowler,False,True,LHB,LA Medium,"PBKS,SRH,DC",DC,74,4,73,2017,2026,72,100,5,Bowlers 1
+Venkatesh Iyer,India,All-Rounder,False,True,LHB,RA Medium,"KKR,RCB",RCB,68,1677,3,2021,2026,72,100,3,All-rounders 1
+Ashok Dinda,India,Bowler,False,True,RHB,RA Fast,"KKR,DC,PWI,RCB,RPS",RPS,78,26,69,2008,2017,71,100,5,Bowlers 1
+Saurabh Tiwary,India,Batter,False,True,LHB,,"MI,RCB,DC,RPS",MI,92,1494,0,2008,2021,71,50,2,Batters 1
+Rinku Singh,India,Batter,False,True,LHB,,KKR,KKR,72,1398,0,2018,2026,71,50,2,Batters 1
+Siddharth Trivedi,India,Bowler,False,False,RHB,RA Fast,RR,RR,76,42,65,2008,2013,71,50,5,Bowlers 1
+Vijay Shankar,India,All-Rounder,False,True,RHB,RA Medium,"CSK,SRH,DC,GT",CSK,78,1233,9,2014,2025,71,50,3,All-rounders 1
+Eoin Morgan,England,Batter,True,True,LHB,,"RCB,KKR,SRH,PBKS",KKR,83,1406,0,2010,2021,71,50,2,Batters 1
+Jonny Bairstow,England,WK-Batter,True,True,RHB,,"SRH,PBKS,MI",MI,52,1674,0,2019,2025,71,50,4,Wicket-keepers 1
+Stuart Binny,India,All-Rounder,False,True,RHB,RA Medium,"MI,RR,RCB",RR,95,880,22,2010,2019,71,50,3,All-rounders 1
+Josh Hazlewood,Australia,Bowler,True,True,LHB,RA Fast,"CSK,RCB",RCB,52,19,72,2020,2026,71,50,5,Bowlers 1
+Subramaniam Badrinath,India,Batter,False,True,RHB,,CSK,CSK,94,1441,0,2008,2013,71,50,2,Batters 1
+Mitchell McClenaghan,New Zealand,Bowler,True,True,LHB,LA Fast,MI,MI,56,85,71,2015,2019,71,50,5,Bowlers 1
+Kedar Jadhav,India,WK-Batter,False,True,RHB,,"DC,KTK,RCB,CSK,SRH",RCB,95,1208,0,2010,2023,71,50,4,Wicket-keepers 1
+Mitchell Johnson,Australia,Bowler,True,True,LHB,LA Fast,"MI,PBKS,KKR",KKR,54,167,62,2013,2018,71,50,5,Bowlers 1
+Muttiah Muralitharan,Sri Lanka,Bowler,True,True,RHB,RA Off Spin,"CSK,KTK,RCB",RCB,66,20,64,2008,2014,71,50,5,Bowlers 1
+Sourav Ganguly,India,Batter,False,True,LHB,,"KKR,PWI",PWI,59,1349,10,2008,2012,71,50,2,Batters 1
+David Hussey,Australia,All-Rounder,True,True,RHB,RA Off Spin,"KKR,PBKS,CSK",CSK,64,1322,8,2008,2014,71,50,3,All-rounders 1
+Rajat Patidar,India,Batter,False,True,RHB,,RCB,RCB,57,1612,0,2021,2026,71,50,2,Batters 1
+Jitesh Sharma,India,WK-Batter,False,True,RHB,,"PBKS,RCB",RCB,71,1107,0,2022,2026,70,50,4,Wicket-keepers 1
+Shane Warne,Australia,Bowler,True,True,RHB,RA Leg Spin,RR,RR,55,198,57,2008,2011,70,200,1,Icons
+Ben Stokes,England,All-Rounder,True,True,LHB,RA Fast,"RPS,RR,CSK",CSK,45,935,28,2017,2023,70,50,3,All-rounders 1
+Mustafizur Rahman,Bangladesh,Bowler,True,True,LHB,LA Fast,"SRH,MI,RR,DC,CSK",DC,60,13,65,2016,2025,70,50,5,Bowlers 1
+Travis Head,Australia,Batter,True,True,LHB,,"RCB,SRH",SRH,53,1556,3,2016,2026,70,50,2,Batters 1
+Cameron Green,Australia,All-Rounder,True,True,RHB,RA Fast,"MI,RCB,KKR",KKR,43,1029,23,2023,2026,70,50,3,All-rounders 1
+Noor Ahmad,Afghanistan,Bowler,True,False,RHB,LA Leg Spin,"GT,CSK",CSK,51,31,61,2023,2026,70,50,5,Bowlers 1
+Anrich Nortje,South Africa,Bowler,True,True,RHB,RA Fast,"DC,KKR,LSG",LSG,49,49,61,2020,2026,70,50,5,Bowlers 1
+Daniel Christian,Australia,All-Rounder,True,True,RHB,RA Fast,"DCH,RCB,RPS,DC",RCB,49,460,38,2011,2021,70,50,3,All-rounders 1
+Liam Livingstone,England,All-Rounder,True,True,RHB,,"RR,PBKS,RCB,SRH",SRH,51,1066,13,2019,2026,70,50,3,All-rounders 1
+Shreyas Gopal,India,All-Rounder,False,False,RHB,RA Leg Spin,"MI,RR,SRH",MI,52,180,52,2014,2024,69,50,3,All-rounders 1
+Siddarth Kaul,India,Bowler,False,True,RHB,RA Medium,"DC,SRH,RCB",RCB,55,20,58,2013,2022,69,50,5,Bowlers 1
+Ayush Badoni,India,All-Rounder,False,False,RHB,RA Off Spin,LSG,LSG,66,1178,4,2022,2026,69,50,3,All-rounders 1
+Dhruv Jurel,India,WK-Batter,False,True,RHB,,RR,RR,57,1195,0,2023,2026,69,50,4,Wicket-keepers 1
+Andrew Symonds,Australia,All-Rounder,True,True,RHB,,"DCH,MI",MI,39,974,20,2008,2011,69,50,7,All-rounders 2
+Sahabaz Ahmed,India,All-Rounder,False,True,LHB,Slow Left Orthodox,"RCB,SRH,LSG",LSG,63,603,27,2020,2026,69,50,7,All-rounders 2
+Angelo Mathews,Sri Lanka,All-Rounder,True,True,RHB,RA Medium,"KKR,PWI,DC",DC,49,724,27,2009,2017,69,50,7,All-rounders 2
+Shahbaz Nadeem,India,Bowler,False,True,RHB,Slow Left Orthodox,"DC,SRH",SRH,72,39,48,2011,2021,69,50,9,Bowlers 2
+Tim David,Australia,Batter,True,True,RHB,,"RCB,MI",RCB,66,1151,0,2021,2026,69,50,6,Batters 2
+Marco Jansen,South Africa,All-Rounder,True,True,RHB,LA Fast,"MI,SRH,PBKS",PBKS,49,192,45,2021,2026,69,50,7,All-rounders 2
+Tushar Deshpande,India,Bowler,False,True,LHB,RA Medium,"DC,CSK,RR",RR,53,54,55,2020,2026,69,50,9,Bowlers 2
+Tim Southee,New Zealand,Bowler,True,True,RHB,RA Medium,"CSK,RR,MI,RCB,KKR",KKR,54,120,47,2011,2023,69,50,9,Bowlers 2
+Lockie Ferguson,New Zealand,Bowler,True,True,RHB,RA Fast,"RPS,KKR,GT,RCB,PBKS",PBKS,52,72,54,2017,2026,69,50,9,Bowlers 2
+Tillakaratne Dilshan,Sri Lanka,WK-Batter,True,True,RHB,,"DC,RCB",RCB,51,1153,5,2008,2013,69,50,8,Wicket-keepers 2
+Shadab Jakati,India,Bowler,False,False,LHB,Slow Left Orthodox,"CSK,RCB,GL",GL,59,28,47,2009,2017,69,50,9,Bowlers 2
+Philip Salt,England,WK-Batter,True,True,RHB,,"DC,KKR,RCB",RCB,40,1258,0,2023,2026,69,50,8,Wicket-keepers 2
+Chris Lynn,Australia,Batter,True,True,RHB,,"DCH,KKR,MI",MI,42,1329,0,2012,2021,68,50,6,Batters 2
+Pawan Negi,India,Bowler,False,True,LHB,Slow Left Orthodox,"DC,CSK,RCB",RCB,50,365,34,2012,2020,68,50,9,Bowlers 2
+Yalaka Venugopal Rao,India,Batter,False,True,RHB,,"DCH,DC,SRH",SRH,65,985,6,2008,2014,68,50,6,Batters 2
+Abdul Samad,India,Batter,False,False,RHB,,"SRH,LSG",LSG,71,859,2,2020,2026,68,50,6,Batters 2
+Harpreet Brar,India,Bowler,False,False,LHB,Slow Left Orthodox,PBKS,PBKS,51,249,37,2019,2026,68,50,9,Bowlers 2
+Ryan Harris,Australia,Bowler,True,True,RHB,RA Fast,"DCH,PBKS",PBKS,37,117,45,2009,2013,68,50,9,Bowlers 2
+Nathan Coulter-Nile,Australia,All-Rounder,True,True,RHB,RA Fast,"MI,DC,KKR,RR",RR,39,82,48,2013,2022,68,50,7,All-rounders 2
+Tristan Stubbs,South Africa,WK-Batter,True,True,RHB,,"MI,DC",DC,47,986,4,2022,2026,68,50,8,Wicket-keepers 2
+Manan Vohra,India,Batter,False,False,RHB,,"PBKS,RCB,RR,LSG",LSG,56,1083,0,2013,2023,68,50,6,Batters 2
+Nitish Kumar Reddy,India,All-Rounder,False,True,RHB,RA Medium,SRH,SRH,42,787,13,2023,2026,68,50,7,All-rounders 2
+Vaibhav Arora,India,Bowler,False,False,RHB,RA Medium,"PBKS,KKR",KKR,43,10,47,2022,2026,67,50,9,Bowlers 2
+Shashank Singh,India,All-Rounder,False,False,RHB,,"SRH,PBKS",PBKS,54,905,5,2022,2026,67,50,7,All-rounders 2
+Ross Taylor,New Zealand,Batter,True,True,RHB,,"RCB,RR,DC,PWI",DC,55,1017,0,2008,2014,67,50,6,Batters 2
+Thisara Perera,Sri Lanka,All-Rounder,True,True,LHB,RA Medium,"CSK,KTK,MI,SRH,PBKS,RPS",RPS,37,424,31,2010,2016,67,50,7,All-rounders 2
+Iqbal Abdulla,India,Bowler,False,False,LHB,Slow Left Orthodox,"KKR,RR,RCB",RCB,49,88,40,2008,2017,67,50,9,Bowlers 2
+Varun Aaron,India,Bowler,False,True,RHB,RA Fast,"DC,RCB,PBKS,RR,GT",GT,52,50,44,2011,2022,67,50,9,Bowlers 2
+Anil Kumble,India,Bowler,False,True,RHB,RA Leg Spin,RCB,RCB,42,35,45,2008,2010,67,50,9,Bowlers 2
+Wanindu Hasaranga,Sri Lanka,All-Rounder,True,True,RHB,RA Leg Spin,"RCB,RR",RR,37,81,46,2021,2025,67,50,7,All-rounders 2
+Kevin Pietersen,England,Batter,True,True,RHB,,"RCB,DC,RPS",RPS,36,1001,7,2009,2016,67,30,6,Batters 2
+Sreenath Aravind,India,Bowler,False,True,LHB,LA Medium,RCB,RCB,38,59,45,2011,2017,67,30,9,Bowlers 2
+Cameron White,Australia,Batter,True,True,RHB,,"RCB,DCH,SRH",SRH,47,971,1,2008,2013,67,30,6,Batters 2
+Shahrukh Khan,India,Batter,False,False,RHB,,"PBKS,GT",GT,64,775,1,2021,2026,67,30,6,Batters 2
+Rahul Sharma,India,Bowler,False,True,RHB,RA Leg Spin,"DCH,PWI,DC",DC,44,66,40,2010,2014,67,30,9,Bowlers 2
+Matheesha Pathirana,Sri Lanka,Bowler,True,True,RHB,RA Fast,"CSK,KKR",KKR,33,0,47,2022,2026,67,30,9,Bowlers 2
+Murali Kartik,India,Bowler,False,True,LHB,Slow Left Orthodox,"KKR,PWI,RCB,PBKS",PBKS,56,113,31,2008,2014,67,30,9,Bowlers 2
+Mukesh Kumar,India,Bowler,False,True,RHB,RA Medium,DC,DC,42,10,42,2023,2026,67,30,9,Bowlers 2
+Abhishek Nayar,India,All-Rounder,False,True,LHB,RA Medium,"MI,PBKS,PWI,RR",RR,60,672,9,2008,2014,67,30,7,All-rounders 2
+Matthew Hayden,Australia,Batter,True,True,LHB,,CSK,CSK,32,1107,0,2008,2010,67,30,6,Batters 2
+Johan Botha,South Africa,All-Rounder,True,True,RHB,RA Off Spin,"RR,DC,KKR",KKR,34,409,25,2009,2015,67,30,7,All-rounders 2
+Andrew Tye,Australia,Bowler,True,True,RHB,RA Medium,"GL,PBKS,RR,LSG",LSG,30,91,42,2017,2022,67,30,9,Bowlers 2
+Yash Dayal,India,Bowler,False,False,RHB,LA Fast,"GT,RCB",RCB,43,4,41,2022,2025,66,30,9,Bowlers 2
+Manpreet Gony,India,All-Rounder,False,True,RHB,RA Medium,"CSK,DCH,PBKS,GL",GL,44,99,37,2008,2017,66,30,7,All-rounders 2
+Harshit Rana,India,Bowler,False,True,RHB,RA Fast,KKR,KKR,33,59,40,2022,2025,66,30,9,Bowlers 2
+Lendl Simmons,West Indies,Batter,True,True,RHB,,MI,MI,29,1079,1,2014,2017,66,30,6,Batters 2
+S. Sreesanth,India,Bowler,False,True,RHB,RA Fast,"PBKS,KTK,RR",RR,44,34,40,2008,2013,66,30,9,Bowlers 2
+Devon Conway,New Zealand,WK-Batter,True,True,LHB,,CSK,CSK,29,1080,0,2022,2025,66,30,8,Wicket-keepers 2
+Pradeep Sangwan,India,Bowler,False,False,RHB,LA Medium,"DC,KKR,GL,MI,GT",GT,42,26,38,2008,2022,66,30,9,Bowlers 2
+Mayank Markande,India,Bowler,False,True,RHB,RA Leg Spin,"MI,RR,SRH",MI,40,48,37,2018,2026,66,30,9,Bowlers 2
+Sanath Jayasuriya,Sri Lanka,All-Rounder,True,True,LHB,Slow Left Orthodox,MI,MI,30,768,13,2008,2010,66,30,7,All-rounders 2
+Azhar Mahmood,Pakistan,All-Rounder,True,True,RHB,RA Medium,"PBKS,KKR",KKR,23,388,29,2012,2015,66,30,7,All-rounders 2
+Herschelle Gibbs,South Africa,Batter,True,True,RHB,,"DCH,MI",MI,36,886,0,2008,2012,66,30,6,Batters 2
+Sarfaraz Khan,India,Batter,False,True,RHB,,"RCB,PBKS,DC,CSK",CSK,58,746,0,2015,2026,66,30,6,Batters 2
+Manvinder Bisla,India,WK-Batter,False,False,RHB,,"PBKS,KKR,RCB",RCB,39,798,0,2010,2015,66,30,8,Wicket-keepers 2
+Murugan Ashwin,India,Bowler,False,False,RHB,RA Leg Spin,"RPS,RCB,PBKS,MI,RR",RR,44,35,35,2016,2023,66,30,9,Bowlers 2
+Mitchell Santner,New Zealand,All-Rounder,True,True,LHB,Slow Left Orthodox,"CSK,MI",MI,35,136,30,2019,2026,66,30,7,All-rounders 2
+Lungi Ngidi,South Africa,Bowler,True,True,RHB,RA Fast,"CSK,RCB,DC",DC,28,4,42,2018,2026,66,30,9,Bowlers 2
+Laxmi Ratan Shukla,India,All-Rounder,False,False,RHB,RA Medium,"KKR,DC",DC,47,405,15,2008,2014,66,30,7,All-rounders 2
+Wayne Parnell,South Africa,Bowler,True,True,LHB,LA Medium,"PWI,DC,RCB",RCB,33,65,35,2011,2023,66,30,9,Bowlers 2
+Ajit Agarkar,India,All-Rounder,False,True,RHB,RA Fast,"KKR,DC",DC,42,179,29,2008,2013,66,30,7,All-rounders 2
+Parvinder Awana,India,Bowler,False,True,RHB,,PBKS,PBKS,33,5,39,2012,2014,66,30,9,Bowlers 2
+Angkrish Raghuvanshi,India,WK-Batter,False,False,RHB,,KKR,KKR,35,885,0,2024,2026,65,30,8,Wicket-keepers 2
+Nehal Wadhera,India,Batter,False,False,LHB,,"MI,PBKS",PBKS,45,784,0,2023,2026,65,30,6,Batters 2
+Mohsin Khan,India,Bowler,False,False,LHB,LA Medium,LSG,LSG,31,25,38,2022,2026,65,30,9,Bowlers 2
+Mahesh Theekshana,Sri Lanka,Bowler,True,True,RHB,RA Off Spin,"CSK,RR",RR,38,17,36,2022,2025,65,30,9,Bowlers 2
+Rishi Dhawan,India,All-Rounder,False,True,RHB,RA Medium,"MI,PBKS,KKR",PBKS,39,210,25,2013,2024,65,30,7,All-rounders 2
+Tirumalasetti Suman,India,Batter,False,False,RHB,,"DCH,MI,PWI",PWI,43,676,6,2009,2013,65,30,6,Batters 2
+Ryan Rickelton,South Africa,WK-Batter,True,True,LHB,,MI,MI,26,836,0,2025,2026,65,30,8,Wicket-keepers 2
+Kevon Cooper,India,All-Rounder,False,False,RHB,RA Medium,RR,RR,25,116,33,2012,2014,65,30,7,All-rounders 2
+Priyansh Arya,India,Batter,False,False,,,PBKS,PBKS,31,909,0,2025,2026,65,30,6,Batters 2
+Krishnappa Gowtham,India,All-Rounder,False,True,RHB,RA Off Spin,"RR,PBKS,CSK,LSG",LSG,36,247,21,2018,2024,65,30,7,All-rounders 2
+Vaibhav Suryavanshi,India,Batter,False,True,LHB,,RR,RR,23,1028,0,2025,2026,65,30,6,Batters 2
+Doug Bollinger,Australia,Bowler,True,True,LHB,LA Fast,CSK,CSK,27,21,37,2010,2012,65,30,9,Bowlers 2
+Chris Jordan,England,Bowler,True,True,RHB,RA Fast,"RCB,SRH,PBKS,CSK,MI",MI,34,81,30,2016,2023,65,30,9,Bowlers 2
+Shivam Mavi,India,Bowler,False,True,RHB,RA Fast,"KKR,GT",GT,32,51,30,2018,2023,65,30,9,Bowlers 2
+Naman Dhir,India,All-Rounder,False,True,RHB,RA Off Spin,MI,MI,37,710,0,2024,2026,65,30,7,All-rounders 2
+Daniel Vettori,New Zealand,All-Rounder,True,True,LHB,Slow Left Orthodox,"DC,RCB",RCB,34,121,28,2008,2012,65,30,7,All-rounders 2
+Kartik Tyagi,India,Bowler,False,False,RHB,RA Fast,"RR,SRH,GT,KKR",KKR,34,24,33,2020,2026,65,30,9,Bowlers 2
+Will Jacks,England,All-Rounder,True,True,RHB,RA Off Spin,"RCB,MI",MI,28,602,10,2024,2026,65,30,7,All-rounders 2
+Ravisrinivasan Sai Kishore,India,All-Rounder,False,True,LHB,Slow Left Orthodox,GT,GT,28,18,33,2022,2026,65,30,7,All-rounders 2
+Corey Anderson,New Zealand,All-Rounder,True,True,LHB,LA Medium,"MI,DC,RCB",RCB,30,538,11,2014,2018,65,30,7,All-rounders 2
+Brett Lee,Australia,Bowler,True,True,RHB,RA Fast,"PBKS,KKR",KKR,38,124,25,2008,2013,65,30,9,Bowlers 2
+Gurkeerat Singh,India,WK-Batter,False,True,RHB,,"PBKS,RCB",RCB,41,511,5,2012,2020,65,30,8,Wicket-keepers 2
+Abishek Porel,India,WK-Batter,False,False,LHB,,DC,DC,36,769,0,2023,2026,65,30,8,Wicket-keepers 2
+Jesse Ryder,New Zealand,All-Rounder,True,True,LHB,RA Medium,"RCB,PWI",PWI,29,604,8,2009,2012,65,30,7,All-rounders 2
+Mithun Manhas,India,WK-Batter,False,False,RHB,,"DC,PWI,CSK",CSK,55,514,0,2008,2014,65,30,8,Wicket-keepers 2
+Rovman Powell,West Indies,Batter,True,True,RHB,,"KKR,DC,RR",KKR,39,555,1,2017,2026,64,30,6,Batters 2
+Anshul Kamboj,India,Bowler,False,True,RHB,RA Medium,"MI,CSK",CSK,25,74,31,2024,2026,64,30,9,Bowlers 2
+George Bailey,Australia,Batter,True,True,RHB,,"CSK,PBKS,RPS",RPS,40,663,0,2009,2016,64,30,6,Batters 2
+Eshan Malinga,Sri Lanka,Bowler,True,True,LHB,RA Fast,SRH,SRH,22,7,33,2025,2026,64,30,9,Bowlers 2
+Ravi Bopara,England,All-Rounder,True,True,RHB,RA Medium,"PBKS,SRH",SRH,24,531,11,2009,2015,64,30,7,All-rounders 2
+Chris Woakes,England,All-Rounder,True,True,RHB,RA Fast,"KKR,RCB,DC",DC,21,78,30,2017,2021,64,30,7,All-rounders 2
+Ashish Reddy,India,All-Rounder,False,False,RHB,RA Medium,"DCH,SRH",SRH,31,280,18,2012,2016,64,30,7,All-rounders 2
+Farveez Maharoof,Sri Lanka,All-Rounder,True,True,RHB,RA Fast,DC,DC,20,177,27,2008,2010,64,30,7,All-rounders 2
+Graeme Smith,South Africa,Batter,True,True,LHB,,"RR,PWI",PWI,29,739,0,2008,2011,64,30,6,Batters 2
+Dewald Brevis,South Africa,Batter,True,True,RHB,,"MI,CSK",CSK,27,606,1,2022,2026,64,30,6,Batters 2
+Rasikh Salam,India,Bowler,False,False,RHB,RA Fast,"MI,KKR,DC,RCB",RCB,25,43,29,2019,2026,64,30,9,Bowlers 2
+Pravin Tambe,India,Bowler,False,False,RHB,RA Leg Spin,"RR,GL",GL,33,18,28,2013,2016,64,30,9,Bowlers 2
+Romario Shepherd,West Indies,All-Rounder,True,True,RHB,RA Fast,"SRH,LSG,MI,RCB",RCB,33,268,17,2022,2026,64,30,7,All-rounders 2
+Dirk Nannes,Australia,Bowler,True,True,RHB,LA Fast,"DC,RCB,CSK",CSK,29,4,28,2009,2013,64,30,9,Bowlers 2
+Umran Malik,India,Bowler,False,True,RHB,RA Fast,SRH,SRH,26,23,29,2021,2024,64,30,9,Bowlers 2
+Suyash Sharma,India,Bowler,False,False,RHB,RA Leg Spin,"KKR,RCB",RCB,39,0,27,2023,2026,64,30,9,Bowlers 2
+James Hopes,Australia,All-Rounder,True,True,RHB,RA Medium,"PBKS,DC",DC,21,417,14,2008,2011,64,30,7,All-rounders 2
+Adam Zampa,Australia,Bowler,True,True,RHB,RA Leg Spin,"RPS,RCB,RR,SRH",SRH,22,15,31,2016,2025,64,30,9,Bowlers 2
+Mahipal Lomror,India,All-Rounder,False,False,LHB,Slow Left Orthodox,"RR,RCB,GT",GT,40,527,1,2018,2025,64,30,7,All-rounders 2
+Navdeep Saini,India,Bowler,False,True,RHB,RA Fast,"RCB,RR,KKR",KKR,33,33,24,2019,2026,63,30,9,Bowlers 2
+Ramandeep Singh,India,Batter,False,True,RHB,,"MI,KKR",KKR,38,299,7,2022,2026,63,30,6,Batters 2
+Evin Lewis,West Indies,Batter,True,True,LHB,,"MI,RR,LSG",LSG,27,654,0,2018,2022,63,30,6,Batters 2
+Bipul Sharma,India,All-Rounder,False,False,LHB,Slow Left Orthodox,"PBKS,SRH",SRH,33,187,17,2010,2017,63,30,7,All-rounders 2
+Harmeet Singh,India,Bowler,False,False,RHB,RA Medium,"DCH,PBKS",PBKS,28,18,26,2009,2013,63,30,9,Bowlers 2
+Mohammad Nabi,Afghanistan,All-Rounder,True,False,RHB,RA Off Spin,"SRH,MI",MI,24,221,15,2017,2024,63,30,7,All-rounders 2
+Lalit Yadav,India,All-Rounder,False,False,RHB,RA Off Spin,DC,DC,27,305,10,2020,2024,63,30,7,All-rounders 2
+Vyshak Vijay Kumar,India,Bowler,False,False,RHB,RA Medium,"RCB,PBKS",PBKS,26,16,26,2023,2026,63,30,9,Bowlers 2
+Roelof van der Merwe,South Africa,All-Rounder,True,True,RHB,Slow Left Orthodox,"RCB,DC",DC,21,159,21,2009,2013,63,30,7,All-rounders 2
+Sam Billings,England,WK-Batter,True,True,RHB,,"DC,CSK,KKR",KKR,30,503,0,2016,2022,63,30,8,Wicket-keepers 2
+Amit Singh,India,Bowler,False,False,RHB,RA Medium,RR,RR,23,2,28,2009,2012,63,30,9,Bowlers 2
+Ankit Rajpoot,India,Bowler,False,False,RHB,RA Medium,"CSK,KKR,PBKS,RR",RR,29,26,24,2013,2020,63,30,9,Bowlers 2
+Paul Valthaty,India,Batter,False,False,RHB,,"RR,PBKS",PBKS,23,505,7,2009,2013,63,30,6,Batters 2
+Arshad Khan,India,All-Rounder,False,False,LHB,LA Medium,"MI,LSG,GT",GT,26,147,18,2023,2026,63,30,7,All-rounders 2
+Mukesh Choudhary,India,Bowler,False,False,LHB,LA Medium,CSK,CSK,24,8,25,2022,2026,63,30,9,Bowlers 2
+Ashutosh Sharma,India,Batter,False,False,RHB,,"PBKS,DC",DC,32,564,0,2024,2026,63,30,6,Batters 2
+Yash Thakur,India,Bowler,False,True,,RA Fast,"LSG,PBKS",PBKS,22,0,27,2023,2026,63,30,9,Bowlers 2
+Jagadeesha Suchith,India,All-Rounder,False,False,LHB,Slow Left Orthodox,"MI,DC,PBKS,SRH",SRH,22,70,19,2015,2022,63,30,7,All-rounders 2
+Jason Roy,England,Batter,True,True,RHB,,"GL,DC,SRH,KKR",KKR,21,614,0,2017,2023,63,30,6,Batters 2
+Sherfane Rutherford,West Indies,Batter,True,True,LHB,,"DC,RCB,GT,MI",MI,31,520,1,2019,2026,63,30,6,Batters 2
+Naveen-ul-Haq,Afghanistan,Bowler,True,False,RHB,RA Medium,LSG,LSG,18,18,25,2023,2024,63,30,9,Bowlers 2
+Basil Thampi,India,Bowler,False,False,RHB,RA Fast,"GL,SRH,MI",MI,25,32,22,2017,2022,62,30,9,Bowlers 2
+Darren Sammy,West Indies,All-Rounder,True,True,RHB,RA Medium,"SRH,RCB",RCB,22,295,11,2013,2015,62,30,7,All-rounders 2
+Shaun Tait,Australia,Bowler,True,True,RHB,RA Fast,RR,RR,21,23,23,2010,2013,62,30,9,Bowlers 2
+Anukul Roy,India,All-Rounder,False,False,LHB,Slow Left Orthodox,"MI,KKR",KKR,25,78,15,2019,2026,62,30,7,All-rounders 2
+Brad Hogg,Australia,All-Rounder,True,True,LHB,LA Leg Spin,"RR,KKR",KKR,21,22,23,2012,2016,62,30,7,All-rounders 2
+Mark Boucher,South Africa,WK-Batter,True,True,RHB,,"RCB,KKR",KKR,31,394,0,2008,2011,62,30,8,Wicket-keepers 2
+Josh Inglis,Australia,WK-Batter,True,True,RHB,,"PBKS,LSG",LSG,17,544,0,2025,2026,62,30,8,Wicket-keepers 2
+David Wiese,South Africa,All-Rounder,True,True,RHB,RA Medium,"RCB,KKR",KKR,18,148,16,2015,2023,62,30,7,All-rounders 2
+Alzarri Joseph,West Indies,Bowler,True,True,RHB,RA Fast,"MI,GT,RCB",RCB,22,27,21,2019,2024,62,30,9,Bowlers 2
+James Franklin,New Zealand,All-Rounder,True,True,LHB,LA Medium,MI,MI,20,327,9,2011,2012,62,30,7,All-rounders 2
+Ashok Menaria,India,All-Rounder,False,False,LHB,Slow Left Orthodox,RR,RR,29,401,3,2011,2013,62,30,7,All-rounders 2
+Owais Shah,England,Batter,True,True,RHB,,"KKR,KTK,RR",RR,23,506,0,2010,2013,62,30,6,Batters 2
+Dwaraka Ravi Teja,India,Batter,False,False,RHB,,"DCH,SRH",SRH,32,375,1,2008,2013,62,30,6,Batters 2
+Shreevats Goswami,India,WK-Batter,False,False,LHB,,"RCB,KKR,RR,SRH",SRH,31,293,0,2008,2020,62,30,8,Wicket-keepers 2
+Ben Cutting,Australia,All-Rounder,True,True,RHB,RA Fast,"RR,SRH,MI",MI,21,238,10,2014,2019,62,30,7,All-rounders 2
+Nandre Burger,South Africa,Bowler,True,True,LHB,LA Fast,RR,RR,18,14,21,2024,2026,62,30,9,Bowlers 2
+Rilee Rossouw,South Africa,Batter,True,True,LHB,,"RCB,DC,PBKS",PBKS,22,473,0,2014,2024,62,30,6,Batters 2
+Chetan Sakariya,India,Bowler,False,True,LHB,LA Medium,"RR,DC,KKR",KKR,20,20,20,2021,2025,62,30,9,Bowlers 2
+Akash Mandwaal,India,Bowler,False,False,RHB,RA Medium,"MI,RR",RR,17,8,23,2023,2025,62,30,9,Bowlers 2
+Yo Mahesh,India,All-Rounder,False,False,RHB,RA Medium,"DC,CSK",CSK,17,15,21,2008,2012,62,30,7,All-rounders 2
+Digvesh Rathi,India,Bowler,False,False,,,LSG,LSG,23,3,19,2025,2026,62,30,9,Bowlers 2
+Anureet Singh,India,Bowler,False,False,RHB,RA Medium,"KKR,PBKS,RR",RR,23,36,18,2009,2018,62,30,9,Bowlers 2
+Sohail Tanvir,Pakistan,All-Rounder,True,True,LHB,LA Medium,RR,RR,11,36,22,2008,2008,62,30,7,All-rounders 2

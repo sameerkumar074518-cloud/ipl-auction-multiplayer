@@ -57,7 +57,7 @@ def test_1_zero_retentions_accepted(A):
     res = A.validate_retention(gs, "CSK", [])
     assert res["valid"] is True
     assert res["total_cost"] == 0
-    assert res["remaining_purse"] == 12000
+    assert res["remaining_purse"] == 13000
 
 
 def test_2_exactly_one_retention_accepted(A):
@@ -66,7 +66,7 @@ def test_2_exactly_one_retention_accepted(A):
     assert res["valid"] is True
     assert len(res["selected"]) == 1
     assert res["total_cost"] == 1800
-    assert res["remaining_purse"] == 10200
+    assert res["remaining_purse"] == 11200
 
 
 def test_3_six_eligible_retentions_accepted(A):
@@ -123,13 +123,13 @@ def test_8_valid_capped_and_uncapped_indian_combination_accepted(A):
     assert res["valid"] is True
     assert res["overseas_count"] == 1
     assert res["total_cost"] == 4800
-    assert res["remaining_purse"] == 7200
+    assert res["remaining_purse"] == 8200
 
 
 def test_9_purse_limit_enforced(A):
     gs = A.create_fresh_game_state("mini")
     gs["retention"]["rosters"]["CSK"] = [
-        A.validate_roster_record(make_player("Exp1", 7000, pid=97401), "CSK"),
+        A.validate_roster_record(make_player("Exp1", 8000, pid=97401), "CSK"),
         A.validate_roster_record(make_player("Exp2", 6000, pid=97402), "CSK"),
     ]
     res = A.validate_retention(gs, "CSK", ["Exp1", "Exp2"])

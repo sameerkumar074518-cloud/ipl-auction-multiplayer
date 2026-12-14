@@ -293,7 +293,7 @@ def test_report_lists_only_what_the_team_bought(A):
     r = A._team_purchase_report(gs, "CSK")
     assert [x["name"] for x in r["purchases"]] == ["Alpha Bat", "Beta Bowl", "Gamma AR"]   # retained player excluded
     assert r["players_bought"] == 3 and r["overseas_bought"] == 1
-    assert r["total_spent"] == 3900 and r["purse_left"] == 12000 - 3900
+    assert r["total_spent"] == 3900 and r["purse_left"] == 13000 - 3900
     assert A._team_purchase_report(gs, "RR")["players_bought"] == 0
 
 
@@ -312,7 +312,7 @@ def test_pdf_contents(A):
     assert data.startswith(b"%PDF")
     text = _pdf_text(data)
     for needle in ("CSK", "Alpha Bat", "Beta Bowl", "Gamma AR", "Bowler", "All-Rounder", "Rs. 10.00 Cr",
-                   "Rs. 6.50 Cr", "Rs. 22.50 Cr", "Rs. 39.00 Cr", "Rs. 81.00 Cr", "Overseas"):
+                   "Rs. 6.50 Cr", "Rs. 22.50 Cr", "Rs. 39.00 Cr", "Rs. 91.00 Cr", "Overseas"):
         assert needle in text, needle
     assert "Other Team Guy" not in text
     empty = _pdf_text(A.build_team_pdf(A._team_purchase_report(gs, "RR")))

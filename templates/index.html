@@ -1504,19 +1504,19 @@
           <div class="p1-mode-desc">Real retained squads, leftover purses, and the 2027 shortlist.</div>
         </button>
         <button type="button" class="p1-mode-card selected" data-mode="legacy" onclick="p1SelectMode('legacy', this)">
-          <span class="p1-mode-chip">₹120 Cr · RTM</span>
+          <span class="p1-mode-chip">₹130 Cr · RTM</span>
           <div class="p1-mode-title">Mega · Retain</div>
           <div class="p1-mode-desc">Retain up to 6 players; unused retention slots become RTM cards.</div>
         </button>
         <button type="button" class="p1-mode-card" data-mode="mega" onclick="p1SelectMode('mega', this)">
-          <span class="p1-mode-chip">₹120 Cr · Clean slate</span>
+          <span class="p1-mode-chip">₹130 Cr · Clean slate</span>
           <div class="p1-mode-title">Mega · Fresh</div>
-          <div class="p1-mode-desc">Zero retentions. All 10 franchises start equal at ₹120 Cr.</div>
+          <div class="p1-mode-desc">Zero retentions. All 10 franchises start equal at ₹130 Cr.</div>
         </button>
         <button type="button" class="p1-mode-card" data-mode="legends" onclick="p1SelectMode('legends', this)">
           <span class="p1-mode-chip">₹130 Cr · 15 teams</span>
-          <div class="p1-mode-title">Classic Franchises</div>
-          <div class="p1-mode-desc">15 current and classic IPL franchises with a ₹130 Cr purse.</div>
+          <div class="p1-mode-title">Legends League</div>
+          <div class="p1-mode-desc">IPL players from 2008 to 2026, 15 franchises, squads of 15–20.</div>
         </button>
       </div>
     </section>
@@ -1589,7 +1589,7 @@
     </section>
 
     <section class="p1-rules-strip">
-      <strong>Rules:</strong> Squads require 18–25 players (max 8 overseas). Bid increments: +₹5L under ₹1 Cr, +₹10L up to ₹2 Cr, +₹20L up to ₹5 Cr, +₹25L above ₹5 Cr (Mini 2027). Always keep ₹30L per empty slot to reach 18 players. Unused retention slots become RTM cards in Mega · Retain.
+      <strong>Rules:</strong> Squads require 18–25 players (max 8 overseas). Bid increments: +₹5L under ₹1 Cr, +₹10L up to ₹2 Cr, +₹20L up to ₹5 Cr, +₹25L above ₹5 Cr. Always keep ₹30L per empty slot to reach the minimum squad. Legends League: 15–20 players, max 10 overseas. Unused retention slots become RTM cards in Mega · Retain.
     </section>
 
     <section>
@@ -1749,12 +1749,12 @@
     </button>
     <button type="button" class="mode-opt" data-mode="mega" onclick="pickSoloMode('mega')">
       <span class="mode-ico">🔥</span>
-      <span><div class="mode-name">MEGA AUCTION</div><div class="mode-desc">Empty squads, ₹120 Cr purse, all 574 players</div></span>
+      <span><div class="mode-name">MEGA AUCTION</div><div class="mode-desc">Empty squads, ₹130 Cr purse, all 574 players</div></span>
       <span class="mode-tick"></span>
     </button>
     <button type="button" class="mode-opt" data-mode="mini" onclick="pickSoloMode('mini')">
       <span class="mode-ico">⚡</span>
-      <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹120 Cr</div></span>
+      <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹130 Cr</div></span>
       <span class="mode-tick"></span>
     </button>
     <div style="font-size:12px;color:var(--text-secondary);font-weight:700;letter-spacing:1px;margin-top:4px;">BID COUNTDOWN TIMER</div>
@@ -1801,16 +1801,17 @@
         <!-- Rule 1 -->
         <div style="background: rgba(232,184,75,0.1); border-left: 4px solid #E8B84B; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #E8B84B; margin-bottom: 8px;">💰 Team Budgets</div>
-          <div style="font-size: 14px; line-height: 1.6;">Each team has a fixed auction budget left after retention among the total budget of 120 crores. Bids must be placed within available funds. Budget decreases with each purchase. No team can exceed its total budget limit.</div>
+          <div style="font-size: 14px; line-height: 1.6;">Each team has a fixed auction budget left after retention among the total budget of 130 crores. Bids must be placed within available funds. Budget decreases with each purchase. No team can exceed its total budget limit.</div>
         </div>
 
         <!-- Rule 2 -->
         <div style="background: rgba(52,211,153,0.1); border-left: 4px solid #22C55E; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #22C55E; margin-bottom: 8px;">📈 Bid Increments</div>
           <div style="font-size: 14px; line-height: 1.6;">
-            <strong>Base Price &lt; ₹2.00 Cr:</strong> Bids increase by ₹0.10 Cr<br>
-            <strong>₹2.00 Cr - ₹5.00 Cr:</strong> Bids increase by ₹0.25 Cr<br>
-            <strong>₹5.00 Cr+:</strong> Bids increase by ₹0.50 Cr<br>
+            <strong>Below ₹1 Cr:</strong> +₹5 L<br>
+            <strong>₹1 Cr to ₹2 Cr:</strong> +₹10 L<br>
+            <strong>₹2 Cr to ₹5 Cr:</strong> +₹20 L<br>
+            <strong>₹5 Cr and above:</strong> +₹25 L<br>
             Standard increments ensure realistic pricing.
           </div>
         </div>
@@ -1824,7 +1825,7 @@
         <!-- Rule 4 -->
         <div style="background: rgba(168,85,247,0.1); border-left: 4px solid #A855F7; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #A855F7; margin-bottom: 8px;">👥 Squad Size & Overseas Limit</div>
-          <div style="font-size: 14px; line-height: 1.6;">Minimum of 18 and Maximum 25 players per team is needed to complete the squad. Maximum 8 and Minimum 6 overseas players per team are needed. In each squad, at least 2 wicket keepers, 5 bowlers and 5 batsmen are required.</div>
+          <div style="font-size: 14px; line-height: 1.6;">Minimum of 18 and Maximum 25 players per team is needed to complete the squad. Maximum 8 and Minimum 6 overseas players per team are needed. In each squad, at least 2 wicket keepers, 5 bowlers and 5 batsmen are required. Legends League: 15 to 20 players, up to 10 overseas.</div>
         </div>
 
         <!-- Rule 5 -->
@@ -2314,8 +2315,24 @@ const TEAM_FULL_NAMES = {
   CSK: "Chennai Super Kings", DC: "Delhi Capitals", GT: "Gujarat Titans",
   KKR: "Kolkata Knight Riders", LSG: "Lucknow Super Giants", MI: "Mumbai Indians",
   PBKS: "Punjab Kings", RCB: "Royal Challengers Bengaluru", RR: "Rajasthan Royals",
-  SRH: "Sunrisers Hyderabad"
+  SRH: "Sunrisers Hyderabad",
+  DCH: "Deccan Chargers", PWI: "Pune Warriors India", KTK: "Kochi Tuskers Kerala",
+  GL: "Gujarat Lions", RPS: "Rising Pune Supergiant"
 };
+const BASE_TEAMS = TEAM_LIST.slice();
+const LEGEND_ONLY_TEAMS = ["DCH","PWI","KTK","GL","RPS"];
+
+// Returns true when the set of franchises changed (10 current teams <-> 15 in Legends League).
+function setTeamList(legends) {
+  const next = legends ? BASE_TEAMS.concat(LEGEND_ONLY_TEAMS) : BASE_TEAMS;
+  if (next.length === TEAM_LIST.length) return false;
+  TEAM_LIST.splice(0, TEAM_LIST.length, ...next);
+  if (!TEAM_LIST.includes(userTeam)) userTeam = 'RCB';
+  return true;
+}
+function squadCaps() {
+  return TEAM_LIST.length > BASE_TEAMS.length ? {max: 20, os: 10} : {max: 25, os: 8};
+}
 const TEAM_LOGOS = {
   CSK: "https://documents.iplt20.com/ipl/CSK/logos/Logooutline/CSKoutline.png",
   DC: "https://documents.iplt20.com/ipl/DC/Logos/LogoOutline/DCoutline.png",
@@ -2401,7 +2418,8 @@ function buildSetupGrid() {
     
     const logoImg = document.createElement('img');
     logoImg.className = 'team-select-logo';
-    logoImg.src = TEAM_LOGOS[t];
+    logoImg.src = TEAM_LOGOS[t] || '';
+    if (!TEAM_LOGOS[t]) logoImg.style.display = 'none';
     logoImg.alt = t;
     logoImg.onerror = function() {
       console.warn(`Failed to load logo for ${t}`);
@@ -2428,9 +2446,10 @@ function buildSetupGrid() {
   // Default select RCB after a short delay (only if not in multiplayer)
   setTimeout(() => {
     if (window.mpState && window.mpState.active && window.mpState.team) return;
-    const rcbCard = grid.querySelector('[data-team="RCB"]');
-    if (rcbCard) {
-      selectTeam('RCB', rcbCard);
+    const pick = TEAM_LIST.includes(userTeam) ? userTeam : 'RCB';
+    const pickCard = grid.querySelector(`[data-team="${pick}"]`);
+    if (pickCard) {
+      selectTeam(pick, pickCard);
     }
   }, 100);
 }
@@ -2526,8 +2545,8 @@ function mpTab(name) {
 }
 const HOME_MODE_DESC = {
   legacy: 'Real 2025 retained squads and remaining purses.',
-  mega: 'Empty squads, ₹120 Cr purse each, all players in the pool.',
-  mini: 'Retain up to 6 players first, then bid with ₹120 Cr.'
+  mega: 'Empty squads, ₹130 Cr purse each, all players in the pool.',
+  mini: 'Retain up to 6 players first, then bid with ₹130 Cr.'
 };
 function mountMpPanel() {
   const mount = document.getElementById('mpHomeMount'), modal = document.getElementById('mp-modal');
@@ -2566,6 +2585,7 @@ function closeModeModal() {
 let soloBidTimer = 10;
 function pickSoloMode(mode) {
   soloMode = mode;
+  if (setTeamList(mode === 'legends')) buildSetupGrid();
   document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
   document.querySelectorAll('#homeModeChips .home-chip').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
   const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[mode] || '';
@@ -2785,6 +2805,7 @@ function refreshOwnerLabels() {
 function updateTeamsUI(teams) {
   if (!teams) return;  // Guard: skip if teams data is missing
   teamsState = teams;
+  setTeamList(Object.keys(teams).some(t => LEGEND_ONLY_TEAMS.includes(t)));
   const activeTeam = getActivePurseTeam();
   syncPurseToggleButtons();
 
@@ -2821,8 +2842,8 @@ function updateTeamsUI(teams) {
         </div>
         ${ownerLabelHtml(t)}
         <div class="team-card-stats">
-          <span>👤 ${filled}/25</span>
-          <span>🌍 ${data.overseas_count || 0}/8</span>
+          <span>👤 ${filled}/${squadCaps().max}</span>
+          <span>🌍 ${data.overseas_count || 0}/${squadCaps().os}</span>
         </div>
         <div class="team-mini-bars">${bars}</div>
       `;
@@ -2843,7 +2864,7 @@ function updateTeamsUI(teams) {
       mobTeamEl.style.color = tc.primary || 'var(--gold)';
       mobTeamEl.style.borderColor = tc.primary || 'rgba(232,184,75,0.35)';
       mobAmtEl.textContent = formatAuctionMoney(td.budget || 0);
-      mobSlotsEl.textContent = `👤 ${td.total_players || 0}/25`;
+      mobSlotsEl.textContent = `👤 ${td.total_players || 0}/${squadCaps().max}`;
     } else {
       mobTeamEl.textContent = 'NO TEAM';
       mobTeamEl.style.color = 'var(--text-secondary)';
@@ -2900,7 +2921,7 @@ async function loadSquad(team) {
       <span style="color:#94A3B8">${formatAuctionMoney(data.budget)} left</span>
     </div>
     <div style="font-size:10px;color:#475569;margin-bottom:12px;letter-spacing:1px;">
-      PLAYERS: ${data.total_players}/25 &nbsp;|&nbsp; OVERSEAS: ${data.overseas_count}/8 &nbsp;|&nbsp; SPENT: ${formatAuctionMoney(spent)}
+      PLAYERS: ${data.total_players}/${squadCaps().max} &nbsp;|&nbsp; OVERSEAS: ${data.overseas_count}/${squadCaps().os} &nbsp;|&nbsp; SPENT: ${formatAuctionMoney(spent)}
     </div>
   `;
   
@@ -3204,12 +3225,10 @@ function updateBidButton(currentBid) {
 }
 
 function getIncrement(price) {
-  if (price < 100) return 10;
-  if (price < 200) return 20;
-  if (price < 500) return 25;
-  if (price < 1000) return 50;
-  if (price < 2000) return 100;
-  return 200;
+  if (price < 100) return 5;
+  if (price < 200) return 10;
+  if (price < 500) return 20;
+  return 25;
 }
 
 // ── THEME (light = ivory & navy, dark = midnight & gold) ──
@@ -4116,8 +4135,8 @@ function renderFranchiseResultsSection() {
     <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--bg-card);border:1px solid ${f.color};border-radius:10px;padding:10px 14px;">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:${f.color};">${f.team} — ${TEAM_FULL_NAMES[f.team] || f.team}</div>
       <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;">
-        <span>Squad: <strong>${f.total_players}/25</strong></span>
-        <span>Overseas: <strong>${f.overseas_count}/8</strong></span>
+        <span>Squad: <strong>${f.total_players}/${squadCaps().max}</strong></span>
+        <span>Overseas: <strong>${f.overseas_count}/${squadCaps().os}</strong></span>
         <span>Spent: <strong style="color:#22C55E;">${formatAuctionMoney(f.total_spent)}</strong></span>
         <span>Remaining: <strong style="color:var(--gold);">${formatAuctionMoney(f.remaining_purse)}</strong></span>
       </div>
@@ -4682,8 +4701,8 @@ function updateOverviewTable() {
     html += `
       <tr>
         <td class="team-col" style="color:${colors.primary}">${team}</td>
-        <td>${data.total_players || 0}/25</td>
-        <td>${data.overseas_count || 0}/8</td>
+        <td>${data.total_players || 0}/${squadCaps().max}</td>
+        <td>${data.overseas_count || 0}/${squadCaps().os}</td>
         <td class="budget-col ${budgetClass}">${formatAuctionMoney(budget)}</td>
       </tr>
     `;
@@ -5726,6 +5745,11 @@ init();
         <option value="KKR">KKR</option><option value="LSG">LSG</option><option value="MI">MI</option>
         <option value="PBKS">PBKS</option><option value="RCB">RCB</option><option value="RR">RR</option>
         <option value="SRH">SRH</option>
+<option value="DCH">DCH (Legends)</option>
+<option value="PWI">PWI (Legends)</option>
+<option value="KTK">KTK (Legends)</option>
+<option value="GL">GL (Legends)</option>
+<option value="RPS">RPS (Legends)</option>
       </select>
     </div>
 
@@ -5744,8 +5768,9 @@ init();
         <input id="mp-room-pass" class="mp-input" type="text" autocomplete="off" placeholder="🔑 Password" title="Room password (optional)" maxlength="32" style="max-width:190px;">
         <select id="mp-mode-select" class="mp-select" style="min-width:170px;">
           <option value="legacy">Legacy Auction</option>
-          <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
+          <option value="mega">Mega Auction (₹130 Cr, 6 RTM)</option>
           <option value="mini">Mini Auction (Retention + 0 RTM)</option>
+          <option value="legends">Legends League (15 teams)</option>
         </select>
         <select id="mp-timer-select" class="mp-select" style="min-width:150px;">
           <option value="10">⏱️ 10 Seconds / Bid</option>
@@ -5779,6 +5804,11 @@ init();
           <option value="KKR">KKR</option><option value="LSG">LSG</option><option value="MI">MI</option>
           <option value="PBKS">PBKS</option><option value="RCB">RCB</option><option value="RR">RR</option>
           <option value="SRH">SRH</option>
+<option value="DCH">DCH (Legends)</option>
+<option value="PWI">PWI (Legends)</option>
+<option value="KTK">KTK (Legends)</option>
+<option value="GL">GL (Legends)</option>
+<option value="RPS">RPS (Legends)</option>
         </select>
         <button class="mp-btn" onclick="rejoinMpRoom()">🔄 Rejoin Auction</button>
         <button class="mp-btn secondary" title="Download what a franchise bought, even after the room has ended" onclick="downloadSavedTeamPdf()">📄 Team PDF</button>
@@ -6699,7 +6729,7 @@ init();
       summaryEl.innerHTML = [
         statCard('STARTING PURSE', formatAuctionMoney(myData.base_purse), '#94a3b8'),
         statCard('REMAINING PURSE', formatAuctionMoney(myData.remaining_purse), '#E8B84B'),
-        statCard('RETAINED', `${myData.retained_count} / 25`, '#22C55E'),
+        statCard('RETAINED', `${myData.retained_count} / ${squadCaps().max}`, '#22C55E'),
         statCard('OVERSEAS', `${myData.overseas_count} / 8`, '#60A5FA'),
         statCard('STATUS', myData.confirmed ? 'CONFIRMED' : 'PENDING', myData.confirmed ? '#22C55E' : '#F59E0B'),
       ].join('');

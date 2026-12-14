@@ -103,12 +103,12 @@ def complete_player(name, price, role="Batter", is_overseas=False, pid=95001):
 def test_legacy_and_mega_modes_remain_intact(A):
     leg = A.create_fresh_game_state("legacy")
     assert leg["auction_mode"] == "legacy"
-    assert leg["teams"]["CSK"]["budget"] == 5500
+    assert leg["teams"]["CSK"]["budget"] == 6500
     assert len(leg["teams"]["CSK"]["squad"]) == 5
 
     mega = A.create_fresh_game_state("mega")
     assert mega["auction_mode"] == "mega"
-    assert mega["teams"]["CSK"]["budget"] == 12000
+    assert mega["teams"]["CSK"]["budget"] == 13000
     assert mega["teams"]["CSK"]["squad"] == []
     assert mega["rtm_cards_available"] == {t: 6 for t in mega["teams"]}
     assert len(mega["players_pool"]) == 620
@@ -123,7 +123,7 @@ def test_mini_mode_initializes_correctly(A):
     assert gs["rtm_cards_available"] == {t: 0 for t in gs["teams"]}
     assert len(gs["teams"]) == 10
     for t, d in gs["teams"].items():
-        assert d["budget"] == 12000
+        assert d["budget"] == 13000
         assert d["squad"] == []
         assert d["total_players"] == 0
         assert d["overseas_count"] == 0
@@ -164,7 +164,7 @@ def test_zero_retentions_allowed(A):
     res = A.validate_retention(gs, "CSK", [])
     assert res["valid"] is True
     assert res["total_cost"] == 0
-    assert res["remaining_purse"] == 12000
+    assert res["remaining_purse"] == 13000
 
 
 # 8. Client-supplied price manipulation rejected
@@ -189,7 +189,7 @@ def test_price_tampering_rejected_and_server_price_used(A):
     assert r3.status_code == 200
     data = r3.get_json()
     assert data["summary"]["total_cost"] == 1800
-    assert data["summary"]["remaining_purse"] == 10200
+    assert data["summary"]["remaining_purse"] == 11200
 
 
 # 9. Squad limit (25), overseas limit (8), and purse limit enforced
@@ -227,10 +227,10 @@ def test_squad_overseas_and_purse_limits_enforced(A):
 def test_purse_deduction_and_reserve_warning(A):
     gs = A.create_fresh_game_state("mini")
     gs["retention"]["rosters"]["MI"] = [
-        A.validate_roster_record(complete_player("Big1", 6000, pid=94001), "MI"),
-        A.validate_roster_record(complete_player("Big2", 5800, pid=94002), "MI"),
+        A.validate_roster_record(complete_player("Big1", 6500, pid=94001), "MI"),
+        A.validate_roster_record(complete_player("Big2", 6300, pid=94002), "MI"),
     ]
-    # 2 retained, 11800 spent, 200 remaining < reserve (16 * 25 = 400) -> valid with warning
+    # 2 retained, 12800 spent, 200 remaining < reserve (16 * 30 = 480) -> valid with warning
     res = A.validate_retention(gs, "MI", ["Big1", "Big2"])
     assert res["valid"] is True
     assert res["remaining_purse"] == 200
@@ -347,7 +347,7 @@ def test_mini_pool_and_previous_rosters_json(A, tmp_path):
     assert len(set(pool_ids)) == len(gs["players_pool"])
     assert len(gs["players_pool"]) == 575
     assert gs["phase"] == "auction"
-    assert gs["teams"]["CSK"]["budget"] == 11000
+    assert gs["teams"]["CSK"]["budget"] == 12000
 
 
 # 16. start_player blocked with 409 during retention, allowed after finish
@@ -384,7 +384,7 @@ def test_reset_and_mode_switching(A):
     # Switch to legacy
     reset_mode(A, "legacy")
     assert A.game_state["auction_mode"] == "legacy"
-    assert A.game_state["teams"]["CSK"]["budget"] == 5500
+    assert A.game_state["teams"]["CSK"]["budget"] == 6500
 
 
 # Host-only enforcement for finish in multiplayer room
