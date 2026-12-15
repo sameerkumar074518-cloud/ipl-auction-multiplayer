@@ -39,3 +39,7 @@ Source: `iplt20.com` / `abplive.com` (2026-12-13)
 - Franchise per season and totals: github.com/lucifer0096/IPL-Analytics.
 - base_price_lakh, set_no and rating are game values made from those stats, not official figures.
 - Third-party data: spot-check players you care about.
+
+## Real sale prices (data/real_prices.csv)
+- Auction and retention amounts 2022-2026 from github.com/souhridm/cricKGet (data/auctions.json).
+- Rebuild with data/build_prices.py. The AI uses these to judge what a player is worth.

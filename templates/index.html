@@ -1758,20 +1758,45 @@ function marqueeSetting() {
          </label>
          <button class="mp-btn" id="xiSave" style="margin-top:10px;">Save XI</button>`;
 
+    renderKnockout();
+  }
+
+  const roundName = n => n === 1 ? 'Final' : n === 2 ? 'Semi-finals' : n === 4 ? 'Quarter-finals' : `Round of ${n * 2}`;
+
+  function renderKnockout() {
     const rows = Object.entries(state.teams).sort((a, b) => b[1].rating.breakdown.overall - a[1].rating.breakdown.overall);
-    const voting = state.is_room;
+    const bracket = state.bracket, voting = state.is_room;
+    const elevens = rows.map(([t, v]) => `<details style="border-bottom:1px solid var(--border);padding:6px 0;">
+        <summary>${esc(t)}: rating ${v.rating.breakdown.overall}${v.chosen ? '' : ' (auto XI)'}</summary>
+        <p style="font-size:13px;">${v.xi.map(esc).join(', ')}${v.impact_player ? `. Impact: ${esc(v.impact_player)}` : ''}</p>
+      </details>`).join('');
+    const rounds = !bracket ? '' : bracket.rounds.map((matches, r) => {
+      const open = r === bracket.rounds.length - 1 && !bracket.champion;
+      return `<h4 style="margin:12px 0 6px;">${roundName(matches.length)}</h4>` + matches.map((m, i) => {
+        const side = t => {
+          if (!t) return '<span style="color:var(--text-secondary);">bye</span>';
+          const canVote = open && voting && m.b && !m.winner && m.a !== state.team && m.b !== state.team;
+          const mine = state.my_votes[i] === t;
+          return canVote ? `<button class="mp-btn secondary" data-vote="${esc(t)}">${mine ? '✓ ' : ''}${esc(t)}</button>`
+            : `<span style="font-weight:${m.winner === t ? 700 : 400};">${m.winner === t ? '✓ ' : ''}${esc(t)}</span>`;
+        };
+        return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">${side(m.a)}<span>v</span>${side(m.b)}
+          ${open && voting && m.b ? `<small>${state.vote_counts[i] || 0} vote(s)</small>` : ''}</div>
+          ${m.why ? `<p style="font-size:12.5px;margin:5px 0 0;color:var(--text-secondary);">${esc(m.why)}</p>` : ''}</div>`;
+      }).join('');
+    }).join('');
+    const controls = !state.is_host ? '<p style="font-size:13px;">The host draws the knockout and plays each round.</p>'
+      : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          ${bracket && !bracket.champion ? `<button class="mp-btn" data-play="analysis">Play round: squad analysis</button>
+            ${voting ? '<button class="mp-btn" data-play="vote">Play round: player vote</button>' : ''}` : ''}
+          <button class="mp-btn secondary" data-draw="1">${bracket ? 'Redraw' : 'Draw the knockout'}</button></div>`;
     document.getElementById('xiBoard').innerHTML = rows.length < 2
       ? '<p>The knockout opens once two teams can field eleven players.</p>'
       : `<h3 style="margin:0 0 8px;font-size:17px;">Knockout</h3>
-         ${rows.map(([t, v]) => `<details style="border-bottom:1px solid var(--border);padding:6px 0;">
-            <summary>${esc(t)}: rating ${v.rating.breakdown.overall}${v.chosen ? '' : ' (auto XI)'}${state.result?.votes?.[t] ? `, ${state.result.votes[t]} vote(s)` : ''}</summary>
-            <p style="font-size:13px;">${v.xi.map(esc).join(', ')}${v.impact_player ? `. Impact: ${esc(v.impact_player)}` : ''}</p>
-            ${voting && t !== state.team ? `<button class="mp-btn secondary" data-vote="${esc(t)}">${state.my_vote === t ? '✓ Your vote' : 'Vote for ' + esc(t)}</button>` : ''}
-          </details>`).join('')}
-         ${state.result ? `<p style="font-size:18px;font-weight:700;">🏆 ${esc(state.result.winner)}</p><p>${esc(state.result.why_won)}</p>` : ''}
-         ${voting ? `<p style="font-size:13px;">${state.votes_cast} of ${state.voters} owners have voted.</p>` : ''}
-         ${state.is_host ? `<button class="mp-btn" data-decide="analysis">Decide by squad analysis</button>
-            ${voting ? '<button class="mp-btn secondary" data-decide="vote">Decide by vote</button>' : ''}` : '<p style="font-size:13px;">The host decides when the knockout is settled.</p>'}`;
+         ${bracket?.champion ? `<p style="font-size:20px;font-weight:700;">🏆 ${esc(bracket.champion)} are champions</p>` : ''}
+         ${rounds}${controls}
+         <h4 style="margin:16px 0 4px;">Playing XIs</h4>${elevens}`;
   }
 
   async function act(fn) { try { await fn(); } catch (e) { say(e.message); } }
@@ -1792,7 +1817,9 @@ function marqueeSetting() {
       await refresh();
     });
     else if (t.dataset.vote) act(async () => { await api('vote', {team: t.dataset.vote}); await refresh(); });
-    else if (t.dataset.decide) act(async () => { await api('knockout', {method: t.dataset.decide}); await refresh(); });
+    else if (t.dataset.draw) act(async () => { await api('knockout', {action: 'draw'}); say(''); await refresh(); });
+    else if (t.dataset.play) act(async () => {
+      await api('knockout', {action: 'round', method: t.dataset.play, round: state.bracket.rounds.length}); say(''); await refresh(); });
   });
 
   window.openXI = function () {

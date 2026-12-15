@@ -679,6 +679,13 @@ def classify_rtm_player(player):
         return "capped"
     return None if is_overseas else "uncapped_indian"
 
+def keeps_squad_viable(gs, team, price):
+    """After paying `price`, can the team still afford its minimum squad at Rs 30L a place?"""
+    t = gs["teams"][team]
+    still_needed = max(0, squad_limits(gs.get("auction_mode", "legacy"))[0] - t["total_players"] - 1)
+    return t["budget"] - price >= still_needed * 30
+
+
 def rtm_allowed(gs, team, player):
     """May `team` use an RTM card on `player`?
     legacy: unchanged rule (team has cards left).
@@ -686,6 +693,12 @@ def rtm_allowed(gs, team, player):
     if gs.get("rtm_cards_available", {}).get(team, 0) <= 0:
         return False
     if marquee_error(gs, team, gs.get("current_bid", 0)):
+        return False
+    _, max_squad, max_os = squad_limits(gs.get("auction_mode", "legacy"))
+    t = gs["teams"][team]
+    if t["total_players"] >= max_squad or (player.get("is_overseas") and t["overseas_count"] >= max_os):
+        return False
+    if not keeps_squad_viable(gs, team, gs.get("current_bid", 0)):
         return False
     if gs.get("auction_mode", "legacy") not in ("mega", "mega_retain"):
         return True
@@ -1287,6 +1300,7 @@ def create_fresh_game_state(mode="legacy"):
         state["rtm_cards_available"] = {t: 0 for t in state["teams"]}
         state["players_pool"] = build_legends_player_pool()
     if state.get("auction_mode") == "mini_2027":
+        state["rtm_cards_available"] = {t: 0 for t in state["teams"]}   # IPL mini auctions have no RTM
         mini_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_mini.json")
         if os.path.exists(mini_path):
             with open(mini_path, "r", encoding="utf-8") as _mf:
@@ -3116,10 +3130,96 @@ def ai_build_ctx(gs, team, player):
     return ctx
 
 
+# ─── MARKET-BASED PRICE LIMITS ────────────────────────────────────────────────
+REAL_PRICES_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "real_prices.csv")
+_PRIORITY_WEIGHT = {'essential': 1.25, 'high': 1.10, 'normal': 1.0, 'low': 0.75}
+_market_cache = {}
+
+
+def _price_key(name):
+    return re.sub(r'[^a-z0-9]', '', str(name).lower())
+
+
+def real_prices():
+    if 'prices' not in _market_cache:
+        with open(REAL_PRICES_CSV, encoding="utf-8", newline="") as f:
+            _market_cache['prices'] = {_price_key(r["name"]): int(r["price_lakh"]) for r in csv.DictReader(f)}
+    return _market_cache['prices']
+
+
+def price_calibration():
+    """Learned from real sales: how the market's price compares with the rule model, per (role, capped)."""
+    if 'calibration' not in _market_cache:
+        prices, ratios = real_prices(), {}
+        for p in build_mega_player_pool():
+            real = prices.get(_price_key(p['name']))
+            if real:
+                ratios.setdefault((p['role'], bool(p['is_capped'])), []).append(real / max(compute_market_value(p), 1))
+        _market_cache['calibration'] = {k: max(0.6, min(1.5, sorted(v)[len(v) // 2])) for k, v in ratios.items()}
+    return _market_cache['calibration']
+
+
+def anchor_price(player):
+    """A player's fair price: mostly what he really sold for, else the model corrected by real sales."""
+    model = compute_market_value(player)
+    real = real_prices().get(_price_key(player['name']))
+    if player.get('stats', {}).get('rating'):          # Legends: all-time rating leads, today's prices nudge it
+        return max(player['base_price'], int(0.8 * model + 0.2 * real) if real else model)
+    if real:
+        return max(player['base_price'], int(0.7 * real + 0.3 * model))
+    learned = price_calibration().get((player.get('role'), bool(player.get('is_capped'))), 1.0)
+    return max(player['base_price'], int(model * learned))
+
+
+def _squad_target(mode):
+    low, high, _ = squad_limits(mode)
+    if mode == 'mini_2027':                      # squads start mostly full: the few places left take the money
+        return min(high, 23)
+    return min(high, low + (3 if high <= 20 else 4))
+
+
+def market_inflation(gs):
+    """Money left in the room divided by the fair price of the talent still to fill the open places."""
+    mode = gs.get('auction_mode', 'legacy')
+    teams = gs['teams'].values()
+    open_places = sum(max(0, _squad_target(mode) - t['total_players']) for t in teams)
+    if not open_places:
+        return 1.0
+    remaining = list(gs.get('players_pool', [])) + list(gs.get('additional_set', []))
+    if gs.get('current_player'):
+        remaining.append(gs['current_player'])
+    values = sorted((anchor_price(p) for p in remaining), reverse=True)[:open_places]
+    money = sum(t['budget'] for t in teams)
+    return max(0.6, min(3.0, money / max(sum(values), 1)))
+
+
+def market_limit(gs, team, player, priority):
+    """The most this franchise will pay: fair price x market heat x need x its own purse and taste."""
+    mode = gs.get('auction_mode', 'legacy')
+    t = gs['teams'][team]
+    low, high, _ = squad_limits(mode)
+    target = _squad_target(mode)
+    places = max(1, target - t['total_players'])
+    league_places = sum(max(0, target - x['total_players']) for x in gs['teams'].values())
+    league_per_place = sum(x['budget'] for x in gs['teams'].values()) / max(league_places, 1)
+    richness = max(0.7, min(1.8, (t['budget'] / places) / max(league_per_place, 1)))
+    value = anchor_price(player) * market_inflation(gs) * _PRIORITY_WEIGHT[priority] * richness
+    value *= random.uniform(0.95, 1.35)                # owners never agree exactly, and lean to buying
+    # Never spend the money needed to reach the minimum squad, and never the whole purse on one player.
+    need = max(0, low - t['total_players'] - 1)         # places still to fill after this one
+    keep = need * max(30, min(60, t['budget'] // (need + 1)))
+    if t['total_players'] < low:
+        value = max(value, player['base_price'])       # a short squad always takes a fair base price
+    share = 0.30 if places > 4 else 0.55
+    ceiling = min(t['budget'] - keep, max(player['base_price'], int(t['budget'] * share)), 2700)     # about the real IPL record
+    return int(max(0, min(value, ceiling)))
+
+
 def ai_get_ctx(gs, team):
     cache = gs.setdefault('_war_ctx', {})
     if team not in cache:
         cache[team] = ai_build_ctx(gs, team, gs['current_player'])
+        cache[team]['market'] = market_limit(gs, team, gs['current_player'], cache[team]['priority'])
     return cache[team]
 
 
@@ -3139,14 +3239,13 @@ def ai_dynamic_ceiling(ctx, war):
 
 def ai_team_wants_to_bid(gs, ctx, war, next_bid, opening, remaining, total):
     """One-shot decision (made once per team per accepted bid). Returns True/False."""
-    if gs.get('auction_mode') == 'legends':
-        # Pace the purse: 15 teams share one pool, so each must keep enough to finish a squad.
-        t = gs['teams'][ctx['team']]
-        short = squad_limits('legends')[0] - t['total_players']
-        if short > 0 and next_bid > max(gs['current_player']['base_price'], 2.5 * t['budget'] / short):
-            return False
     prof, pr = ctx['prof'], ctx['priority']
-    ceiling = ai_dynamic_ceiling(ctx, war)
+    t = gs['teams'][ctx['team']]
+    wanted = ai_dynamic_ceiling(ctx, war) > 0 or t['total_players'] < squad_limits(gs.get('auction_mode'))[0]
+    if not wanted:
+        return False
+    # Being outbid can stretch an owner a little beyond the market limit.
+    ceiling = ctx['market'] * (1.0 + min(0.12, 0.03 * war['challenged'].get(ctx['team'], 0)))
     if next_bid > ceiling:                                       # price exceeded my calculated value
         return False
     if opening:
@@ -3994,7 +4093,7 @@ def rtm_ai_decide():
     use_rtm = False
     sa = analyse_squad(rtm_team)
     
-    if t_rtm['budget'] >= price + get_increment(price) and not marquee_error(game_state, rtm_team, price + get_increment(price)):
+    if t_rtm['budget'] >= price + get_increment(price) and keeps_squad_viable(game_state, rtm_team, price + get_increment(price)) and not marquee_error(game_state, rtm_team, price + get_increment(price)):
         needs_squad_completion = sa['total'] < squad_limits()[0]
         has_critical_gap = len(sa['critical_gaps']) > 0
         xi_fit = player_fits_xi_need(player, sa, rtm_team)
@@ -4056,15 +4155,16 @@ def rtm_ai_decide():
                 if sa_bidder.get('budget_pressure') not in ['critical', 'high'] and can_afford_raise:
                     # Raise by 10-20% of current price
                     increment = max(50, int(new_price * 0.15))
+                    increment = max(0, min(increment, 3000 - new_price))   # no runaway final raise
                     counter_price = new_price + increment
-                    if counter_price <= t_bidder['budget']:
+                    if counter_price <= t_bidder['budget'] and keeps_squad_viable(game_state, highest_bidder, counter_price):
                         bid_raised = True
                         final_price = counter_price
                         game_state['rtm_highest_bid'] = final_price
             
             if bid_raised:
                 # AI highest bidder raised - now RTM team makes final decision
-                if t_rtm['budget'] >= final_price:
+                if t_rtm['budget'] >= final_price and keeps_squad_viable(game_state, rtm_team, final_price):
                     # Match if still within budget and valuable
                     if final_price <= sa.get('budget_per_slot', 0) * 2.5:
                         # Match - RTM team wins
@@ -4308,7 +4408,7 @@ def rtm_ai_final():
     
     # AI decision: Match if affordable and within reasonable limit
     match_bid = False
-    if t_rtm['budget'] >= final_price:
+    if t_rtm['budget'] >= final_price and keeps_squad_viable(game_state, rtm_team, final_price):
         if final_price <= sa_rtm.get('budget_per_slot', 0) * 2.5:
             match_bid = True
     
@@ -4408,6 +4508,9 @@ def reset_game():
         marquee = parse_marquee(req['marquee']) if 'marquee' in req else game_state.get('marquee_rules')
         resp = _reset_game_impl()
         ok = not isinstance(resp, tuple)
+        if ok:
+            for old in ('bracket', 'knockout_votes', 'knockout_result', 'post_auction_xi'):
+                game_state.pop(old, None)
         if ok and marquee:
             game_state['marquee_rules'] = marquee
         if ok and holder is not None:
@@ -6196,8 +6299,9 @@ def api_post_auction_state():
         "status": "ok", "team": team, "is_room": room, "is_host": _post_auction_actor()[0],
         "os_limit": get_mode_rules(game_state.get("auction_mode")).get("max_xi_overseas", 4),
         "squad": game_state["teams"].get(team, {}).get("squad", []),
-        "teams": _xi_table(), "votes_cast": len(votes), "voters": len(get_human_teams(game_state)) if room else 0,
-        "my_vote": votes.get(team), "result": game_state.get("knockout_result"),
+        "teams": _xi_table(), "bracket": game_state.get("bracket"),
+        "my_votes": {i: v[team] for i, v in votes.items() if team in v},
+        "vote_counts": {i: len(v) for i, v in votes.items()},
     })
 
 
@@ -6224,8 +6328,81 @@ def api_post_auction_xi():
     res = _rate_xi(xi, impact)
     if res["valid"] or not request.headers.get('X-Room-Id'):
         game_state.setdefault("post_auction_xi", {})[team] = {"xi": xi, "impact_player": impact, "rating": res}
-        game_state.pop("knockout_result", None)
     return jsonify({"status": "ok", "team": team, **res})
+
+
+def _seed_order(size):
+    """Slot order for a knockout of `size` (a power of two): 1 v last, and the top two only meet in the final."""
+    order = [1]
+    while len(order) < size:
+        total = len(order) * 2 + 1
+        order = [x for seed in order for x in (seed, total - seed)]
+    return order
+
+
+def _knockout_scores(table):
+    """XI rating first, then squad depth and money invested to separate close sides."""
+    scores = {}
+    for t, d in game_state.get("teams", {}).items():
+        sq = d.get("squad", [])
+        if t in table:
+            scores[t] = round(table[t]["rating"]["breakdown"]["overall"] + len(sq) * 0.4
+                              + sum(p.get("price") or 0 for p in sq) / 2000, 1)
+    return scores
+
+
+def draw_bracket(table):
+    scores = _knockout_scores(table)
+    seeds = sorted(scores, key=lambda t: (-scores[t], t))
+    size = 2
+    while size < len(seeds):
+        size *= 2
+    slots = [seeds[n - 1] if n <= len(seeds) else None for n in _seed_order(size)]
+    first = []
+    for a, b in zip(slots[::2], slots[1::2]):
+        a, b = (a, b) if a else (b, a)
+        first.append({"a": a, "b": b, "winner": None if b else a, "why": "" if b else f"{a} has a bye."})
+    return {"rounds": [first], "champion": None, "seeds": seeds}
+
+
+def _decide_match(match, table, scores, votes, method):
+    a, b = match["a"], match["b"]
+    if a not in table or b not in table:            # trades can leave a side unable to field eleven
+        winner = a if a in table else b
+        return winner, f"{winner} goes through: the other side cannot field eleven."
+    tally = {a: 0, b: 0}
+    for pick in votes.values():
+        if pick in tally:
+            tally[pick] += 1
+    if method == "vote" and tally[a] != tally[b]:
+        winner = max(tally, key=tally.get)
+        return winner, f"{winner} won the vote {max(tally.values())}-{min(tally.values())}."
+    winner = a if (scores[a], b) >= (scores[b], a) else b
+    loser = b if winner == a else a
+    w, l = table[winner]["rating"]["breakdown"], table[loser]["rating"]["breakdown"]
+    areas = [f"{label} ({w[key]} v {l[key]})" for key, label in
+             (("batting", "batting"), ("bowling", "bowling"), ("balance", "balance")) if w[key] > l[key]]
+    reason = "stronger " + ", ".join(areas) if areas else "a deeper, costlier squad"
+    lead = "Vote level. " if method == "vote" else ""
+    return winner, f"{lead}{winner} beat {loser}: {reason}. Score {scores[winner]} to {scores[loser]}."
+
+
+def play_round(bracket, table, method):
+    """Decide every open match of the current round, then pair the winners."""
+    scores = _knockout_scores(table)
+    current = bracket["rounds"][-1]
+    votes = game_state.get("knockout_votes", {})
+    for i, match in enumerate(current):
+        if not match["winner"]:
+            match["winner"], match["why"] = _decide_match(match, table, scores, votes.get(str(i), {}), method)
+    game_state["knockout_votes"] = {}
+    winners = [m["winner"] for m in current]
+    if len(winners) == 1:
+        bracket["champion"] = winners[0]
+        game_state["knockout_result"] = {"winner": winners[0], "why_won": current[0]["why"], "scores": scores}
+    else:
+        bracket["rounds"].append([{"a": a, "b": b, "winner": None, "why": ""}
+                                  for a, b in zip(winners[::2], winners[1::2])])
 
 
 @app.route('/api/post_auction/vote', methods=['POST'])
@@ -6233,47 +6410,61 @@ def api_post_auction_vote():
     _, actor, err = _post_auction_actor()
     if err:
         return err
-    pick = (request.get_json(silent=True) or {}).get("team")
+    data = request.get_json(silent=True) or {}
+    pick = data.get("team")
     if not request.headers.get('X-Room-Id'):
         return jsonify({"status": "fail", "msg": "Voting needs a room with other players"}), 400
     if actor not in get_human_teams(game_state):
         return jsonify({"status": "fail", "msg": "Only franchise owners can vote"}), 403
-    if pick == actor or pick not in _xi_table():
-        return jsonify({"status": "fail", "msg": "Vote for another franchise with a full XI"}), 400
-    game_state.setdefault("knockout_votes", {})[actor] = pick
-    return jsonify({"status": "ok", "my_vote": pick, "votes_cast": len(game_state["knockout_votes"])})
+    with retention_lock:
+        bracket = game_state.get("bracket")
+        if not bracket or bracket["champion"]:
+            return jsonify({"status": "fail", "msg": "There is no open knockout round"}), 400
+        for i, m in enumerate(bracket["rounds"][-1]):
+            if pick in (m["a"], m["b"]) and m["b"] and not m["winner"]:
+                if actor in (m["a"], m["b"]):
+                    return jsonify({"status": "fail", "msg": "You cannot vote in your own match"}), 400
+                game_state.setdefault("knockout_votes", {}).setdefault(str(i), {})[actor] = pick
+                return jsonify({"status": "ok", "match": i, "pick": pick})
+    return jsonify({"status": "fail", "msg": "That team is not playing this round"}), 400
 
 
 @app.route('/api/post_auction/knockout', methods=['POST'])
 def api_post_auction_knockout():
+    """action "draw" makes the bracket, "round" plays one round; no action plays it all by analysis."""
     is_host, _, err = _post_auction_actor()
     if err:
         return err
     if not is_host:
-        return jsonify({"status": "fail", "msg": "Only the host can decide the knockout"}), 403
-    method = (request.get_json(silent=True) or {}).get("method", "analysis")
+        return jsonify({"status": "fail", "msg": "Only the host can run the knockout"}), 403
+    data = request.get_json(silent=True) or {}
+    action, method = data.get("action"), data.get("method", "analysis")
     table = _xi_table()
-    scores = {}
-    for t, d in game_state.get("teams", {}).items():
-        sq = d.get("squad", [])
-        if t in table:      # XI rating first, then squad depth and money invested to separate close sides
-            scores[t] = round(table[t]["rating"]["breakdown"]["overall"] + len(sq) * 0.4
-                              + sum(p.get("price") or 0 for p in sq) / 2000, 1)
+    with retention_lock:
+        if action in (None, "draw"):
+            if len(table) < 2:                      # nothing to draw yet: name the deepest squad
+                squads = {t: len(d.get("squad", [])) for t, d in game_state.get("teams", {}).items()}
+                winner = max(squads, key=squads.get) if squads else "CSK"
+                if action == "draw":
+                    return jsonify({"status": "fail", "msg": "Two teams need a full XI first"}), 400
+                return jsonify({"status": "ok", "winner": winner, "why_won": f"{winner} has the deepest squad.",
+                                "scores": squads})
+            game_state["bracket"] = draw_bracket(table)
+            game_state["knockout_votes"] = {}
+            game_state.pop("knockout_result", None)
+            while action is None and not game_state["bracket"]["champion"]:
+                play_round(game_state["bracket"], table, "analysis")
+        elif action == "round":
+            bracket = game_state.get("bracket")
+            if not bracket or bracket["champion"]:
+                return jsonify({"status": "fail", "msg": "Draw a new knockout first"}), 400
+            if data.get("round") != len(bracket["rounds"]):
+                return jsonify({"status": "fail", "msg": "That round has already been played"}), 409
+            play_round(bracket, table, method)
         else:
-            scores[t] = 0 if table else len(sq)
-    votes = {}
-    if method == "vote":
-        for pick in game_state.get("knockout_votes", {}).values():
-            votes[pick] = votes.get(pick, 0) + 1
-        if not votes:
-            return jsonify({"status": "fail", "msg": "Nobody has voted yet"}), 400
-    winner = max(scores, key=lambda t: (votes.get(t, 0), scores[t])) if scores else "CSK"
-    why = (f"{winner} won the player vote with {votes.get(winner, 0)} vote(s); squad analysis breaks ties."
-           if method == "vote" else
-           f"{winner} topped the squad analysis with {scores.get(winner, 0)} points (XI rating, depth and spend).")
-    result = {"winner": winner, "scores": scores, "votes": votes, "method": method, "why_won": why}
-    game_state["knockout_result"] = result
-    return jsonify({"status": "ok", **result})
+            return jsonify({"status": "fail", "msg": "Unknown knockout action"}), 400
+        return jsonify({"status": "ok", "bracket": game_state["bracket"],
+                        **game_state.get("knockout_result", {})})
 
 
 @app.before_request
