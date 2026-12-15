@@ -6075,10 +6075,13 @@ def health_check():
 def api_public_rooms():
     out = []
     with rooms_lock:
+        _prune_disconnected_locked()
         for rid, room in rooms.items():
-            if not room.get('public'):
+            if not (room.get('is_public') or room.get('public')):
                 continue
             gs = room['game_state']
+            if is_auction_completed(gs):
+                continue
             humans = len(get_human_teams(gs))
             total_teams = len(gs.get('teams', {}))
             out.append({
@@ -6093,6 +6096,77 @@ def api_public_rooms():
             })
     out.sort(key=lambda r: (-r['human_count'], r['status']))
     return jsonify({"rooms": out})
+
+
+SET_LABELS = {
+    "M": "Marquee", "BA": "Batters", "AL": "All-rounders", "WK": "Wicketkeepers", "FA": "Fast bowlers",
+    "SP": "Spinners", "UBA": "Uncapped batters", "UAL": "Uncapped all-rounders", "UWK": "Uncapped keepers",
+    "UFA": "Uncapped fast bowlers", "USP": "Uncapped spinners",
+}
+
+
+def _set_label(code):
+    m = re.fullmatch(r'([A-Za-z]+)(\d+)', str(code or '').strip())
+    if not m:
+        return str(code or '')
+    return f"{code} \u00b7 {SET_LABELS.get(m.group(1).upper(), m.group(1).upper())} {m.group(2)}"
+
+
+def _previous_price_map():
+    if 'prev_prices' not in _market_cache:
+        out = {}
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'previous_rosters.json'), encoding='utf-8') as f:
+                for team, players in json.load(f).items():
+                    for pl in players:
+                        if pl.get('price'):
+                            out[_price_key(pl['name'])] = (team, int(pl['price']))
+        except Exception:
+            pass
+        _market_cache['prev_prices'] = out
+    return _market_cache['prev_prices']
+
+
+@app.route('/api/lot_info')
+def api_lot_info():
+    """Everything the live auction screen shows around the current lot: set progress, price context, leaderboard."""
+    gs = game_state
+    cp = gs.get('current_player')
+    sold_n, unsold_n = gs.get('total_sold', 0), gs.get('total_unsold', 0)
+    pool = list(gs.get('players_pool', []))
+    history = gs.get('sold_history', [])
+    sold = [h for h in history if h.get('status') == 'sold' and h.get('team') and h['team'] != 'UNSOLD']
+    top_buys = [{"name": h['name'], "team": h['team'], "price": h['price'], "role": h.get('role')}
+                for h in sorted(sold, key=lambda h: -h.get('price', 0))[:8]]
+    activity = [{"name": h['name'], "team": h['team'], "price": h['price'], "status": h['status']} for h in history[:14]]
+    unsold = [{"name": p['name'], "role": p.get('role'), "base_price": p.get('base_price')}
+              for p in gs.get('unsold_players', [])][-40:]
+    out = {"lot": None, "top_buys": top_buys, "activity": activity, "unsold": unsold,
+           "sold": sold_n, "unsold_count": unsold_n}
+    if cp:
+        total = gs.setdefault('_lots_total', len(pool) + sold_n + unsold_n + 1)
+        same_set = [p for p in pool if p.get('set') == cp.get('set')]
+        key = _price_key(cp['name'])
+        real = real_prices().get(key)
+        fair = anchor_price(cp)
+        prev = _previous_price_map().get(key)
+        low = max(cp.get('base_price', 0), int(round(fair * 0.65 / 25.0)) * 25)
+        high = max(low, int(round(fair * 1.25 / 25.0)) * 25)
+        out["lot"] = {
+            "lot_no": sold_n + unsold_n + 1,
+            "lots_total": max(total, sold_n + unsold_n + 1 + len(pool)),
+            "set": cp.get('set'),
+            "set_label": _set_label(cp.get('set')),
+            "set_left": len(same_set) + 1,
+            "set_names": [p['name'] for p in same_set][:30],
+            "real_price": real,
+            "fair_price": fair,
+            "expected_low": low,
+            "expected_high": high,
+            "prev_team": prev[0] if prev else None,
+            "prev_price": prev[1] if prev else None,
+        }
+    return jsonify(out)
 
 
 @app.route('/browse')
@@ -6173,7 +6247,9 @@ def api_quick_match():
     with rooms_lock:
         candidates = [
             (rid, r) for rid, r in rooms.items()
-            if r.get('public') and not r.get('password_hash')
+            if (r.get('is_public') or r.get('public')) and not r.get('password_hash')
+            and not r['game_state'].get('auction_started')
+            and not is_auction_completed(r['game_state'])
             and len(get_human_teams(r['game_state'])) < len(r['game_state'].get('teams', {}))
         ]
         if candidates:
@@ -6187,6 +6263,9 @@ def api_quick_match():
             "id": rid,
             "name": f"Quick Match {rid}",
             "public": True,
+            "is_public": True,
+            "chat": [],
+            "created_at": time.time(),
             "password_hash": None,
             "host_sid": None,
             "participants": {},

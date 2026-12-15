@@ -13,7 +13,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="/static/socket.io.min.js"></script>
+<script>window.io||document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>')</script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
   :root, :root[data-theme="light"] {
@@ -1469,6 +1470,7 @@
   #auctionUI.visible .player-card { border-radius: 18px !important; }
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
+<link rel="stylesheet" href="/static/auction-ui.css?v=3">
 </head>
 <body>
 
@@ -1580,14 +1582,15 @@
 
       <div class="p1-card">
         <div class="p1-label">Play</div>
-        <button type="button" class="p1-btn-primary p1-sticky-play" onclick="startAsTeam()">Play solo vs 9 AI teams</button>
-        <button type="button" class="p1-btn-secondary" id="p1CreateRoomBtn" onclick="p1CreateRoom()">Create public room</button>
-        <button type="button" class="p1-btn-secondary" onclick="p1QuickMatch()">Quick match: play people now</button>
-        <button type="button" class="p1-btn-secondary" onclick="p1BrowseRooms()">Browse public rooms</button>
-        <div class="p1-join-row">
+        <button type="button" class="p1-btn-primary p1-sticky-play" id="p1PlayBtn" onclick="startAsTeam()">Play solo vs 9 AI teams</button>
+        <button type="button" class="p1-btn-secondary p1-hide-in-room" id="p1CreateRoomBtn" onclick="p1CreateRoom()">Create public room</button>
+        <button type="button" class="p1-btn-secondary p1-hide-in-room" onclick="p1QuickMatch()">Quick match: play people now</button>
+        <button type="button" class="p1-btn-secondary p1-hide-in-room" onclick="p1BrowseRooms()">Browse public rooms</button>
+        <div class="p1-join-row p1-hide-in-room">
           <input id="p1JoinCode" class="p1-input" type="text" placeholder="Room code" maxlength="10" style="text-transform:uppercase;">
           <button type="button" class="p1-btn-secondary" onclick="p1JoinByCode()">Join</button>
         </div>
+        <div id="p1Err" class="p1-hide-in-room" role="alert" style="color:#dc2626;font-weight:600;font-size:13.5px;min-height:18px;"></div>
         <div id="mpHomePanel" style="display:none;"><div id="mpHomeMount"></div></div>
       </div>
     </section>
@@ -1658,20 +1661,18 @@
   }
   function p1QuickMatch() {
     if (typeof window.mpQuickMatch === 'function') return window.mpQuickMatch();
-    startAsTeam();
+    alert('Connecting to the server... please try again in a moment.');
   }
   function p1CreateRoom() {
-    const mp = document.getElementById('mpHomePanel');
-    if (mp) mp.style.display = 'block';
-    const btn = document.querySelector('#mpHomeMount button');
-    if (btn) btn.click();
+    if (typeof window.mpCreateRoomFromHome === 'function') return window.mpCreateRoomFromHome();
+    alert('Connecting to the server... please try again in a moment.');
   }
   function p1BrowseRooms() { window.location.href = '/browse'; }
   function p1JoinByCode() {
     const code = (document.getElementById('p1JoinCode').value || '').trim().toUpperCase();
-    if (!code) return;
+    if (!code) { const e = document.getElementById('p1Err'); if (e) e.textContent = 'Enter a room code first.'; return; }
     if (typeof window.mpJoinRoomByCode === 'function') return window.mpJoinRoomByCode(code);
-    window.location.href = '/?room=' + encodeURIComponent(code);
+    alert('Connecting to the server... please try again in a moment.');
   }
   window.shareAuctionResultsCard = async function(summary) {
     const s = summary || {};
@@ -2242,6 +2243,54 @@ function marqueeSetting() {
 
 <!-- ── MAIN AUCTION UI ── -->
 <div id="auctionUI">
+<div id="bw">
+  <header class="bw-top">
+    <div class="bw-logo bw-disp">IPL <b>AUCTION</b></div>
+    <nav class="bw-tabs">
+      <button class="bw-tab active" data-act="tab-auction">Auction</button>
+      <button class="bw-tab" data-act="tab-teams">Teams</button>
+      <button class="bw-tab" data-act="tab-sets">Sets</button>
+      <button class="bw-tab" data-act="tab-trades">Trades</button>
+    </nav>
+    <div class="bw-spacer"></div>
+    <span class="bw-pill" id="bwOnline" style="display:none"></span>
+    <button class="bw-pill" id="bwRoom" data-act="room" style="display:none;cursor:pointer" title="Copy room ID"></button>
+    <button class="bw-btn dark" data-act="rules">Rules</button>
+    <div class="bw-menu-wrap">
+      <button class="bw-btn dark sq" data-act="menu" aria-label="Settings">&#9881;</button>
+      <div class="bw-menu" id="bwMenu">
+        <button data-act="m-sound">&#128266; Sound on/off</button>
+        <button data-act="m-xi">&#127951; XI &amp; Knockout</button>
+        <button data-act="m-log">&#128202; Live log</button>
+        <button data-act="m-purses">&#128101; All squads</button>
+      </div>
+    </div>
+    <button class="bw-btn" id="bwPause" data-act="pause" style="display:none"></button>
+    <button class="bw-btn" id="bwHammer" data-act="hammer" style="display:none" title="Sell now to the highest bidder">&#128296; Hammer</button>
+  </header>
+  <div class="bw-set">
+    <div class="bw-set-name bw-disp" id="bwSetName">Auction</div>
+    <div class="bw-set-lot" id="bwSetLot"></div>
+    <div class="bw-set-bar" id="bwSetBar"><i style="width:0"></i></div>
+    <div class="bw-still" id="bwStill"></div>
+    <button class="bw-allsets" data-act="sets">All sets &amp; unsold</button>
+  </div>
+  <div class="bw-teams" id="bwTeams"></div>
+  <div class="bw-grid">
+    <div class="bw-main">
+      <section class="bw-stage"><div id="bwStageBody"></div><div class="bw-bids" id="bwBids"></div></section>
+      <section class="bw-card" id="bwSquad"></section>
+    </div>
+    <aside class="bw-side">
+      <section class="bw-card"><div class="bw-seg" id="bwSeg"></div><div class="bw-list" id="bwList"></div></section>
+      <div class="bw-chat-slot" id="bwChatSlot"></div>
+      <div class="bw-card bw-solo-note" id="bwSoloNote">Chat is available in multiplayer rooms. Create or join a room from the home screen to bid against friends.</div>
+    </aside>
+  </div>
+  <div class="bw-foot">Fan-made game. Not linked to the IPL, the BCCI or any team. No real money.</div>
+</div>
+<button id="bwTeamsClose" type="button" onclick="document.body.classList.remove('bw-teams-open')">Close &#10005;</button>
+
 
   <!-- Header -->
   <div class="header">
@@ -2701,15 +2750,15 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     const rid = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
     if (rid) {
-      setHomeMode('multi'); mpTab('join');
-      const idEl = document.getElementById('mp-join-id'); if (idEl) idEl.value = rid;
-      const sec = document.querySelector('#mp-modal .mp-section[data-tab="join"]');
-      if (sec && !sec.querySelector('.mp-join-note')) {
-        const n = document.createElement('div'); n.className = 'mp-join-note';
-        n.textContent = `You were invited to room ${rid}. Enter your name, pick a franchise and press Join Room.`;
-        sec.appendChild(n);
-      }
-      const nm = document.getElementById('mp-display-name'); if (nm) nm.focus({ preventScroll: true });
+      const jc = document.getElementById('p1JoinCode'); if (jc) jc.value = rid;
+      const er = document.getElementById('p1Err');
+      if (er) { er.style.color = '#15803d'; er.textContent = `You were invited to room ${rid}. Enter your name, pick a franchise and press Join.`; }
+      const nm = document.getElementById('p1PlayerName'); if (nm) { nm.focus({ preventScroll: false }); }
+    }
+    if ((new URLSearchParams(location.search).get('quick') || '') === '1') {
+      const er = document.getElementById('p1Err');
+      if (er) { er.style.color = '#15803d'; er.textContent = 'Quick match: enter your name, pick a franchise and press "Quick match".'; }
+      const nm = document.getElementById('p1PlayerName'); if (nm) nm.focus();
     }
   } catch (e) { /* ignore */ }
   const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[soloMode] || HOME_MODE_DESC.legacy;
@@ -5256,7 +5305,8 @@ init();
 .mp-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 2px; }
 .mp-tab { min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: #0f1722; color: #cbd5e1; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; cursor: pointer; }
 .mp-tab.active { border-color: #E8B84B; background: rgba(232,184,75,0.14); color: #E8B84B; }
-.in-room .home-switch, .in-room #mpHomePanel, .in-room #homeModeBox { display: none !important; }
+.in-room .home-switch, .in-room #mpHomePanel, .in-room #homeModeBox, .in-room .p1-hide-in-room { display: none !important; }
+.in-room #p1PlayBtn[disabled] { opacity: .6; cursor: default; }
 .in-room #soloPanel { display: flex !important; }
 @media (max-width: 600px) {
   .home-switch-btn { font-size: 16px; min-height: 52px; }
@@ -6092,7 +6142,9 @@ init();
   };
 
   socket.on('public_rooms_list', (data) => {
+    if (window._mpQuick && runQuickMatch((data && data.rooms) || [])) return;
     const el = document.getElementById('mp-public-list');
+    if (!el) return;
     if (!data.rooms || data.rooms.length === 0) {
       el.innerHTML = '<div style="color:#64748b;">No public rooms live right now. Create one!</div>';
       return;
@@ -6187,6 +6239,102 @@ init();
     if (hasPw) { pw = window.prompt('This room is password protected. Enter the room password:') || ''; if (!pw) return; }
     socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team, password: pw });
   };
+
+  // ── HOME SCREEN (new design) -> multiplayer wiring ─────────────────────────
+  function p1Msg(msg, ok) {
+    const el = document.getElementById('p1Err');
+    if (el) { el.style.color = ok ? '#15803d' : '#dc2626'; el.textContent = msg || ''; }
+    if (msg) mpToast(msg);
+  }
+  function p1Info() {
+    const nameEl = document.getElementById('p1PlayerName');
+    const name = ((nameEl && nameEl.value) || '').trim();
+    if (!name) { p1Msg('Enter your name first.'); if (nameEl) nameEl.focus(); return null; }
+    const team = (typeof userTeam !== 'undefined' && userTeam) ? userTeam : '';
+    if (!team) { p1Msg('Pick your franchise first.'); return null; }
+    if (!socket.connected) p1Msg('Connecting to the server...', true); else p1Msg('');
+    return { name: name.slice(0, 24), team: team };
+  }
+  function p1Settings() {
+    return {
+      mode: (typeof soloMode !== 'undefined' && soloMode) ? soloMode : 'mega',
+      timer: (typeof soloBidTimer !== 'undefined' && soloBidTimer === 5) ? 5 : 10
+    };
+  }
+  function p1SendJoin(ctx) {
+    window._mpJoinCtx = ctx;
+    window.mpState.name = ctx.name;
+    window.mpState.team = ctx.team;
+    socket.emit('join_room_event', { room_id: ctx.room_id, name: ctx.name, team: ctx.team, password: ctx.password || '' });
+  }
+  window.mpCreateRoomFromHome = function() {
+    const info = p1Info(); if (!info) return;
+    const st = p1Settings();
+    const isPublic = window._p1Vis !== 'private';
+    const pwEl = document.getElementById('p1RoomPassword');
+    window._mpJoinCtx = null;
+    window.mpState.name = info.name;
+    window.mpState.team = info.team;
+    window.mpState.bidTimerSeconds = st.timer;
+    socket.emit('create_room', {
+      name: info.name, team: info.team, is_public: isPublic, mode: st.mode,
+      bid_timer_seconds: st.timer, room_name: info.name + "'s Auction",
+      password: (!isPublic && pwEl) ? pwEl.value : '', marquee: marqueeSetting()
+    });
+  };
+  window.mpJoinRoomByCode = function(code) {
+    const info = p1Info(); if (!info) return;
+    p1SendJoin({ room_id: String(code || '').trim().toUpperCase(), name: info.name, team: info.team, tries: 0 });
+  };
+  // Quick match: join the fullest open public room that has not started; otherwise open a new public room.
+  window.mpQuickMatch = function() {
+    const info = p1Info(); if (!info) return;
+    window._mpQuick = info;
+    socket.emit('list_public_rooms');
+  };
+  function runQuickMatch(rooms) {
+    const info = window._mpQuick; window._mpQuick = null;
+    if (!info) return false;
+    const open = (rooms || []).filter(r => !r.has_password && !r.auction_started && (r.available_teams || []).length)
+      .sort((a, b) => b.participants_count - a.participants_count);
+    if (open.length) {
+      const r = open[0];
+      const team = r.available_teams.includes(info.team) ? info.team : r.available_teams[0];
+      p1SendJoin({ room_id: r.room_id, name: info.name, team: team, tries: 0 });
+    } else {
+      const st = p1Settings();
+      window._mpJoinCtx = null;
+      window.mpState.name = info.name; window.mpState.team = info.team; window.mpState.bidTimerSeconds = st.timer;
+      socket.emit('create_room', { name: info.name, team: info.team, is_public: true, mode: st.mode,
+        bid_timer_seconds: st.timer, room_name: info.name + "'s Auction", marquee: marqueeSetting() });
+    }
+    return true;
+  }
+
+  // "My rooms" tab: the room this browser was last in (the saved seat token lets it walk straight back in)
+  function renderMyRooms() {
+    const pane = document.getElementById('p1MyRoomsPane'), cnt = document.getElementById('p1MyRoomsCount');
+    const saved = readMpSession();
+    const has = !!(saved && saved.roomId && saved.team && saved.token);
+    if (cnt) cnt.textContent = has ? '1' : '0';
+    if (!pane) return;
+    if (!has) { pane.textContent = 'No saved rooms yet. Create or join a room and it will appear here.'; return; }
+    pane.innerHTML = '';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;';
+    const info = document.createElement('div');
+    info.textContent = 'Room ' + saved.roomId + ' - ' + saved.team + (saved.name ? ' (' + saved.name + ')' : '');
+    info.style.fontWeight = '700';
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'p1-btn-secondary'; btn.style.width = 'auto'; btn.textContent = 'Rejoin';
+    btn.onclick = function() {
+      window.mpState.team = saved.team; window.mpState.token = saved.token; window.mpState.name = saved.name || 'Player';
+      socket.emit('rejoin_room_event', { room_id: saved.roomId, team: saved.team, token: saved.token, name: saved.name || '' });
+    };
+    row.append(info, btn); pane.appendChild(row);
+  }
+  document.addEventListener('DOMContentLoaded', renderMyRooms);
+  if (document.readyState !== 'loading') renderMyRooms();
 
   window.rejoinMpRoom = function() {
     const rid = (document.getElementById('mp-rejoin-id').value || '').trim().toUpperCase();
@@ -6357,9 +6505,15 @@ init();
     if (window.mpState._autoRejoining) {
       window.mpState._autoRejoining = false;
       saveMpSession({ autoRejoin: false });
-      openMpModal();
     }
-    document.getElementById('mp-error-msg').textContent = msg;
+    const ctx = window._mpJoinCtx;
+    if (ctx && /password/i.test(msg) && (ctx.tries || 0) < 3) {
+      const pw = window.prompt(msg + '\nEnter the room password:');
+      if (pw) { ctx.tries = (ctx.tries || 0) + 1; ctx.password = pw; p1SendJoin(ctx); return; }
+    }
+    const legacy = document.getElementById('mp-error-msg');
+    if (legacy) legacy.textContent = msg;
+    p1Msg(msg);
   });
 
   socket.on('room_joined', (payload) => {
@@ -6664,6 +6818,15 @@ init();
         btn.textContent = 'START AUCTION';
       }
     });
+
+    // New home screen: inside a room the big button starts the auction (host) or waits for the host (players)
+    const p1Play = document.getElementById('p1PlayBtn');
+    if (p1Play) {
+      p1Play.disabled = !window.mpState.isHost;
+      p1Play.textContent = window.mpState.isHost
+        ? 'Start auction (' + (payload.participants || []).length + ' in room)'
+        : 'Waiting for the host to start...';
+    }
 
     const auction = payload.auction;
     if (!auction) return;
@@ -7056,5 +7219,6 @@ init();
   };
 })();
 </script>
+<script src="/static/auction-ui.js?v=3"></script>
 </body>
 </html>
