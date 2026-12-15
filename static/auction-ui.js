@@ -223,8 +223,10 @@
 
     /* lot + bid card */
     if (!p) {
-      $('bwStageBody').innerHTML = '<div class="bw-wait"><div class="t bw-disp">Next player coming up</div><div class="s">' +
-        (mp && !window.mpState.isHost ? 'Waiting for the auction to continue…' : 'The auctioneer is lining up the next lot…') + '</div></div>';
+      var canBring = !mp || window.mpState.isHost;
+      $('bwStageBody').innerHTML = '<div class="bw-wait"><div class="t bw-disp">' + (canBring ? 'Ready for the next player' : 'Next player coming up') + '</div><div class="s">' +
+        (canBring ? 'If nothing appears in a few seconds, press the button.' : 'Waiting for the host to continue\u2026') + '</div>' +
+        (canBring ? '<button class="bw-bid bw-disp" style="max-width:360px;margin-top:22px" data-act="bring">BRING NEXT PLAYER</button>' : '') + '</div>';
       $('bwBids').innerHTML = '';
     } else {
       var inc = nextBidLakhs(cur, !!bid);
@@ -349,6 +351,7 @@
     var a = el.getAttribute('data-act');
     var p = (typeof currentPlayer !== 'undefined') ? currentPlayer : null;
     if (a === 'bid') { if (typeof userBid === 'function') userBid(); }
+    else if (a === 'bring') { if (typeof bringNextPlayer === 'function') bringNextPlayer(); }
     else if (a === 'pass') { if (typeof userPass === 'function') userPass(); }
     else if (a === 'squad') { var s = $('bwSquad'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'table') openTeams('overview');
