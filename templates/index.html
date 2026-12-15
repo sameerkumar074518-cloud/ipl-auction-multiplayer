@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IPL 2026 Mega Auction</title>
+<title>IPL Auction Simulator: retentions, mega, mini and Legends</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#F3EFE6" id="metaThemeColor">
 <script>(function(){var t='light';try{var v=localStorage.getItem('ipl_theme');if(v==='dark'||v==='light')t=v;}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
@@ -1456,31 +1456,18 @@
     .p1-shell { padding-bottom: 84px; }
     .p1-sticky-play { position: sticky; bottom: 10px; z-index: 40; }
   }
-  /* ── LIVE AUCTION STAGE RESTYLE (Top Team Carousel + 2-Col Stage & Sidebar) ── */
+  /* ── LIVE AUCTION STAGE RESTYLE (Horizontal Team Carousel + Wide Center Stage) ── */
   #auctionUI.visible .main-layout {
-    display: grid !important; grid-template-columns: minmax(0, 1fr) 340px !important;
-    grid-template-rows: auto 1fr !important; max-width: 1280px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
+    display: flex !important; flex-direction: column !important; max-width: 1120px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
   }
   #auctionUI.visible .left-panel {
-    grid-column: 1 / -1 !important; width: 100% !important; max-width: 100% !important;
-    display: flex !important; flex-direction: row !important; overflow-x: auto !important;
-    gap: 10px !important; padding: 10px 12px !important; border-radius: 16px !important;
+    width: 100% !important; max-width: 100% !important; display: flex !important; flex-direction: row !important;
+    overflow-x: auto !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 16px !important;
   }
-  #auctionUI.visible .left-panel .team-card { min-width: 122px; flex: 0 0 auto; border-radius: 14px !important; padding: 10px 12px !important; }
-  #auctionUI.visible .center-stage { grid-column: 1 !important; width: 100% !important; max-width: 100% !important; }
-  #auctionUI.visible .player-card {
-    border-radius: 18px !important; border: 1px solid rgba(148,163,184,0.2) !important;
-    box-shadow: 0 12px 32px rgba(6,26,77,0.28) !important;
-  }
-  #auctionUI.visible .btn-bid, #auctionUI.visible .btn-pass { border-radius: 14px !important; min-height: 52px !important; font-weight: 800 !important; }
-  #auctionUI.visible .right-panel {
-    grid-column: 2 !important; width: 100% !important; max-width: 100% !important;
-    border-radius: 16px !important; border: 1px solid rgba(148,163,184,0.2) !important;
-  }
-  @media (max-width: 960px) {
-    #auctionUI.visible .main-layout { grid-template-columns: 1fr !important; }
-    #auctionUI.visible .center-stage, #auctionUI.visible .right-panel { grid-column: 1 !important; }
-  }
+  #auctionUI.visible .left-panel .team-card { min-width: 155px; flex: 0 0 auto; }
+  #auctionUI.visible .center-stage { width: 100% !important; max-width: 100% !important; }
+  #auctionUI.visible .player-card { border-radius: 18px !important; }
+  #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
 </head>
 <body>
@@ -1516,20 +1503,20 @@
           <div class="p1-mode-title">Mini 2027</div>
           <div class="p1-mode-desc">Real retained squads, leftover purses, and the 2027 shortlist.</div>
         </button>
-        <button type="button" class="p1-mode-card selected" data-mode="legacy" onclick="p1SelectMode('legacy', this)">
-          <span class="p1-mode-chip">₹120 Cr · RTM</span>
+        <button type="button" class="p1-mode-card selected" data-mode="mega_retain" onclick="p1SelectMode('mega_retain', this)">
+          <span class="p1-mode-chip">₹130 Cr · RTM</span>
           <div class="p1-mode-title">Mega · Retain</div>
-          <div class="p1-mode-desc">Retain up to 6 players; unused retention slots become RTM cards.</div>
+          <div class="p1-mode-desc">Choose who to keep at fixed slab prices; unused retention slots become RTM cards.</div>
         </button>
         <button type="button" class="p1-mode-card" data-mode="mega" onclick="p1SelectMode('mega', this)">
-          <span class="p1-mode-chip">₹120 Cr · Clean slate</span>
+          <span class="p1-mode-chip">₹130 Cr · Clean slate</span>
           <div class="p1-mode-title">Mega · Fresh</div>
-          <div class="p1-mode-desc">Zero retentions. All 10 franchises start equal at ₹120 Cr.</div>
+          <div class="p1-mode-desc">Zero retentions. All 10 franchises start equal at ₹130 Cr.</div>
         </button>
         <button type="button" class="p1-mode-card" data-mode="legends" onclick="p1SelectMode('legends', this)">
           <span class="p1-mode-chip">₹130 Cr · 15 teams</span>
-          <div class="p1-mode-title">Classic Franchises</div>
-          <div class="p1-mode-desc">15 current and classic IPL franchises with a ₹130 Cr purse.</div>
+          <div class="p1-mode-title">Legends League</div>
+          <div class="p1-mode-desc">IPL players from 2008 to 2026, 15 franchises, squads of 15–20.</div>
         </button>
       </div>
     </section>
@@ -1578,7 +1565,11 @@
                 <span style="font-size:12px;color:var(--text-dim);">Code/link + optional password</span>
               </button>
             </div>
-            <input id="p1RoomPassword" class="p1-input" type="password" placeholder="Optional room password" style="display:none;margin-top:8px;">
+            <div>
+            <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;"><input type="checkbox" id="p1Marquee"> Marquee limits: at most 4 buys of ₹15 Cr or more, only one above ₹20 Cr</label>
+            <input id="p1MarqueeCap" class="p1-input" type="number" min="0" max="130" step="1" placeholder="Optional cap on marquee spending (₹ Cr)" style="margin-top:8px;">
+          </div>
+          <input id="p1RoomPassword" class="p1-input" type="password" placeholder="Optional room password" style="display:none;margin-top:8px;">
           </div>
         </div>
 
@@ -1602,7 +1593,7 @@
     </section>
 
     <section class="p1-rules-strip">
-      <strong>Rules:</strong> Squads require 18–25 players (max 8 overseas). Bid increments: +₹5L under ₹1 Cr, +₹10L up to ₹2 Cr, +₹20L up to ₹5 Cr, +₹25L above ₹5 Cr (Mini 2027). Always keep ₹30L per empty slot to reach 18 players. Unused retention slots become RTM cards in Mega · Retain.
+      <strong>Rules:</strong> Squads require 18–25 players (max 8 overseas). Bid increments: +₹5L under ₹1 Cr, +₹10L up to ₹2 Cr, +₹20L up to ₹5 Cr, +₹25L above ₹5 Cr. Always keep ₹30L per empty slot to reach the minimum squad. Legends League: 15–20 players, max 10 overseas. Unused retention slots become RTM cards in Mega · Retain.
     </section>
 
     <section>
@@ -1709,13 +1700,122 @@
   };
 </script>
 
+
+<!-- ── PLAYING XI + KNOCKOUT ── -->
+<div id="xiModal" role="dialog" aria-modal="true" aria-labelledby="xiTitle" style="display:none;position:fixed;inset:0;z-index:1200;background:rgba(3,5,8,0.7);overflow-y:auto;padding:24px 12px;">
+  <div style="max-width:640px;margin:0 auto;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);border-radius:14px;padding:18px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <h2 id="xiTitle" style="margin:0;font-size:22px;">Playing XI and knockout</h2>
+      <button class="mp-btn secondary" onclick="closeXI()">Close</button>
+    </div>
+    <p id="xiStatus" role="status" style="font-size:14px;color:var(--text-secondary);"></p>
+    <div id="xiPick"></div>
+    <div id="xiBoard" style="margin-top:16px;"></div>
+  </div>
+</div>
+<script>
+function marqueeSetting() {
+  const box = document.getElementById('p1Marquee'), cap = document.getElementById('p1MarqueeCap');
+  return {enabled: !!(box && box.checked), cap_cr: cap ? Number(cap.value) || 0 : 0};
+}
+(function () {
+  const picked = new Set();
+  let impact = '', state = null, timer = null, loadedSaved = false;
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const say = text => { document.getElementById('xiStatus').textContent = text; };
+
+  async function api(path, body) {
+    const res = await fetch('/api/post_auction/' + path, body
+      ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : undefined);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.msg || 'Something went wrong');
+    return data;
+  }
+
+  async function refresh() {
+    try { state = await api('state'); } catch (e) { say(e.message); return; }
+    const mine = state.teams[state.team];
+    if (!loadedSaved && mine && mine.chosen) { mine.xi.forEach(n => picked.add(n)); impact = mine.impact_player || ''; }
+    loadedSaved = true;
+    render();
+  }
+
+  function render() {
+    const squad = state.squad;
+    const overseas = squad.filter(p => picked.has(p.name) && p.is_overseas).length;
+    const bench = squad.filter(p => !picked.has(p.name));
+    if (!bench.some(p => p.name === impact)) impact = '';
+    document.getElementById('xiPick').innerHTML = squad.length < 11
+      ? `<p>${esc(state.team)} has ${squad.length} players. You need 11 to pick a side.</p>`
+      : `<p style="font-weight:700;">${esc(state.team)}: ${picked.size}/11 picked, ${overseas}/${state.os_limit} overseas</p>
+         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;">${squad.map((p, i) => `
+           <label style="display:flex;gap:8px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:13px;">
+             <input type="checkbox" data-i="${i}" ${picked.has(p.name) ? 'checked' : ''}>
+             <span>${esc(p.name)}${p.is_overseas ? ' ✈️' : ''}<br><small style="color:var(--text-secondary);">${esc(p.role)}</small></span>
+           </label>`).join('')}</div>
+         <label style="display:block;margin-top:10px;font-size:13px;">Impact Player
+           <select id="xiImpact" class="mp-select"><option value="">None</option>${bench.map(p => `<option ${p.name === impact ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+         </label>
+         <button class="mp-btn" id="xiSave" style="margin-top:10px;">Save XI</button>`;
+
+    const rows = Object.entries(state.teams).sort((a, b) => b[1].rating.breakdown.overall - a[1].rating.breakdown.overall);
+    const voting = state.is_room;
+    document.getElementById('xiBoard').innerHTML = rows.length < 2
+      ? '<p>The knockout opens once two teams can field eleven players.</p>'
+      : `<h3 style="margin:0 0 8px;font-size:17px;">Knockout</h3>
+         ${rows.map(([t, v]) => `<details style="border-bottom:1px solid var(--border);padding:6px 0;">
+            <summary>${esc(t)}: rating ${v.rating.breakdown.overall}${v.chosen ? '' : ' (auto XI)'}${state.result?.votes?.[t] ? `, ${state.result.votes[t]} vote(s)` : ''}</summary>
+            <p style="font-size:13px;">${v.xi.map(esc).join(', ')}${v.impact_player ? `. Impact: ${esc(v.impact_player)}` : ''}</p>
+            ${voting && t !== state.team ? `<button class="mp-btn secondary" data-vote="${esc(t)}">${state.my_vote === t ? '✓ Your vote' : 'Vote for ' + esc(t)}</button>` : ''}
+          </details>`).join('')}
+         ${state.result ? `<p style="font-size:18px;font-weight:700;">🏆 ${esc(state.result.winner)}</p><p>${esc(state.result.why_won)}</p>` : ''}
+         ${voting ? `<p style="font-size:13px;">${state.votes_cast} of ${state.voters} owners have voted.</p>` : ''}
+         ${state.is_host ? `<button class="mp-btn" data-decide="analysis">Decide by squad analysis</button>
+            ${voting ? '<button class="mp-btn secondary" data-decide="vote">Decide by vote</button>' : ''}` : '<p style="font-size:13px;">The host decides when the knockout is settled.</p>'}`;
+  }
+
+  async function act(fn) { try { await fn(); } catch (e) { say(e.message); } }
+
+  document.getElementById('xiModal').addEventListener('change', e => {
+    const box = e.target.closest('input[data-i]');
+    if (box) {
+      const name = state.squad[box.dataset.i].name;
+      box.checked ? picked.add(name) : picked.delete(name);
+      render();
+    } else if (e.target.id === 'xiImpact') impact = e.target.value;
+  });
+  document.getElementById('xiModal').addEventListener('click', e => {
+    const t = e.target;
+    if (t.id === 'xiSave') act(async () => {
+      const r = await api('xi', {xi: [...picked], impact_player: impact || null});
+      say(r.valid ? `XI saved. Rating ${r.breakdown.overall}. ${r.warnings.join(' ')}` : 'Not saved: ' + r.warnings.join(' '));
+      await refresh();
+    });
+    else if (t.dataset.vote) act(async () => { await api('vote', {team: t.dataset.vote}); await refresh(); });
+    else if (t.dataset.decide) act(async () => { await api('knockout', {method: t.dataset.decide}); await refresh(); });
+  });
+
+  window.openXI = function () {
+    picked.clear(); impact = ''; loadedSaved = false; say('');
+    document.getElementById('xiModal').style.display = 'block';
+    refresh();
+    // Rooms: pick up other owners' picks, votes and the result. Skip while a control has focus.
+    timer = setInterval(() => { if (!document.getElementById('xiModal').contains(document.activeElement)) refresh(); }, 4000);
+  };
+  window.closeXI = function () { clearInterval(timer); document.getElementById('xiModal').style.display = 'none'; };
+})();
+</script>
+
 <!-- ── MINI AUCTION RETENTION SCREEN ── -->
 <div id="retentionScreen" style="display:none; position:fixed; inset:0; z-index:990; background:radial-gradient(ellipse at 50% 20%, #0a1930 0%, #030508 75%); overflow-y:auto; padding:64px 16px 32px; flex-direction:column; align-items:center; gap:18px;">
   <div style="width:100%; max-width:1100px; display:flex; flex-direction:column; gap:16px;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(232,184,75,0.25); padding-bottom:12px;">
       <div>
-        <div style="font-family:'Bebas Neue',sans-serif; font-size:34px; letter-spacing:4px; color:#E8B84B; line-height:1;">MINI AUCTION — RETENTION PHASE</div>
-        <div style="font-size:13px; color:#94a3b8; letter-spacing:1px;">Select players to retain from your previous-season roster. AI teams auto-select for unowned franchises.</div>
+        <div style="font-family:'Bebas Neue',sans-serif; font-size:34px; letter-spacing:4px; color:#E8B84B; line-height:1;"id="retTitle">RETENTION PHASE</div>
+        <div style="font-size:13px; color:#94a3b8; letter-spacing:1px;"><span id="retRules"></span> AI teams choose for unowned franchises.</div>
+        <label id="retLimitWrap" style="display:none; font-size:13px; color:#94a3b8; margin-top:6px;">Players each team may retain
+          <select id="retLimit" class="mp-select" style="margin-left:8px;" onchange="setRetentionLimit(this.value)"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+        </label>
       </div>
       <div id="retMyTeamBadge" style="background:#0d1520; border:1px solid rgba(232,184,75,0.4); border-radius:10px; padding:8px 14px; font-weight:700; color:#E8B84B; font-size:15px;">
         YOUR TEAM: —
@@ -1755,19 +1855,19 @@
     <button class="retained-modal-close" onclick="closeModeModal()" aria-label="Close">&times;</button>
     <div class="mode-title">CHOOSE AUCTION TYPE</div>
     <div class="mode-team" id="modeTeamLine"></div>
-    <button type="button" class="mode-opt selected" data-mode="legacy" onclick="pickSoloMode('legacy')">
+    <button type="button" class="mode-opt selected" data-mode="mega_retain" onclick="pickSoloMode('mega_retain')">
       <span class="mode-ico">🏆</span>
-      <span><div class="mode-name">LEGACY</div><div class="mode-desc">Real 2025 retained squads and remaining purses</div></span>
+      <span><div class="mode-name">MEGA RETAIN</div><div class="mode-desc">Choose your retentions, keep RTM cards for the rest</div></span>
       <span class="mode-tick"></span>
     </button>
     <button type="button" class="mode-opt" data-mode="mega" onclick="pickSoloMode('mega')">
       <span class="mode-ico">🔥</span>
-      <span><div class="mode-name">MEGA AUCTION</div><div class="mode-desc">Empty squads, ₹120 Cr purse, all 574 players</div></span>
+      <span><div class="mode-name">MEGA AUCTION</div><div class="mode-desc">Empty squads, ₹130 Cr purse, all 574 players</div></span>
       <span class="mode-tick"></span>
     </button>
     <button type="button" class="mode-opt" data-mode="mini" onclick="pickSoloMode('mini')">
       <span class="mode-ico">⚡</span>
-      <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹120 Cr</div></span>
+      <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹130 Cr</div></span>
       <span class="mode-tick"></span>
     </button>
     <div style="font-size:12px;color:var(--text-secondary);font-weight:700;letter-spacing:1px;margin-top:4px;">BID COUNTDOWN TIMER</div>
@@ -1802,7 +1902,7 @@
   <div class="retained-modal-content" style="max-width: 700px; max-height: 80vh; overflow-y: auto;">
     <button class="retained-modal-close" onclick="closeRulesModal()">&times;</button>
     <div class="retained-modal-title" style="background: linear-gradient(135deg, #E8B84B 0%, #FFD700 100%); color: #000; padding: 20px; margin: -20px -20px 20px; border-radius: 16px 16px 0 0;">
-      📋 IPL 2026 MEGA AUCTION RULES
+      📋 AUCTION RULES
     </div>
     <div style="padding: 20px; color: var(--text-primary);">
       <div style="margin-bottom: 20px; text-align: center;">
@@ -1814,16 +1914,17 @@
         <!-- Rule 1 -->
         <div style="background: rgba(232,184,75,0.1); border-left: 4px solid #E8B84B; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #E8B84B; margin-bottom: 8px;">💰 Team Budgets</div>
-          <div style="font-size: 14px; line-height: 1.6;">Each team has a fixed auction budget left after retention among the total budget of 120 crores. Bids must be placed within available funds. Budget decreases with each purchase. No team can exceed its total budget limit.</div>
+          <div style="font-size: 14px; line-height: 1.6;">Each team has a fixed auction budget left after retention among the total budget of 130 crores. Bids must be placed within available funds. Budget decreases with each purchase. No team can exceed its total budget limit.</div>
         </div>
 
         <!-- Rule 2 -->
         <div style="background: rgba(52,211,153,0.1); border-left: 4px solid #22C55E; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #22C55E; margin-bottom: 8px;">📈 Bid Increments</div>
           <div style="font-size: 14px; line-height: 1.6;">
-            <strong>Base Price &lt; ₹2.00 Cr:</strong> Bids increase by ₹0.10 Cr<br>
-            <strong>₹2.00 Cr - ₹5.00 Cr:</strong> Bids increase by ₹0.25 Cr<br>
-            <strong>₹5.00 Cr+:</strong> Bids increase by ₹0.50 Cr<br>
+            <strong>Below ₹1 Cr:</strong> +₹5 L<br>
+            <strong>₹1 Cr to ₹2 Cr:</strong> +₹10 L<br>
+            <strong>₹2 Cr to ₹5 Cr:</strong> +₹20 L<br>
+            <strong>₹5 Cr and above:</strong> +₹25 L<br>
             Standard increments ensure realistic pricing.
           </div>
         </div>
@@ -1837,7 +1938,7 @@
         <!-- Rule 4 -->
         <div style="background: rgba(168,85,247,0.1); border-left: 4px solid #A855F7; padding: 15px; border-radius: 8px;">
           <div style="font-weight: 700; color: #A855F7; margin-bottom: 8px;">👥 Squad Size & Overseas Limit</div>
-          <div style="font-size: 14px; line-height: 1.6;">Minimum of 18 and Maximum 25 players per team is needed to complete the squad. Maximum 8 and Minimum 6 overseas players per team are needed. In each squad, at least 2 wicket keepers, 5 bowlers and 5 batsmen are required.</div>
+          <div style="font-size: 14px; line-height: 1.6;">Minimum of 18 and Maximum 25 players per team is needed to complete the squad. Maximum 8 and Minimum 6 overseas players per team are needed. In each squad, at least 2 wicket keepers, 5 bowlers and 5 batsmen are required. Legends League: 15 to 20 players, up to 10 overseas.</div>
         </div>
 
         <!-- Rule 5 -->
@@ -2119,7 +2220,7 @@
   <div class="header">
     <div class="header-logo">
       <img src="https://documents.iplt20.com/ipl/IPL_Logo_ForWeb.png" alt="IPL" onerror="this.style.display='none'">
-      <span>IPL 2026 AUCTION</span>
+      <span>IPL AUCTION</span>
     </div>
     <div class="header-divider"></div>
     <div class="header-info">
@@ -2138,6 +2239,7 @@
       <button id="installAppBtn" class="btn-header-action" style="display:none" onclick="installApp()" aria-label="Install app" title="Install as an app"><span class="hdr-ico">📲</span><span class="hdr-txt"> INSTALL</span></button>
       <button id="soundToggleBtn" class="btn-header-action" onclick="toggleAuctionSound()" aria-label="Toggle auction sound" aria-pressed="true" title="Auction Sound: ON"><span class="hdr-ico" id="soundToggleIcon">🔊</span><span class="hdr-txt" id="soundToggleText"> SOUND</span></button>
       <button id="tradeCenterBtn" class="btn-header-action" onclick="openTradeCenter()" aria-label="Trade Center" title="Trade Center"><span class="hdr-ico">🤝</span><span class="hdr-txt"> TRADE</span><span id="tradePendingBadge" style="display:none;margin-left:4px;background:#EF4444;color:#fff;border-radius:999px;padding:0 5px;font-size:10px;">0</span></button>
+      <button class="btn-header-action" onclick="openXI()" aria-label="Playing XI and knockout"><span class="hdr-ico">🏏</span><span class="hdr-txt"> XI &amp; KNOCKOUT</span></button>
       <button class="btn-header-action" onclick="showSetsView()" aria-label="View sets"><span class="hdr-ico">📋</span><span class="hdr-txt"> VIEW SETS</span></button>
       <button class="btn-header-action" onclick="showLiveLog()" aria-label="Live log"><span class="hdr-ico">📊</span><span class="hdr-txt"> LIVE LOG</span></button>
     </div>
@@ -2327,8 +2429,24 @@ const TEAM_FULL_NAMES = {
   CSK: "Chennai Super Kings", DC: "Delhi Capitals", GT: "Gujarat Titans",
   KKR: "Kolkata Knight Riders", LSG: "Lucknow Super Giants", MI: "Mumbai Indians",
   PBKS: "Punjab Kings", RCB: "Royal Challengers Bengaluru", RR: "Rajasthan Royals",
-  SRH: "Sunrisers Hyderabad"
+  SRH: "Sunrisers Hyderabad",
+  DCH: "Deccan Chargers", PWI: "Pune Warriors India", KTK: "Kochi Tuskers Kerala",
+  GL: "Gujarat Lions", RPS: "Rising Pune Supergiant"
 };
+const BASE_TEAMS = TEAM_LIST.slice();
+const LEGEND_ONLY_TEAMS = ["DCH","PWI","KTK","GL","RPS"];
+
+// Returns true when the set of franchises changed (10 current teams <-> 15 in Legends League).
+function setTeamList(legends) {
+  const next = legends ? BASE_TEAMS.concat(LEGEND_ONLY_TEAMS) : BASE_TEAMS;
+  if (next.length === TEAM_LIST.length) return false;
+  TEAM_LIST.splice(0, TEAM_LIST.length, ...next);
+  if (!TEAM_LIST.includes(userTeam)) userTeam = 'RCB';
+  return true;
+}
+function squadCaps() {
+  return TEAM_LIST.length > BASE_TEAMS.length ? {max: 20, os: 10} : {max: 25, os: 8};
+}
 const TEAM_LOGOS = {
   CSK: "https://documents.iplt20.com/ipl/CSK/logos/Logooutline/CSKoutline.png",
   DC: "https://documents.iplt20.com/ipl/DC/Logos/LogoOutline/DCoutline.png",
@@ -2414,7 +2532,8 @@ function buildSetupGrid() {
     
     const logoImg = document.createElement('img');
     logoImg.className = 'team-select-logo';
-    logoImg.src = TEAM_LOGOS[t];
+    logoImg.src = TEAM_LOGOS[t] || '';
+    if (!TEAM_LOGOS[t]) logoImg.style.display = 'none';
     logoImg.alt = t;
     logoImg.onerror = function() {
       console.warn(`Failed to load logo for ${t}`);
@@ -2441,9 +2560,10 @@ function buildSetupGrid() {
   // Default select RCB after a short delay (only if not in multiplayer)
   setTimeout(() => {
     if (window.mpState && window.mpState.active && window.mpState.team) return;
-    const rcbCard = grid.querySelector('[data-team="RCB"]');
-    if (rcbCard) {
-      selectTeam('RCB', rcbCard);
+    const pick = TEAM_LIST.includes(userTeam) ? userTeam : 'RCB';
+    const pickCard = grid.querySelector(`[data-team="${pick}"]`);
+    if (pickCard) {
+      selectTeam(pick, pickCard);
     }
   }, 100);
 }
@@ -2538,9 +2658,11 @@ function mpTab(name) {
   if (name === 'public' && typeof window.refreshPublicRooms === 'function') window.refreshPublicRooms();
 }
 const HOME_MODE_DESC = {
+  mega_retain: 'Retain from the current squad, then bid for everyone else.',
+  legends: 'IPL players from 2008 to 2026, 15 franchises.',
   legacy: 'Real 2025 retained squads and remaining purses.',
-  mega: 'Empty squads, ₹120 Cr purse each, all players in the pool.',
-  mini: 'Retain up to 6 players first, then bid with ₹120 Cr.'
+  mega: 'Empty squads, ₹130 Cr purse each, all players in the pool.',
+  mini: 'Retain up to 6 players first, then bid with ₹130 Cr.'
 };
 function mountMpPanel() {
   const mount = document.getElementById('mpHomeMount'), modal = document.getElementById('mp-modal');
@@ -2566,7 +2688,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[soloMode] || HOME_MODE_DESC.legacy;
 });
 
-let soloMode = 'legacy';
+let soloMode = 'mega_retain';
+const isRetentionMode = m => m === 'mini' || m === 'mega_retain';
 function openModeModal() {
   const line = document.getElementById('modeTeamLine');
   if (line) line.textContent = 'Playing as ' + userTeam;
@@ -2579,6 +2702,9 @@ function closeModeModal() {
 let soloBidTimer = 10;
 function pickSoloMode(mode) {
   soloMode = mode;
+  const roomMode = document.getElementById('mp-mode-select');
+  if (roomMode && [...roomMode.options].some(o => o.value === mode)) roomMode.value = mode;
+  if (setTeamList(mode === 'legends')) buildSetupGrid();
   document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
   document.querySelectorAll('#homeModeChips .home-chip').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
   const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[mode] || '';
@@ -2593,14 +2719,14 @@ async function confirmSoloMode() {
   const btn = document.getElementById('modeGoBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'STARTING…'; }
   try {
-    if (mode === 'mini') {
+    if (isRetentionMode(mode)) {
       // Mini has a retention phase: run it in a private one-person room so the
       // existing retention screen + server-side AI retentions are reused.
       closeModeModal();
-      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam, soloBidTimer);
+      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam, soloBidTimer, mode);
       return;
     }
-    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, bid_timer_seconds: (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || soloBidTimer) : soloBidTimer})});
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, marquee: marqueeSetting(), bid_timer_seconds: (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || soloBidTimer) : soloBidTimer})});
     if (!r.ok) throw new Error('reset failed');
     const res = await fetch('/api/init');
     if (!res.ok) throw new Error('init failed');
@@ -2798,6 +2924,7 @@ function refreshOwnerLabels() {
 function updateTeamsUI(teams) {
   if (!teams) return;  // Guard: skip if teams data is missing
   teamsState = teams;
+  setTeamList(Object.keys(teams).some(t => LEGEND_ONLY_TEAMS.includes(t)));
   const activeTeam = getActivePurseTeam();
   syncPurseToggleButtons();
 
@@ -2834,8 +2961,8 @@ function updateTeamsUI(teams) {
         </div>
         ${ownerLabelHtml(t)}
         <div class="team-card-stats">
-          <span>👤 ${filled}/25</span>
-          <span>🌍 ${data.overseas_count || 0}/8</span>
+          <span>👤 ${filled}/${squadCaps().max}</span>
+          <span>🌍 ${data.overseas_count || 0}/${squadCaps().os}</span>
         </div>
         <div class="team-mini-bars">${bars}</div>
       `;
@@ -2856,7 +2983,7 @@ function updateTeamsUI(teams) {
       mobTeamEl.style.color = tc.primary || 'var(--gold)';
       mobTeamEl.style.borderColor = tc.primary || 'rgba(232,184,75,0.35)';
       mobAmtEl.textContent = formatAuctionMoney(td.budget || 0);
-      mobSlotsEl.textContent = `👤 ${td.total_players || 0}/25`;
+      mobSlotsEl.textContent = `👤 ${td.total_players || 0}/${squadCaps().max}`;
     } else {
       mobTeamEl.textContent = 'NO TEAM';
       mobTeamEl.style.color = 'var(--text-secondary)';
@@ -2913,7 +3040,7 @@ async function loadSquad(team) {
       <span style="color:#94A3B8">${formatAuctionMoney(data.budget)} left</span>
     </div>
     <div style="font-size:10px;color:#475569;margin-bottom:12px;letter-spacing:1px;">
-      PLAYERS: ${data.total_players}/25 &nbsp;|&nbsp; OVERSEAS: ${data.overseas_count}/8 &nbsp;|&nbsp; SPENT: ${formatAuctionMoney(spent)}
+      PLAYERS: ${data.total_players}/${squadCaps().max} &nbsp;|&nbsp; OVERSEAS: ${data.overseas_count}/${squadCaps().os} &nbsp;|&nbsp; SPENT: ${formatAuctionMoney(spent)}
     </div>
   `;
   
@@ -3217,12 +3344,10 @@ function updateBidButton(currentBid) {
 }
 
 function getIncrement(price) {
-  if (price < 100) return 10;
-  if (price < 200) return 20;
-  if (price < 500) return 25;
-  if (price < 1000) return 50;
-  if (price < 2000) return 100;
-  return 200;
+  if (price < 100) return 5;
+  if (price < 200) return 10;
+  if (price < 500) return 20;
+  return 25;
 }
 
 // ── THEME (light = ivory & navy, dark = midnight & gold) ──
@@ -3983,6 +4108,7 @@ function endAuction() {
       <div style="margin-top:20px; font-size:16px; color:#94A3B8;">View complete franchise squads, sold/unsold lists, and CSV reports</div>
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
         <button class="btn-bring-player" onclick="openResultsDashboard()">📊 VIEW AUCTION RESULTS</button>
+        <button class="btn-bring-player" onclick="openXI()">🏏 PICK XI &amp; KNOCKOUT</button>
         <button class="btn-bring-player" style="background:rgba(34,197,94,0.14); color:#22C55E; border:1px solid #22C55E;" onclick="downloadTeamPdf(true)">📄 DOWNLOAD MY TEAM PDF</button>
         <button class="btn-bring-player" style="background:rgba(232,184,75,0.16); color:var(--gold); border:1px solid var(--gold);" onclick="openTradeCenter()">🤝 TRADE CENTER</button>
         <button class="btn-bring-player" style="background:#1E293B; color:#E2E8F0; border:1px solid rgba(255,255,255,0.2);" onclick="resetGame()">RESTART AUCTION</button>
@@ -4129,8 +4255,8 @@ function renderFranchiseResultsSection() {
     <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--bg-card);border:1px solid ${f.color};border-radius:10px;padding:10px 14px;">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:${f.color};">${f.team} — ${TEAM_FULL_NAMES[f.team] || f.team}</div>
       <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;">
-        <span>Squad: <strong>${f.total_players}/25</strong></span>
-        <span>Overseas: <strong>${f.overseas_count}/8</strong></span>
+        <span>Squad: <strong>${f.total_players}/${squadCaps().max}</strong></span>
+        <span>Overseas: <strong>${f.overseas_count}/${squadCaps().os}</strong></span>
         <span>Spent: <strong style="color:#22C55E;">${formatAuctionMoney(f.total_spent)}</strong></span>
         <span>Remaining: <strong style="color:var(--gold);">${formatAuctionMoney(f.remaining_purse)}</strong></span>
       </div>
@@ -4695,8 +4821,8 @@ function updateOverviewTable() {
     html += `
       <tr>
         <td class="team-col" style="color:${colors.primary}">${team}</td>
-        <td>${data.total_players || 0}/25</td>
-        <td>${data.overseas_count || 0}/8</td>
+        <td>${data.total_players || 0}/${squadCaps().max}</td>
+        <td>${data.overseas_count || 0}/${squadCaps().os}</td>
         <td class="budget-col ${budgetClass}">${formatAuctionMoney(budget)}</td>
       </tr>
     `;
@@ -5677,31 +5803,18 @@ init();
     .p1-shell { padding-bottom: 84px; }
     .p1-sticky-play { position: sticky; bottom: 10px; z-index: 40; }
   }
-  /* ── LIVE AUCTION STAGE RESTYLE (Top Team Carousel + 2-Col Stage & Sidebar) ── */
+  /* ── LIVE AUCTION STAGE RESTYLE (Horizontal Team Carousel + Wide Center Stage) ── */
   #auctionUI.visible .main-layout {
-    display: grid !important; grid-template-columns: minmax(0, 1fr) 340px !important;
-    grid-template-rows: auto 1fr !important; max-width: 1280px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
+    display: flex !important; flex-direction: column !important; max-width: 1120px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
   }
   #auctionUI.visible .left-panel {
-    grid-column: 1 / -1 !important; width: 100% !important; max-width: 100% !important;
-    display: flex !important; flex-direction: row !important; overflow-x: auto !important;
-    gap: 10px !important; padding: 10px 12px !important; border-radius: 16px !important;
+    width: 100% !important; max-width: 100% !important; display: flex !important; flex-direction: row !important;
+    overflow-x: auto !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 16px !important;
   }
-  #auctionUI.visible .left-panel .team-card { min-width: 122px; flex: 0 0 auto; border-radius: 14px !important; padding: 10px 12px !important; }
-  #auctionUI.visible .center-stage { grid-column: 1 !important; width: 100% !important; max-width: 100% !important; }
-  #auctionUI.visible .player-card {
-    border-radius: 18px !important; border: 1px solid rgba(148,163,184,0.2) !important;
-    box-shadow: 0 12px 32px rgba(6,26,77,0.28) !important;
-  }
-  #auctionUI.visible .btn-bid, #auctionUI.visible .btn-pass { border-radius: 14px !important; min-height: 52px !important; font-weight: 800 !important; }
-  #auctionUI.visible .right-panel {
-    grid-column: 2 !important; width: 100% !important; max-width: 100% !important;
-    border-radius: 16px !important; border: 1px solid rgba(148,163,184,0.2) !important;
-  }
-  @media (max-width: 960px) {
-    #auctionUI.visible .main-layout { grid-template-columns: 1fr !important; }
-    #auctionUI.visible .center-stage, #auctionUI.visible .right-panel { grid-column: 1 !important; }
-  }
+  #auctionUI.visible .left-panel .team-card { min-width: 155px; flex: 0 0 auto; }
+  #auctionUI.visible .center-stage { width: 100% !important; max-width: 100% !important; }
+  #auctionUI.visible .player-card { border-radius: 18px !important; }
+  #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
@@ -5752,6 +5865,11 @@ init();
         <option value="KKR">KKR</option><option value="LSG">LSG</option><option value="MI">MI</option>
         <option value="PBKS">PBKS</option><option value="RCB">RCB</option><option value="RR">RR</option>
         <option value="SRH">SRH</option>
+<option value="DCH">DCH (Legends)</option>
+<option value="PWI">PWI (Legends)</option>
+<option value="KTK">KTK (Legends)</option>
+<option value="GL">GL (Legends)</option>
+<option value="RPS">RPS (Legends)</option>
       </select>
     </div>
 
@@ -5769,9 +5887,12 @@ init();
         <input id="mp-custom-id" class="mp-input" placeholder="Custom ID" title="Custom room ID (optional)" maxlength="12" style="max-width:150px;">
         <input id="mp-room-pass" class="mp-input" type="text" autocomplete="off" placeholder="🔑 Password" title="Room password (optional)" maxlength="32" style="max-width:190px;">
         <select id="mp-mode-select" class="mp-select" style="min-width:170px;">
-          <option value="legacy">Legacy Auction</option>
-          <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
+          <option value="mega_retain">Mega Retain (retentions + RTM)</option>
+          <option value="mini_2027">Mini 2027</option>
+          <option value="legacy">Legacy (fixed 2025 retentions)</option>
+          <option value="mega">Mega Auction (₹130 Cr, 6 RTM)</option>
           <option value="mini">Mini Auction (Retention + 0 RTM)</option>
+          <option value="legends">Legends League (15 teams)</option>
         </select>
         <select id="mp-timer-select" class="mp-select" style="min-width:150px;">
           <option value="10">⏱️ 10 Seconds / Bid</option>
@@ -5805,6 +5926,11 @@ init();
           <option value="KKR">KKR</option><option value="LSG">LSG</option><option value="MI">MI</option>
           <option value="PBKS">PBKS</option><option value="RCB">RCB</option><option value="RR">RR</option>
           <option value="SRH">SRH</option>
+<option value="DCH">DCH (Legends)</option>
+<option value="PWI">PWI (Legends)</option>
+<option value="KTK">KTK (Legends)</option>
+<option value="GL">GL (Legends)</option>
+<option value="RPS">RPS (Legends)</option>
         </select>
         <button class="mp-btn" onclick="rejoinMpRoom()">🔄 Rejoin Auction</button>
         <button class="mp-btn secondary" title="Download what a franchise bought, even after the room has ended" onclick="downloadSavedTeamPdf()">📄 Team PDF</button>
@@ -5992,20 +6118,22 @@ init();
       bid_timer_seconds: bidTimer,
       room_name: document.getElementById('mp-room-name').value.trim(),
       room_id: document.getElementById('mp-custom-id').value.trim(),
-      password: (document.getElementById('mp-room-pass') || {}).value || ''
+      password: (document.getElementById('mp-room-pass') || {}).value || '',
+      marquee: marqueeSetting()
     });
   };
 
   // Solo Mini: private, one-person room (all other franchises stay AI-controlled)
-  window.startSoloMini = function(team, bidTimer) {
+  window.startSoloMini = function(team, bidTimer, mode) {
     if (!team) return;
     window.mpState.name = 'You';
     window.mpState.team = team;
     window.mpState.bidTimerSeconds = bidTimer === 5 ? 5 : 10;
     socket.emit('create_room', {
-      name: 'You', team: team, is_public: false, mode: 'mini',
+      name: 'You', team: team, is_public: false, mode: mode || 'mini',
+      marquee: marqueeSetting(),
       bid_timer_seconds: window.mpState.bidTimerSeconds,
-      room_name: 'Solo Mini Auction'
+      room_name: 'Solo Retention Auction'
     });
   };
 
@@ -6546,7 +6674,7 @@ init();
 
     // Mini Auction: Retention Phase
     const retScreen = document.getElementById('retentionScreen');
-    if (window.mpState.mode === 'mini' && window.mpState.phase === 'retention' && payload.retention) {
+    if (isRetentionMode(window.mpState.mode) && window.mpState.phase === 'retention' && payload.retention) {
       const setupEl = document.getElementById('setupScreen');
       const auctionEl = document.getElementById('auctionUI');
       const rulesEl = document.getElementById('rulesModal');
@@ -6564,7 +6692,7 @@ init();
     }
 
     // Automatically enter live auction screen when host starts auction OR Mini retention finalizes
-    if (auction.auction_started || (window.mpState.mode === 'mini' && window.mpState.phase === 'auction')) {
+    if (auction.auction_started || (isRetentionMode(window.mpState.mode) && window.mpState.phase === 'auction')) {
       const setupEl = document.getElementById('setupScreen');
       const auctionEl = document.getElementById('auctionUI');
       const rulesEl = document.getElementById('rulesModal');
@@ -6695,7 +6823,20 @@ init();
     }
   }
 
+  function renderRetentionHeader(payload) {
+    const ret = payload.retention || {};
+    const mega = window.mpState.mode === 'mega_retain';
+    const limit = ret.max_retentions ?? 6;
+    document.getElementById('retTitle').textContent = (mega ? 'MEGA RETAIN' : 'MINI AUCTION') + ' — RETENTION PHASE';
+    document.getElementById('retRules').textContent = mega
+      ? `Keep up to ${limit}: at most 5 capped (₹18, 14, 11, 18, 14 Cr) and 2 uncapped Indians (₹4 Cr each). Unused slots become RTM cards. Roster figures show this season's salary.`
+      : `Keep up to ${limit} players from your previous-season roster.`;
+    document.getElementById('retLimitWrap').style.display = window.mpState.isHost ? 'block' : 'none';
+    document.getElementById('retLimit').value = String(limit);
+  }
+
   function renderRetentionScreen(payload) {
+    renderRetentionHeader(payload);
     const ret = payload.retention;
     if (!ret || !ret.teams) return;
     _latestRetentionState = ret;
@@ -6725,7 +6866,7 @@ init();
       summaryEl.innerHTML = [
         statCard('STARTING PURSE', formatAuctionMoney(myData.base_purse), '#94a3b8'),
         statCard('REMAINING PURSE', formatAuctionMoney(myData.remaining_purse), '#E8B84B'),
-        statCard('RETAINED', `${myData.retained_count} / 25`, '#22C55E'),
+        statCard('RETAINED', `${myData.retained_count} / ${squadCaps().max}`, '#22C55E'),
         statCard('OVERSEAS', `${myData.overseas_count} / 8`, '#60A5FA'),
         statCard('STATUS', myData.confirmed ? 'CONFIRMED' : 'PENDING', myData.confirmed ? '#22C55E' : '#F59E0B'),
       ].join('');
@@ -6818,7 +6959,7 @@ init();
 
     if (finishStatus) {
       finishStatus.textContent = allConfirmed
-        ? (window.mpState.isHost ? 'All human owners confirmed! Ready to start Mini Auction.' : 'All human owners confirmed! Waiting for host to finish retention...')
+        ? (window.mpState.isHost ? 'All human owners confirmed! Ready to start the auction.' : 'All human owners confirmed! Waiting for host to finish retention...')
         : `Waiting for confirmation from: ${unconfirmed.join(', ')}`;
       finishStatus.style.color = allConfirmed ? '#22C55E' : '#F59E0B';
     }
@@ -6870,6 +7011,13 @@ init();
     const data = await res.json();
     if (!res.ok) showRetentionError(data.msg || 'Failed to confirm');
     else showRetentionError('');
+  };
+
+  window.setRetentionLimit = async function(value) {
+    const res = await fetch('/api/retention/limit', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({limit: Number(value)})});
+    const data = await res.json();
+    showRetentionError(res.ok ? '' : (data.msg || 'Could not change the limit'));
   };
 
   window.finishMiniRetention = async function() {
