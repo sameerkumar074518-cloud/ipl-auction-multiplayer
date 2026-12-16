@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IPL Auction Simulator: retentions, mega, mini and Legends</title>
+<title>CricAuction · IPL Auction Arena</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#F3EFE6" id="metaThemeColor">
 <script>(function(){var t='light';try{var v=localStorage.getItem('ipl_theme');if(v==='dark'||v==='light')t=v;}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
@@ -1457,6 +1457,46 @@
     .p1-shell { padding-bottom: 84px; }
     .p1-sticky-play { position: sticky; bottom: 10px; z-index: 40; }
   }
+  /* ── PREMIUM HOME POLISH ── */
+  .p1-header {
+    background: linear-gradient(135deg, #06143b 0%, #0a2463 100%);
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 12px 32px rgba(6,20,59,0.28);
+  }
+  .p1-hero {
+    position: relative; overflow: hidden;
+    background: radial-gradient(700px 260px at 90% 10%, rgba(245,158,11,0.18), transparent 65%), linear-gradient(135deg, #06143b 0%, #0d2b73 65%, #091d52 100%);
+    border: 1px solid rgba(255,255,255,0.14);
+    padding: 30px 28px;
+    box-shadow: 0 18px 42px rgba(6,20,59,0.3);
+  }
+  .p1-hero h1 { font-size: clamp(28px, 4.2vw, 42px); letter-spacing: .3px; }
+  .p1-mode-card { border-radius: 16px; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .p1-mode-card.selected {
+    border-color: #f59e0b;
+    background: linear-gradient(180deg, rgba(245,158,11,0.09), transparent);
+    box-shadow: 0 0 0 3px rgba(245,158,11,0.18), 0 10px 24px rgba(0,0,0,0.12);
+  }
+  .p1-card { border-radius: 20px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.09); }
+  .p1-diff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 520px) { .p1-diff-grid { grid-template-columns: 1fr; } }
+  .p1-adv {
+    border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+    background: rgba(148,163,184,0.06);
+  }
+  .p1-adv summary {
+    cursor: pointer; font-weight: 700; font-size: 13px; color: var(--text-dim);
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  .p1-adv summary::after { content: '▾'; font-size: 14px; }
+  .p1-adv[open] summary::after { content: '▴'; }
+  .p1-or-div {
+    display: flex; align-items: center; gap: 10px; margin: 4px 0;
+    color: var(--text-dim); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
+  }
+  .p1-or-div::before, .p1-or-div::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .p1-btn-secondary:hover { background: rgba(148,163,184,0.1); }
+  .p1-footer { margin-top: 6px; padding: 22px 0 10px; }
   /* ── LIVE AUCTION STAGE RESTYLE (Horizontal Team Carousel + Wide Center Stage) ── */
   #auctionUI.visible .main-layout {
     display: flex !important; flex-direction: column !important; max-width: 1120px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;
@@ -1480,10 +1520,10 @@
   <div class="p1-shell">
     <header class="p1-header">
       <div class="p1-brand">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M14 4l6 6-2 2-6-6 2-2zm-3 3l6 6-7 7H4v-6l7-7z" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round"/>
         </svg>
-        <span id="p1BrandText">IPL <span class="p1-brand-accent">AUCTION</span></span>
+        <span id="p1BrandText">CRIC<span class="p1-brand-accent">AUCTION</span></span>
       </div>
       <div class="p1-badges">
         <span class="p1-pill">IPL 2027 · 16 Dec 2026</span>
@@ -1493,10 +1533,11 @@
 
     <section class="p1-hero">
       <div class="p1-badges">
-        <span class="p1-pill p1-pill-gold">Next real auction · 16 Dec 2026</span>
+        <span class="p1-pill p1-pill-gold">IPL 2027 · Live Bidding Arena</span>
+        <span class="p1-pill">Solo vs AI · Multiplayer Rooms</span>
       </div>
-      <h1>IPL Cricket Auction Simulator</h1>
-      <p>Draft your squad solo against 9 smart AI franchises or host a live multiplayer room with friends—complete with retentions, RTM cards, trades, and knockout ratings.</p>
+      <h1>IPL Cricket Auction Arena</h1>
+      <p>Outbid 9 smart AI franchises solo or host a live room with friends—complete with retentions, RTM cards, live trades, and season simulation.</p>
     </section>
 
     <section aria-label="Auction modes">
@@ -1557,23 +1598,46 @@
           </div>
 
           <div>
-            <div class="p1-label" style="margin-bottom:6px;">Who can join your room?</div>
-            <div class="p1-vis-grid">
-              <button type="button" class="p1-vis-btn selected" id="p1VisPublic" onclick="p1SetVis('public')">
-                <strong>Public</strong>
-                <span style="font-size:12px;color:var(--text-dim);">Listed on Browse</span>
+            <div class="p1-label" style="margin-bottom:6px;">AI Difficulty</div>
+            <div class="p1-diff-grid">
+              <button type="button" class="p1-vis-btn" id="p1DiffCasual" onclick="p1SetAiDiff('casual')">
+                <strong>Casual</strong>
+                <span style="font-size:12px;color:var(--text-dim);">Relaxed bidding</span>
               </button>
-              <button type="button" class="p1-vis-btn" id="p1VisPrivate" onclick="p1SetVis('private')">
-                <strong>Private</strong>
-                <span style="font-size:12px;color:var(--text-dim);">Code/link + optional password</span>
+              <button type="button" class="p1-vis-btn selected" id="p1DiffRealistic" onclick="p1SetAiDiff('realistic')">
+                <strong>Realistic</strong>
+                <span style="font-size:12px;color:var(--text-dim);">True IPL feel</span>
+              </button>
+              <button type="button" class="p1-vis-btn" id="p1DiffCutthroat" onclick="p1SetAiDiff('cutthroat')">
+                <strong>Cutthroat</strong>
+                <span style="font-size:12px;color:var(--text-dim);">Aggressive wars</span>
               </button>
             </div>
-            <div>
-            <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;"><input type="checkbox" id="p1Marquee"> Marquee limits: at most 4 buys of ₹15 Cr or more, only one above ₹20 Cr</label>
-            <input id="p1MarqueeCap" class="p1-input" type="number" min="0" max="130" step="1" placeholder="Optional cap on marquee spending (₹ Cr)" style="margin-top:8px;">
           </div>
-          <input id="p1RoomPassword" class="p1-input" type="password" placeholder="Optional room password" style="display:none;margin-top:8px;">
-          </div>
+
+          <details class="p1-adv">
+            <summary>Room &amp; Marquee Options</summary>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+              <div>
+                <div class="p1-label" style="margin-bottom:6px;">Who can join your room?</div>
+                <div class="p1-vis-grid">
+                  <button type="button" class="p1-vis-btn selected" id="p1VisPublic" onclick="p1SetVis('public')">
+                    <strong>Public</strong>
+                    <span style="font-size:12px;color:var(--text-dim);">Listed on Browse</span>
+                  </button>
+                  <button type="button" class="p1-vis-btn" id="p1VisPrivate" onclick="p1SetVis('private')">
+                    <strong>Private</strong>
+                    <span style="font-size:12px;color:var(--text-dim);">Code/link + optional password</span>
+                  </button>
+                </div>
+                <input id="p1RoomPassword" class="p1-input" type="password" placeholder="Optional room password" style="display:none;margin-top:8px;">
+              </div>
+              <div>
+                <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="p1Marquee"> Marquee limits: max 4 buys ≥ ₹15 Cr, max 1 &gt; ₹20 Cr</label>
+                <input id="p1MarqueeCap" class="p1-input" type="number" min="0" max="130" step="1" placeholder="Optional cap on marquee spending (₹ Cr)" style="margin-top:8px;">
+              </div>
+            </div>
+          </details>
         </div>
 
         <div id="p1MyRoomsPane" style="display:none;font-size:13.5px;color:var(--text-dim);">
@@ -1581,9 +1645,10 @@
         </div>
       </div>
 
-      <div class="p1-card">
-        <div class="p1-label">Play</div>
+      <div class="p1-card p1-play-card">
+        <div class="p1-label">Solo Auction</div>
         <button type="button" class="p1-btn-primary p1-sticky-play" id="p1PlayBtn" onclick="startAsTeam()">Play solo vs 9 AI teams</button>
+        <div class="p1-or-div p1-hide-in-room"><span>or play with friends</span></div>
         <button type="button" class="p1-btn-secondary p1-hide-in-room" id="p1CreateRoomBtn" onclick="p1CreateRoom()">Create public room</button>
         <button type="button" class="p1-btn-secondary p1-hide-in-room" onclick="p1QuickMatch()">Quick match: play people now</button>
         <button type="button" class="p1-btn-secondary p1-hide-in-room" onclick="p1BrowseRooms()">Browse public rooms</button>
@@ -1629,14 +1694,27 @@
         <a href="/ipl-auction-vs-ai">vs AI</a>
         <a href="/browse">Live rooms</a>
       </div>
-      <div>Fan-made simulator. Not linked to the IPL, BCCI, or any franchise. No real money involved.</div>
+      <div>Built by <strong>Sameer Kumar</strong> · Fan-made simulator, not linked to the IPL, BCCI, or any franchise. No real money involved.</div>
     </footer>
   </div>
   <button type="button" class="p1-feedback-fab" onclick="alert('Feedback: open an issue or share your thoughts with the host!')">Feedback</button>
 </div>
 <script>
-  window.SITE_NAME = 'IPL Auction';
+  window.SITE_NAME = 'CricAuction · IPL Auction Arena';
   window._p1Vis = 'public';
+  window._aiDifficulty = 'realistic';
+  function p1SetAiDiff(diff) {
+    window._aiDifficulty = diff;
+    ['Casual', 'Realistic', 'Cutthroat'].forEach(k => {
+      const btn = document.getElementById('p1Diff' + k);
+      if (btn) btn.classList.toggle('selected', k.toLowerCase() === diff);
+    });
+    fetch('/api/set_ai_difficulty', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ difficulty: diff })
+    }).catch(() => {});
+  }
   function p1SetTimer(sec) {
     document.getElementById('p1Timer5').classList.toggle('selected', sec === 5);
     document.getElementById('p1Timer10').classList.toggle('selected', sec === 10);
@@ -2536,7 +2614,12 @@ const TEAM_LOGOS = {
   PBKS: "https://documents.iplt20.com/ipl/PBKS/Logos/Logooutline/PBKSoutline.png",
   RCB: "https://documents.iplt20.com/ipl/RCB/Logos/Logooutline/RCBoutline.png",
   RR: "https://documents.iplt20.com/ipl/RR/Logos/Logooutline/RRoutline.png",
-  SRH: "https://documents.iplt20.com/ipl/SRH/Logos/Logooutline/SRHoutline.png"
+  SRH: "https://documents.iplt20.com/ipl/SRH/Logos/Logooutline/SRHoutline.png",
+  DCH: "/static/icons/dch.svg",
+  PWI: "/static/icons/pwi.svg",
+  KTK: "/static/icons/ktk.svg",
+  GL: "/static/icons/gl.svg",
+  RPS: "/static/icons/rps.svg"
 };
 const RETAINED_COUNTS = { CSK:5, DC:4, GT:5, KKR:6, LSG:5, MI:5, PBKS:2, RCB:3, RR:6, SRH:5 };
 let retainedPlayerNames = {};
@@ -2696,6 +2779,13 @@ async function launchAuctionSetup() {
   }
 
   try {
+    if (window._aiDifficulty) {
+      await fetch('/api/set_ai_difficulty', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ difficulty: window._aiDifficulty })
+      }).catch(() => {});
+    }
     const response = await fetch('/api/set_team', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -5921,6 +6011,46 @@ init();
     .p1-shell { padding-bottom: 84px; }
     .p1-sticky-play { position: sticky; bottom: 10px; z-index: 40; }
   }
+  /* ── PREMIUM HOME POLISH ── */
+  .p1-header {
+    background: linear-gradient(135deg, #06143b 0%, #0a2463 100%);
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 12px 32px rgba(6,20,59,0.28);
+  }
+  .p1-hero {
+    position: relative; overflow: hidden;
+    background: radial-gradient(700px 260px at 90% 10%, rgba(245,158,11,0.18), transparent 65%), linear-gradient(135deg, #06143b 0%, #0d2b73 65%, #091d52 100%);
+    border: 1px solid rgba(255,255,255,0.14);
+    padding: 30px 28px;
+    box-shadow: 0 18px 42px rgba(6,20,59,0.3);
+  }
+  .p1-hero h1 { font-size: clamp(28px, 4.2vw, 42px); letter-spacing: .3px; }
+  .p1-mode-card { border-radius: 16px; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .p1-mode-card.selected {
+    border-color: #f59e0b;
+    background: linear-gradient(180deg, rgba(245,158,11,0.09), transparent);
+    box-shadow: 0 0 0 3px rgba(245,158,11,0.18), 0 10px 24px rgba(0,0,0,0.12);
+  }
+  .p1-card { border-radius: 20px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.09); }
+  .p1-diff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 520px) { .p1-diff-grid { grid-template-columns: 1fr; } }
+  .p1-adv {
+    border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+    background: rgba(148,163,184,0.06);
+  }
+  .p1-adv summary {
+    cursor: pointer; font-weight: 700; font-size: 13px; color: var(--text-dim);
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  .p1-adv summary::after { content: '▾'; font-size: 14px; }
+  .p1-adv[open] summary::after { content: '▴'; }
+  .p1-or-div {
+    display: flex; align-items: center; gap: 10px; margin: 4px 0;
+    color: var(--text-dim); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
+  }
+  .p1-or-div::before, .p1-or-div::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .p1-btn-secondary:hover { background: rgba(148,163,184,0.1); }
+  .p1-footer { margin-top: 6px; padding: 22px 0 10px; }
   /* ── LIVE AUCTION STAGE RESTYLE (Horizontal Team Carousel + Wide Center Stage) ── */
   #auctionUI.visible .main-layout {
     display: flex !important; flex-direction: column !important; max-width: 1120px; margin: 0 auto; gap: 16px; padding: 12px 16px 32px;

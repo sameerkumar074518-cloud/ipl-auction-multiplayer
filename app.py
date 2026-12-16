@@ -3041,11 +3041,15 @@ def ai_build_ctx(gs, team, player):
     # ── 1. squad need (role gaps, saturation, overseas, XI) ──
     need_f = 0.90 + 0.12 * min(xi, 3.0)
 
-    # ── 2. future availability: how many similar players are still to come vs teams who need the role ──
+    # ── 2. future availability: how many similar + elite players remain vs teams who need the role ──
     role = player.get('role', '')
-    supply = sum(1 for q in gs.get('players_pool', []) if q.get('role') == role and (q.get('is_capped') or q.get('base_price', 0) >= 100))
+    pool = gs.get('players_pool', [])
+    supply = sum(1 for q in pool if q.get('role') == role and (q.get('is_capped') or q.get('base_price', 0) >= 100))
+    elite_supply = sum(1 for q in pool if q.get('role') == role and compute_market_value(q) >= max(400, market * 0.7))
     demand = sum(1 for tm in gs['teams'] if tm != team and role in _sa(gs, tm)['critical_gaps'])
-    if xi >= 1.5 and supply <= 2 + demand:
+    if xi >= 1.5 and elite_supply <= max(1, demand):
+        scarcity_f = 1.18                                       # last elite option for a needed role
+    elif xi >= 1.5 and supply <= 2 + demand:
         scarcity_f = 1.12                                       # last good option for a role he needs
     elif xi < 0.8 and supply > 6 + 2 * demand:
         scarcity_f = 0.96                                       # plenty more coming - but fearless AI barely waits
@@ -3079,8 +3083,12 @@ def ai_build_ctx(gs, team, player):
     marquee_f = 1.0 + prof['marquee'] if marquee else 1.0
     hype = gs.get('_player_hype', 1.0)
 
-    value = base * need_f * scarcity_f * stage_f * health_f * spend_f * loyalty_f * marquee_f * hype * FEARLESS_VALUE_BOOST
-    value = min(value, base * 1.7)
+    diff_key = gs.get('ai_difficulty', 'realistic')
+    diff_val = {'casual': 0.82, 'realistic': 1.0, 'cutthroat': 1.15}.get(diff_key, 1.0)
+    if spoiler and diff_key == 'casual':
+        return ctx
+    value = base * need_f * scarcity_f * stage_f * health_f * spend_f * loyalty_f * marquee_f * hype * FEARLESS_VALUE_BOOST * diff_val
+    value = min(value, base * 1.75)
 
     # ── priority ──
     critical_gap = role in sa['critical_gaps']
@@ -3103,7 +3111,8 @@ def ai_build_ctx(gs, team, player):
         stretch_cap = 0.0
 
     # ── hard cap: legal reserve + soft reserve + share of purse for one player ──
-    reserve_legal = max(0, squad_limits()[0] - total) * _reserve_multiplier(total)
+    min_sq = squad_limits(gs.get('auction_mode'))[0]
+    reserve_legal = max(0, min_sq - total - 1) * max(30, _reserve_multiplier(total))
     if priority == 'essential':
         share = prof['share_ess']
     elif priority == 'high':
@@ -3268,6 +3277,18 @@ def ai_team_wants_to_bid(gs, ctx, war, next_bid, opening, remaining, total):
     challenged = war['challenged'].get(ctx['team'], 0)
     if challenged:
         p += min(0.20, 0.06 * challenged)                        # pride: I was just outbid
+    # Rival table-read: if leading rival desperately needs this role and has purse, push 1-2 increments
+    leader = gs.get('current_bidder')
+    if leader and leader != ctx['team'] and (prof['spoiler'] or prof['war'] >= 0.80):
+        cur_p = gs.get('current_player') or {}
+        l_role = cur_p.get('role', '')
+        if l_role and l_role in _sa(gs, leader).get('critical_gaps', ()) and gs['teams'].get(leader, {}).get('budget', 0) > next_bid * 2.5:
+            if next_bid < ctx['hard_cap'] * 0.85:
+                p += 0.08
+    if gs.get('ai_difficulty') == 'casual':
+        p *= 0.85
+    elif gs.get('ai_difficulty') == 'cutthroat':
+        p += 0.06
     if frac > 0.85:
         p *= 1.0 - 0.25 * ((frac - 0.85) / 0.15)                 # price near my limit
     if remaining <= 0.35 * total:
@@ -3405,6 +3426,33 @@ def set_team():
     game_state['user_team'] = data['team']
     return jsonify({"status": "ok", "team": data['team']})
 
+@app.route('/api/set_ai_difficulty', methods=['POST'])
+def set_ai_difficulty():
+    data = request.json or {}
+    diff = str(data.get('difficulty') or 'realistic').lower()
+    if diff not in ('casual', 'realistic', 'cutthroat'):
+        return jsonify({"status": "fail", "msg": "Invalid difficulty"}), 400
+    gs = game_state
+    rid = (request.headers.get('X-Room-Id') or '').strip().upper()
+    if rid and rid in rooms:
+        gs = rooms[rid]['game_state']
+    gs['ai_difficulty'] = diff
+    return jsonify({"status": "ok", "difficulty": diff})
+
+def _prefetch_next_valuation(gs, next_p):
+    if not next_p or client is None:
+        return
+    name = next_p.get('name')
+    if not name:
+        return
+    def _worker():
+        try:
+            vals = generate_ai_valuations(next_p)
+            gs.setdefault('_prefetched_valuations', {})[name] = vals
+        except Exception:
+            pass
+    threading.Thread(target=_worker, daemon=True).start()
+
 @app.route('/api/start_player', methods=['POST'])
 def start_player():
     # Let the SOLD / UNSOLD card stay on screen for its full 3.5 s before the next player is brought out.
@@ -3449,8 +3497,11 @@ def start_player():
         game_state['round_num'] += 1
         game_state['auction_started'] = True
 
-    # Generate AI valuations via full intelligence engine
-    game_state['ai_valuations'] = generate_ai_valuations(player)
+    # Generate AI valuations via full intelligence engine (use pre-fetched if ready)
+    pref = (game_state.get('_prefetched_valuations') or {}).pop(player.get('name'), None)
+    game_state['ai_valuations'] = pref if pref else generate_ai_valuations(player)
+    if game_state.get('players_pool'):
+        _prefetch_next_valuation(game_state, game_state['players_pool'][0])
     
     # Check RTM eligibility
     rtm_eligible_team = None
@@ -5532,14 +5583,15 @@ def _ai_counter_offer(gs, trade):
     """When an AI owner declines, work out the cash top-up from the proposer that would make the deal work for it."""
     gets = [dict(x) for x in (trade.get('give_players') or [trade.get('give_player')])]
     gives = [dict(x) for x in (trade.get('receive_players') or [trade.get('receive_player')])]
-    value_in = sum(_trade_player_value(p) for p in gets)
-    value_out = sum(_trade_player_value(p) for p in gives)
-    need = int(value_out * 1.05 - value_in) + 5
+    ok, _, val_in, val_out = _ai_evaluate_trade_squads(gs, trade['to_team'], gets, gives, 0, 'none')
+    if not ok:
+        return None
+    need = int(val_out * 1.06 - val_in) + 5
     if need <= 0:
         return None
     need = ((need + 4) // 5) * 5                       # round up to 5 lakh
     from_budget = int(gs['teams'][trade['from_team']].get('budget', 0))
-    if need > from_budget or need > value_out:
+    if need > from_budget or need > val_out:
         return None
     return {"cash_amount": need, "cash_direction": "from_to",
             "msg": f"{trade['to_team']} (AI) would accept if you add {fmt_cr(need)} in cash."}
@@ -5713,21 +5765,83 @@ def _trade_player_value(p):
     return int(0.6 * model + 0.4 * paid) if paid else int(model)
 
 
+def _ai_role_bucket(role):
+    r = str(role or '').lower()
+    if 'wk' in r or 'keeper' in r:
+        return 'wk'
+    if 'all' in r:
+        return 'ar'
+    if 'bowl' in r:
+        return 'bowl'
+    return 'bat'
+
+
+def _ai_evaluate_trade_squads(gs, to_team, gets, gives, cash, cash_dir):
+    """Check squad balance, star protection, and role-need-adjusted values for an AI team."""
+    t_data = gs['teams'].get(to_team) or {}
+    squad = list(t_data.get('squad') or [])
+    give_names = {p.get('name') for p in gives}
+    old_cnt = {'wk': 0, 'bat': 0, 'ar': 0, 'bowl': 0}
+    new_cnt = {'wk': 0, 'bat': 0, 'ar': 0, 'bowl': 0}
+    for sp in squad:
+        b = _ai_role_bucket(sp.get('role'))
+        old_cnt[b] += 1
+        if sp.get('name') not in give_names:
+            new_cnt[b] += 1
+    for gp in gets:
+        new_cnt[_ai_role_bucket(gp.get('role'))] += 1
+
+    # Protect critical squad roles (never self-sabotage)
+    if old_cnt['wk'] >= 1 and new_cnt['wk'] == 0:
+        return False, f"{to_team} won't trade away its only wicketkeeper", 0, 0
+    if old_cnt['bowl'] >= 4 and new_cnt['bowl'] < 4 and new_cnt['bowl'] < old_cnt['bowl']:
+        return False, f"{to_team} needs its bowling depth", 0, 0
+    if old_cnt['bat'] >= 4 and new_cnt['bat'] < 4 and new_cnt['bat'] < old_cnt['bat']:
+        return False, f"{to_team} needs its batting depth", 0, 0
+
+    sa = _sa(gs, to_team)
+    gaps = set(sa.get('critical_gaps') or ())
+    targets = {'wk': 2, 'bat': 6, 'ar': 4, 'bowl': 6}
+    val_in = 0
+    for p in gets:
+        v = _trade_player_value(p)
+        b = _ai_role_bucket(p.get('role'))
+        if p.get('role') in gaps:
+            v = int(v * 1.18)
+        elif old_cnt[b] >= targets[b] + 1:
+            v = int(v * 0.82)
+        val_in += v
+    val_out = sum(_trade_player_value(p) for p in gives)
+
+    # Block 2-for-1 star exploits
+    max_out = max((_trade_player_value(p) for p in gives), default=0)
+    max_in = max((_trade_player_value(p) for p in gets), default=0)
+    cash_net = cash if cash_dir == 'from_to' else (-cash if cash_dir == 'to_from' else 0)
+    if max_out >= 800 and max_in < max_out * 0.72 and (val_in + cash_net) < val_out * 1.25:
+        return False, f"{to_team} won't trade a star player without a comparable star or major premium", val_in, val_out
+
+    return True, "", val_in, val_out
+
+
 def _ai_trade_decision(gs, trade):
-    """An AI owner accepts when the deal makes it better off (value in, plus cash in, beats value out, plus cash out)."""
+    """An AI owner accepts only when the deal is cricket-smart and makes its squad better off."""
     gets = [dict(x) for x in (trade.get('give_players') or [trade.get('give_player')])]
     gives = [dict(x) for x in (trade.get('receive_players') or [trade.get('receive_player')])]
-    value_in = sum(_trade_player_value(p) for p in gets)
-    value_out = sum(_trade_player_value(p) for p in gives)
     cash = int(trade.get('cash_amount') or 0)
-    if trade.get('cash_direction') == 'from_to':
+    cash_dir = trade.get('cash_direction') or 'none'
+
+    ok, reason, value_in, value_out = _ai_evaluate_trade_squads(gs, trade['to_team'], gets, gives, cash, cash_dir)
+    if not ok:
+        return False, reason
+
+    if cash_dir == 'from_to':
         value_in += cash
-    elif trade.get('cash_direction') == 'to_from':
+    elif cash_dir == 'to_from':
         value_out += cash
-    if value_in > value_out * 1.05:
-        return True, "it makes the squad better off"
-    if value_in >= value_out * 0.95 and cash == 0 and len(gets) > len(gives):
-        return True, "it gets more depth for even value"
+    if value_in > value_out * 1.06:
+        return True, "it improves the squad balance and value"
+    if value_in >= value_out * 0.98 and cash == 0 and len(gets) > len(gives):
+        return True, "it adds useful depth for fair value"
     return False, f"it values what it gives ({fmt_cr(value_out)}) above what it would get ({fmt_cr(value_in)})"
 
 

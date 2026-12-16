@@ -178,10 +178,13 @@
     var have = squad.filter(function (s) { return roleKey(s.role) === key; }).length;
     var needs = g && have < g.target;
     var next = nextBidLakhs(cur, !!bid);
+    var roleSingle = g ? g.label.toLowerCase().replace(/s$/, '') : 'squad';
+    var scarcityHint = (needs && lot.set_left <= 2) ? ' (only ' + lot.set_left + ' left in this set!)' : '';
     if (bid === myTeam()) return 'You are leading at ' + cr(cur) + '. His range tops out around ' + cr(hi) + ' – hold your nerve.';
     if (next > budget) return 'Out of reach: the next bid (' + cr(next) + ') is more than your purse.';
-    if (cur < lo) return '<b>Steal!</b> Still under his ' + range + ' range' + (needs ? ' and he walks into your XI.' : '.');
-    if (cur <= hi) return 'Fair zone: ' + cr(cur) + ' sits inside ' + range + '.' + (needs ? ' Fills a ' + g.label.toLowerCase().replace(/s$/, '') + ' slot you still need.' : '');
+    if (next > budget * 0.45 && squad.length < 10) return '<b>Purse watch:</b> ' + cr(next) + ' takes a huge chunk of your remaining ' + cr(budget) + '.';
+    if (cur < lo) return '<b>Steal!</b> Still under his ' + range + ' range' + (needs ? ' and he walks into your XI' + scarcityHint + '.' : '.');
+    if (cur <= hi) return 'Fair zone: ' + cr(cur) + ' sits inside ' + range + '.' + (needs ? ' Fills a ' + roleSingle + ' slot you still need' + scarcityHint + '.' : ' You already have ' + have + ' ' + roleSingle + (have === 1 ? '' : 's') + '.');
     return '<b>Overpay alert:</b> already above his ' + range + ' range. Let someone else blink.';
   }
 
