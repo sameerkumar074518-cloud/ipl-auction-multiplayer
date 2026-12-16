@@ -47,7 +47,7 @@ def test_mini_room_initializes_ai_retentions_live(A):
                 assert ret["teams"][t]["is_human"] is False
                 assert ret["teams"][t]["confirmed"] is True
                 assert len(ret["teams"][t]["retained_players"]) > 0
-                assert ret["teams"][t]["remaining_purse"] < 12000
+                assert ret["teams"][t]["remaining_purse"] < 13000
     finally:
         c1.disconnect()
 

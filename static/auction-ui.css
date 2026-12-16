@@ -157,9 +157,21 @@ body.bw-on #themeToggleFloat { display: none !important; }
   position: absolute; right: 0; top: -10px; font-size: 230px; line-height: 1; color: transparent; -webkit-text-stroke: 2px rgba(255, 255, 255, .07);
   pointer-events: none; user-select: none; white-space: nowrap;
 }
-#bw .bw-lot-head { display: flex; gap: 10px; align-items: center; position: relative; }
+#bw .bw-lot-head { display: flex; gap: 10px; align-items: center; position: relative; flex-wrap: wrap; }
 #bw .bw-lotno { background: #ff7a1a; color: #fff; font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; }
 #bw .bw-lotset { color: #9fb7ee; font-size: 13px; font-weight: 700; }
+#bw .bw-target-badge {
+  background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff;
+  font-size: 11px; font-weight: 900; letter-spacing: .08em; padding: 4px 10px; border-radius: 999px;
+  box-shadow: 0 0 12px rgba(245, 158, 11, .45);
+}
+#bw .bw-watch-btn {
+  margin-left: auto; background: rgba(255,255,255,.08); border: 1px solid var(--bw-line2);
+  color: #e6edff; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700;
+}
+#bw .bw-watch-btn.on { background: rgba(245,158,11,.2); border-color: #f59e0b; color: #fbbf24; }
+html[data-theme="light"] #bw .bw-watch-btn { background: #f1f5f9; color: #0f172a; }
+html[data-theme="light"] #bw .bw-watch-btn.on { background: #fef3c7; border-color: #d97706; color: #b45309; }
 #bw .bw-name { font-size: clamp(46px, 6vw, 92px); line-height: 1.0; margin: 10px 0 14px; color: #fff; position: relative; word-break: break-word; padding-right: 90px; }
 #bw .bw-photo {
   position: absolute; right: 0; top: 4px; width: 132px; height: 132px; object-fit: cover; object-position: top center;

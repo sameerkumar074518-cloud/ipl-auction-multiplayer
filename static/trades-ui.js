@@ -212,10 +212,12 @@
     var retained = (typeof retainedPlayerNames !== 'undefined' && retainedPlayerNames[t]) || [];
     var c = tcolor(t);
     var h = '<div class="tv-head"><span class="badge" style="background:' + c + '">' + esc(t) + '</span><h3>' + esc(full(t)).toUpperCase() + '</h3>' +
+      '<button class="tv-close tv-scout-btn" data-a="scout">🤖 AI Scout</button>' +
       ((inRoom() && window.mpState.isHost && t !== window.mpState.team && !owner(t).ai) ? '<button class="tv-close tv-kick" data-a="kick">Remove player</button>' : '') +
       '<button class="tv-close" data-a="close">Close</button></div>' +
       '<div class="tv-sum">Purse <b>' + cr(d.budget) + '</b><span>' + sq.length + '/' + caps.max + ' players</span><span>✈ ' + (d.overseas_count || 0) + '/' + caps.os + '</span>' +
-      '<span>BAT ' + cnt.bat + ' · WK ' + cnt.wk + ' · AR ' + cnt.ar + ' · BOWL ' + cnt.bowl + '</span><span>RTM left ' + (d.rtm_left || 0) + '</span></div>';
+      '<span>BAT ' + cnt.bat + ' · WK ' + cnt.wk + ' · AR ' + cnt.ar + ' · BOWL ' + cnt.bowl + '</span><span>RTM left ' + (d.rtm_left || 0) + '</span></div>' +
+      '<div id="tvScoutBox"></div>';
     if (!sq.length) h += '<div class="tr-empty">No players yet.</div>';
     else {
       h += '<div class="tv-tab-wrap"><table class="tv-tab"><thead><tr><th>PLAYER</th><th>ROLE</th><th class="r">PRICE</th></tr></thead><tbody>' + sq.map(function (p) {
@@ -245,6 +247,19 @@
   }
   function closeTeam() { teamOpen = null; tbox.classList.remove('show'); }
   tbody.addEventListener('click', function (e) {
+    if (e.target.closest('[data-a="scout"]')) {
+      var boxEl = document.getElementById('tvScoutBox');
+      if (!boxEl || !teamOpen) return;
+      boxEl.innerHTML = '<div class="tv-scout">Scouting ' + esc(teamOpen) + '…</div>';
+      get('/api/ai_squad_scout?team=' + encodeURIComponent(teamOpen)).then(function (d) {
+        if (!d || d.status !== 'ok') { boxEl.innerHTML = '<div class="tv-scout">Could not analyse squad.</div>'; return; }
+        boxEl.innerHTML = '<div class="tv-scout"><h4>🤖 AI Squad Scout · ' + esc(d.source || 'engine') + '</h4>' +
+          '<p><b>Strengths:</b> ' + esc((d.strengths || []).join(' · ')) + '</p>' +
+          '<p><b>Gaps:</b> ' + esc((d.weaknesses || []).join(' · ')) + '</p>' +
+          '<p><b>Advice:</b> ' + esc(d.trade_advice || '') + '</p></div>';
+      }).catch(function () { boxEl.innerHTML = '<div class="tv-scout">Could not analyse squad.</div>'; });
+      return;
+    }
     if (e.target.closest('[data-a="kick"]')) {
       if (confirm('Remove the player on ' + teamOpen + '? AI will take over the team.') && window.mpKickTeam) window.mpKickTeam(teamOpen);
       closeTeam(); return;

@@ -234,10 +234,11 @@
     var seat = JSON.stringify((window.mpState && window.mpState.seatInfo) || {});
     var photoUrl = p ? (p.photo_url || (typeof getPlayerPhotoURL === 'function' ? getPlayerPhotoURL(p.name) : '')) : '';
     var pStat = photoUrl ? (photoStatus[photoUrl] || 'loading') : 'none';
+    var isTarget = !!(p && typeof isWatched === 'function' && isWatched(p.name));
     var sig = [p && p.name, cur, bid, tv, paused, bidBtn && bidBtn.disabled, passBtn && passBtn.disabled, passBtn && passBtn.textContent,
       JSON.stringify(teamsState), logSig, seat, JSON.stringify(info.lot), state.side, state.coachOff, JSON.stringify(state.open),
       info.top_buys.length, info.activity.length, info.unsold.length, me, window.mpState && window.mpState.isHost, state.menu,
-      isOutbid, isAiThinking, flashingTeams, pStat, !!window._bwBringingPlayer, themeAttr, textSizeAttr].join('|');
+      isOutbid, isAiThinking, flashingTeams, pStat, !!window._bwBringingPlayer, themeAttr, textSizeAttr, isTarget].join('|');
     if (sig === lastSig) return;
     lastSig = sig;
 
@@ -347,7 +348,10 @@
       $('bwStageBody').innerHTML =
         '<div class="bw-stage-top">' +
           '<div class="bw-lot">' + (showWm ? '<div class="bw-wm bw-disp">' + esc(initials) + '</div>' : '') + photoHtml +
-            '<div class="bw-lot-head"><span class="bw-lotno">Lot ' + (lot ? lot.lot_no : '…') + '</span><span class="bw-lotset">' + esc(label) + '</span></div>' +
+            '<div class="bw-lot-head"><span class="bw-lotno">Lot ' + (lot ? lot.lot_no : '…') + '</span><span class="bw-lotset">' + esc(label) + '</span>' +
+              (isTarget ? '<span class="bw-target-badge">★ TARGET ON BLOCK</span>' : '') +
+              '<button class="bw-watch-btn' + (isTarget ? ' on' : '') + '" data-act="watch" title="Star player in your watchlist">' + (isTarget ? '★ Watching' : '☆ Watch') + '</button>' +
+            '</div>' +
             '<div class="bw-name bw-disp">' + esc(p.name) + '</div>' +
             '<div class="bw-chips">' +
               chip(ROLE_ICON[rk] + ' ' + esc(p.role)) +
@@ -461,6 +465,7 @@
     else if (a === 'squad') { var s = $('bwSquad'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'table') openTeams('overview');
     else if (a === 'sets') { if (typeof showSetsView === 'function') showSetsView(); }
+    else if (a === 'watch') { if (p && typeof toggleWatchlist === 'function') toggleWatchlist(p.name); }
     else if (a === 'coach-x') state.coachOff = p ? p.name : null;
     else if (a === 'grp') { var k = el.getAttribute('data-k'); state.open[k] = !state.open[k]; }
     else if (a === 'seg') state.side = el.getAttribute('data-k');

@@ -1720,7 +1720,7 @@ def generate_ai_valuations(player):
     5. Market value anchoring
     6. Team personality / bidding style
     
-    Then sends a rich, structured prompt to Llama 3.1 for final numbers.
+    Then sends a rich, structured prompt to Llama 3.3 for final numbers.
     """
     
     # ── Pre-compute squad analysis for all teams ──
@@ -2462,7 +2462,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         if client is None:
             raise RuntimeError("API_KEY not configured")
         completion = client.chat.completions.create(
-            model="meta/llama-3.1-70b-instruct",
+            model="meta/llama-3.3-70b-instruct",
             messages=[{"role": "user", "content": prompt}],
             temperature=1,
             max_tokens=350,
@@ -5244,8 +5244,133 @@ def api_league_sim():
               {"match": "Final", "a": q1w, "b": q2w, "winner": champ}]
     else:
         champ = table[0]['team'] if table else None
+
+    # Season awards (Orange Cap, Purple Cap, MVP) from drafted Best XIs
+    wins_map = {r['team']: r['won'] for r in table}
+    bat_cands, bowl_cands, mvp_cands = [], [], []
+    for code, t in gs['teams'].items():
+        xi_items = _best_xi(t.get('squad', []))
+        w_bonus = 1.0 + 0.03 * wins_map.get(code, 0) + (0.12 if code == champ else 0.0)
+        for item in xi_items:
+            p = item['p']
+            v = max(50.0, float(item.get('v') or 50.0))
+            role_l = str(p.get('role') or '').lower()
+            score = v * w_bonus * rng.uniform(0.82, 1.22)
+            entry = {"name": p.get('name', ''), "team": code, "score": score}
+            if 'bowl' in role_l:
+                bowl_cands.append(entry)
+            elif 'all' in role_l:
+                bat_cands.append({**entry, "score": score * 0.92})
+                bowl_cands.append({**entry, "score": score * 0.94})
+            else:
+                bat_cands.append(entry)
+            mvp_cands.append(entry)
+
+    awards = {}
+    if bat_cands:
+        oc = max(bat_cands, key=lambda x: x['score'])
+        runs = int(min(890, max(480, 460 + (oc['score'] / max(1.0, max(c['score'] for c in bat_cands))) * rng.randint(210, 320))))
+        awards['orange_cap'] = {"name": oc['name'], "team": oc['team'], "stat": f"{runs} runs"}
+    if bowl_cands:
+        pc = max(bowl_cands, key=lambda x: x['score'])
+        wkts = int(min(32, max(17, 17 + (pc['score'] / max(1.0, max(c['score'] for c in bowl_cands))) * rng.randint(6, 12))))
+        awards['purple_cap'] = {"name": pc['name'], "team": pc['team'], "stat": f"{wkts} wkts"}
+    if mvp_cands:
+        top_set = set(top) if top else set(codes)
+        mvp_pool = [c for c in mvp_cands if c['team'] in top_set] or mvp_cands
+        mv = max(mvp_pool, key=lambda x: x['score'])
+        awards['mvp'] = {"name": mv['name'], "team": mv['team'], "stat": "MVP"}
+
     return jsonify({"status": "ok", "table": table, "playoffs": po, "champion": champ,
-                    "xi": {c: xis[c] for c in codes}})
+                    "xi": {c: xis[c] for c in codes}, "awards": awards})
+
+
+@app.route('/api/ai_squad_scout', methods=['GET'])
+def api_ai_squad_scout():
+    """Return a concise AI scouting report (strengths, gaps, trade advice) for a franchise."""
+    gs = game_state
+    rid = (request.headers.get('X-Room-Id') or '').strip().upper()
+    if rid and rid in rooms:
+        gs = rooms[rid]['game_state']
+    team = (request.args.get('team') or gs.get('user_team') or 'CSK').strip().upper()
+    t = gs.get('teams', {}).get(team)
+    if not t:
+        return jsonify({"status": "fail", "msg": "Unknown team"}), 404
+
+    sq = t.get('squad') or []
+    sa = _sa(gs, team)
+    xi = _best_xi(sq)
+    xi_names = [x['p'].get('name', '') for x in xi]
+    cnt = {'wk': 0, 'bat': 0, 'ar': 0, 'bowl': 0}
+    for p in sq:
+        cnt[_ai_role_bucket(p.get('role'))] += 1
+
+    strengths = []
+    if cnt['ar'] >= 3:
+        strengths.append(f"Strong all-rounder core ({cnt['ar']} ARs) gives batting & bowling flexibility")
+    if cnt['bowl'] >= 5:
+        strengths.append(f"Deep bowling attack ({cnt['bowl']} frontline bowlers)")
+    if cnt['bat'] >= 5:
+        strengths.append(f"Solid batting depth ({cnt['bat']} batters)")
+    if len(xi) >= 11:
+        strengths.append("Balanced Starting XI already locked in")
+    if not strengths:
+        strengths.append("Flexible purse left to target marquee gaps" if t.get('budget', 0) >= 2500 else "Core nucleus taking shape")
+
+    gaps = list(sa.get('critical_gaps') or [])
+    if cnt['wk'] == 0:
+        gaps.append("No frontline Wicketkeeper yet")
+    if cnt['bowl'] < 4:
+        gaps.append("Need more frontline bowlers")
+    if cnt['bat'] < 4:
+        gaps.append("Need more specialist batters")
+    if not gaps:
+        gaps.append("No major role gaps — focus on bench depth & backups")
+
+    advice = "Target " + (", ".join(gaps[:2]) if gaps and gaps[0] != "No major role gaps — focus on bench depth & backups" else "value backups or a marquee upgrade via trade.")
+    source = "engine"
+
+    if client is not None and sq:
+        try:
+            roster_txt = ", ".join(f"{p.get('name')} ({p.get('role')}, {fmt_cr(p.get('price', 0))})" for p in sq[:20])
+            scout_prompt = (
+                f"You are an IPL cricket scout. Briefly analyse {team}'s current squad:\n"
+                f"Players ({len(sq)}): {roster_txt}\n"
+                f"Purse left: {fmt_cr(t.get('budget', 0))}, Overseas: {t.get('overseas_count', 0)}.\n"
+                f"Reply in strict JSON with keys: strengths (array of 2 short strings), "
+                f"weaknesses (array of 2 short strings), trade_advice (1 short sentence)."
+            )
+            comp = client.chat.completions.create(
+                model="meta/llama-3.3-70b-instruct",
+                messages=[{"role": "user", "content": scout_prompt}],
+                temperature=0.5,
+                max_tokens=220,
+                timeout=6,
+            )
+            raw = comp.choices[0].message.content or ""
+            s_i, e_i = raw.find('{'), raw.rfind('}') + 1
+            if s_i >= 0 and e_i > s_i:
+                parsed = json.loads(raw[s_i:e_i])
+                if isinstance(parsed.get('strengths'), list) and parsed['strengths']:
+                    strengths = [str(x) for x in parsed['strengths'][:3]]
+                if isinstance(parsed.get('weaknesses'), list) and parsed['weaknesses']:
+                    gaps = [str(x) for x in parsed['weaknesses'][:3]]
+                if parsed.get('trade_advice'):
+                    advice = str(parsed['trade_advice'])
+                source = "llama-3.3-70b"
+        except Exception:
+            pass
+
+    return jsonify({
+        "status": "ok",
+        "team": team,
+        "source": source,
+        "strengths": strengths,
+        "weaknesses": gaps,
+        "trade_advice": advice,
+        "best_xi": xi_names[:11],
+        "purse_left": t.get('budget', 0),
+    })
 
 
 @app.route('/api/export_results', methods=['GET'])

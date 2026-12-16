@@ -1510,8 +1510,8 @@
   #auctionUI.visible .player-card { border-radius: 18px !important; }
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
-<link rel="stylesheet" href="/static/auction-ui.css?v=5">
-<link rel="stylesheet" href="/static/trades-ui.css?v=5">
+<link rel="stylesheet" href="/static/auction-ui.css?v=6">
+<link rel="stylesheet" href="/static/trades-ui.css?v=7">
 </head>
 <body>
 
@@ -5049,7 +5049,21 @@ function getAlternatePhotoURLs(playerName) {
   return [];
 }
 
-// ── SETS VIEW MODAL ───────────────────────────────────────────────────────
+// ── SETS VIEW MODAL & WATCHLIST ───────────────────────────────────────────
+function getWatchlist() {
+  try { return JSON.parse(localStorage.getItem('ipl_watchlist') || '[]'); } catch (e) { return []; }
+}
+function isWatched(name) {
+  return getWatchlist().indexOf(name) > -1;
+}
+function toggleWatchlist(name) {
+  const list = getWatchlist();
+  const idx = list.indexOf(name);
+  if (idx > -1) list.splice(idx, 1);
+  else list.push(name);
+  try { localStorage.setItem('ipl_watchlist', JSON.stringify(list)); } catch (e) {}
+  return idx === -1;
+}
 let currentSetView = null; // Track which set is being viewed
 
 async function showSetsView(setName = null) {
@@ -5142,10 +5156,13 @@ async function showSetsView(setName = null) {
         const statusColor = p.sold_to ? '#22C55E' : (p.is_current ? '#E8B84B' : '#94A3B8');
         const team = p.sold_to || '—';
         const price = p.sold_price ? `${formatAuctionMoney(p.sold_price)}` : '—';
+        const watched = isWatched(p.name);
+        const safeName = String(p.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const starBtn = p.sold_to ? '' : `<button type="button" onclick="toggleWatchlist('${safeName}'); this.textContent = isWatched('${safeName}') ? '★' : '☆'; this.style.color = isWatched('${safeName}') ? '#f59e0b' : '#94a3b8';" title="Watchlist" style="background:none;border:0;cursor:pointer;font-size:16px;padding:0 6px 0 0;color:${watched ? '#f59e0b' : '#94a3b8'};">${watched ? '★' : '☆'}</button>`;
         
         html += `
           <tr style="${p.is_current ? 'background: rgba(232,184,75,0.1);' : ''}">
-            <td style="font-weight: 600;">${p.name}</td>
+            <td style="font-weight: 600;">${starBtn}${p.name}</td>
             <td>${p.role}</td>
             <td>${p.country}</td>
             <td>${formatAuctionMoney(p.base_price)}</td>
@@ -7463,8 +7480,8 @@ init();
   };
 })();
 </script>
-<script src="/static/auction-ui.js?v=7"></script>
-<script src="/static/trades-ui.js?v=5"></script>
-<script src="/static/results-ui.js?v=3"></script>
+<script src="/static/auction-ui.js?v=8"></script>
+<script src="/static/trades-ui.js?v=7"></script>
+<script src="/static/results-ui.js?v=5"></script>
 </body>
 </html>

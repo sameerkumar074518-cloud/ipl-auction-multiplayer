@@ -145,6 +145,25 @@ i.os { font-style: normal; color: #93c5fd; }
 .rp-po { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
 .rp-po div { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-size: 13px; }
 .rp-po span { display: block; color: #93a4cf; font-size: 11px; letter-spacing: 1px; margin-bottom: 2px; }
+.rp-awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 12px; }
+.rp-award { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); border-top: 3px solid var(--ac, #f59e0b); }
+.rp-award .k { font-size: 10px; font-weight: 800; letter-spacing: 1.2px; color: #93a4cf; text-transform: uppercase; }
+.rp-award .n { font-weight: 800; font-size: 14px; margin-top: 3px; }
+.rp-award .m { font-size: 12px; color: #fbbf24; font-weight: 700; margin-top: 2px; }
+@media (max-width: 720px) { .rp-awards { grid-template-columns: 1fr; } }
+html[data-theme="light"] .rp-award { background: #f8fafc; border-color: rgba(15,23,42,.12); }
+html[data-theme="light"] .rp-award .k { color: #475569; }
+html[data-theme="light"] .rp-award .m { color: #b45309; }
+.tv-scout-btn { background: rgba(59, 130, 246, .2); border-color: rgba(59, 130, 246, .5); color: #93c5fd; }
+.tv-scout {
+  margin: 10px 0 14px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(59, 130, 246, .1); border: 1px solid rgba(59, 130, 246, .35); font-size: 13px; line-height: 1.45;
+}
+.tv-scout h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: 1.2px; color: #93c5fd; text-transform: uppercase; }
+.tv-scout p { margin: 4px 0; }
+html[data-theme="light"] .tv-scout-btn { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+html[data-theme="light"] .tv-scout { background: #eff6ff; border-color: #bfdbfe; color: #0f172a; }
+html[data-theme="light"] .tv-scout h4 { color: #1d4ed8; }
 
 /* ── Light theme for Trades, Team View & Final Report ── */
 html[data-theme="light"] #bwTrades,

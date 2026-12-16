@@ -1,6 +1,6 @@
 // Minimal service worker: makes the site installable and caches static assets (icons, sounds).
 // Never touches the live auction: /socket.io, /api and the HTML page always go to the network.
-const CACHE = 'ipl-auction-static-v8';
+const CACHE = 'ipl-auction-static-v10';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(

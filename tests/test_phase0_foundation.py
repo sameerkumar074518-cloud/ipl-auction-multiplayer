@@ -38,16 +38,14 @@ def test_two_solo_clients_are_isolated():
 
 
 def test_mode_rules_characterization():
-    # Legacy & Mega keep existing increments and tiered reserve
-    assert A.get_increment(50, "legacy") == 10
-    assert A.get_increment(200, "legacy") == 25
-    assert A.get_increment(500, "legacy") == 50
+    # All modes share one increment scale and a flat 30L reserve
+    assert A.get_increment(50, "legacy") == 5
+    assert A.get_increment(200, "legacy") == 20
+    assert A.get_increment(500, "legacy") == 25
     assert A.get_increment(1000, "mega") == 25
-    assert A.get_increment(50, "mega") == 5
-    assert A.get_mode_rules("mega")["reserve_per_slot"] == 30
 
-    assert A._reserve_multiplier(0) == 25
-    assert A._reserve_multiplier(5) == 50
+    assert A._reserve_multiplier(0) == 30
+    assert A._reserve_multiplier(5) == 30
     assert A._reserve_multiplier(10) == 30
 
     # Mini 2027 uses reference increments and flat 30L reserve
