@@ -340,6 +340,52 @@ def build_legends_player_pool():
                           "last_team": r["last_team"], "runs": int(r["runs"]), "wickets": int(r["wickets"]),
                           "rating": int(r["rating"])},
             })
+    # Merge in any new 2027 post-auction players & update last_team for 2027 movers
+    post_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_post_auction.json")
+    if os.path.exists(post_path):
+        try:
+            with open(post_path, "r", encoding="utf-8") as f:
+                post_teams = json.load(f).get("teams", {})
+            team_by_name = {}
+            next_2027_id = 90001
+            for t_code, t_info in post_teams.items():
+                for rec in t_info.get("retained", []):
+                    nm = str(rec.get("name") or "").strip()
+                    if not nm:
+                        continue
+                    nn = _normalize_player_name(nm)
+                    team_by_name[nn] = t_code
+                    if nn in supp_names or any(_normalize_player_name(p["name"]) == nn for p in pool):
+                        continue
+                    is_capped = bool(rec.get("is_capped", rec.get("is_overseas", False)))
+                    set_name, set_no = _fallback_set_for(rec.get("role"), is_capped)
+                    base_p = 200 if is_capped and int(rec.get("price_lakh") or 0) >= 500 else (100 if is_capped else 30)
+                    new_p = {
+                        "id": next_2027_id,
+                        "set": set_name,
+                        "set_no": set_no,
+                        "name": nm,
+                        "country": rec.get("country") or ("Overseas" if rec.get("is_overseas") else "India"),
+                        "role": rec.get("role") or "All-Rounder",
+                        "base_price": base_p,
+                        "is_overseas": bool(rec.get("is_overseas")),
+                        "is_capped": is_capped,
+                        "bat_style": "",
+                        "bowl_style": "",
+                        "age": "24",
+                        "stats": {"ipl_matches": 15 if is_capped else 2, "prev_teams": t_code, "last_team": t_code},
+                    }
+                    validate_player_record(new_p)
+                    next_2027_id += 1
+                    supp_names.add(nn)
+                    pool.append(new_p)
+            for p in pool:
+                nn = _normalize_player_name(p["name"])
+                if nn in team_by_name:
+                    p.setdefault("stats", {})["last_team"] = team_by_name[nn]
+        except Exception:
+            pass
+
     return order_pool_by_set(pool)
 
 def build_initial_teams():
@@ -666,6 +712,52 @@ def build_mega_player_pool():
         supp_ids.add(extra["id"])
         supp_names.add(norm_name)
         pool.append(extra)
+
+    # Merge in any new 2027 post-auction players & update last_team for 2027 movers
+    post_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_post_auction.json")
+    if os.path.exists(post_path):
+        try:
+            with open(post_path, "r", encoding="utf-8") as f:
+                post_teams = json.load(f).get("teams", {})
+            team_by_name = {}
+            next_2027_id = 90001
+            for t_code, t_info in post_teams.items():
+                for rec in t_info.get("retained", []):
+                    nm = str(rec.get("name") or "").strip()
+                    if not nm:
+                        continue
+                    nn = _normalize_player_name(nm)
+                    team_by_name[nn] = t_code
+                    if nn in supp_names or any(_normalize_player_name(p["name"]) == nn for p in pool):
+                        continue
+                    is_capped = bool(rec.get("is_capped", rec.get("is_overseas", False)))
+                    set_name, set_no = _fallback_set_for(rec.get("role"), is_capped)
+                    base_p = 200 if is_capped and int(rec.get("price_lakh") or 0) >= 500 else (100 if is_capped else 30)
+                    new_p = {
+                        "id": next_2027_id,
+                        "set": set_name,
+                        "set_no": set_no,
+                        "name": nm,
+                        "country": rec.get("country") or ("Overseas" if rec.get("is_overseas") else "India"),
+                        "role": rec.get("role") or "All-Rounder",
+                        "base_price": base_p,
+                        "is_overseas": bool(rec.get("is_overseas")),
+                        "is_capped": is_capped,
+                        "bat_style": "",
+                        "bowl_style": "",
+                        "age": "24",
+                        "stats": {"ipl_matches": 15 if is_capped else 2, "prev_teams": t_code, "last_team": t_code},
+                    }
+                    validate_player_record(new_p)
+                    next_2027_id += 1
+                    supp_names.add(nn)
+                    pool.append(new_p)
+            for p in pool:
+                nn = _normalize_player_name(p["name"])
+                if nn in team_by_name:
+                    p.setdefault("stats", {})["last_team"] = team_by_name[nn]
+        except Exception:
+            pass
 
     return order_pool_by_set(pool)
 
@@ -1135,12 +1227,61 @@ def build_mini_pool(gs):
             validate_player_record(player_obj)
             seen_ids.add(player_obj["id"])
             pool.append(player_obj)
+    # Merge in any new 2027 post-auction players & update last_team for 2027 movers
+    post_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_post_auction.json")
+    if os.path.exists(post_path):
+        try:
+            with open(post_path, "r", encoding="utf-8") as f:
+                post_teams = json.load(f).get("teams", {})
+            team_by_name = {}
+            next_2027_id = 90001
+            for t_code, t_info in post_teams.items():
+                for rec in t_info.get("retained", []):
+                    nm = str(rec.get("name") or "").strip()
+                    if not nm:
+                        continue
+                    nn = _normalize_player_name(nm)
+                    team_by_name[nn] = t_code
+                    if nn in supp_names or any(_normalize_player_name(p["name"]) == nn for p in pool):
+                        continue
+                    is_capped = bool(rec.get("is_capped", rec.get("is_overseas", False)))
+                    set_name, set_no = _fallback_set_for(rec.get("role"), is_capped)
+                    base_p = 200 if is_capped and int(rec.get("price_lakh") or 0) >= 500 else (100 if is_capped else 30)
+                    new_p = {
+                        "id": next_2027_id,
+                        "set": set_name,
+                        "set_no": set_no,
+                        "name": nm,
+                        "country": rec.get("country") or ("Overseas" if rec.get("is_overseas") else "India"),
+                        "role": rec.get("role") or "All-Rounder",
+                        "base_price": base_p,
+                        "is_overseas": bool(rec.get("is_overseas")),
+                        "is_capped": is_capped,
+                        "bat_style": "",
+                        "bowl_style": "",
+                        "age": "24",
+                        "stats": {"ipl_matches": 15 if is_capped else 2, "prev_teams": t_code, "last_team": t_code},
+                    }
+                    validate_player_record(new_p)
+                    next_2027_id += 1
+                    supp_names.add(nn)
+                    pool.append(new_p)
+            for p in pool:
+                nn = _normalize_player_name(p["name"])
+                if nn in team_by_name:
+                    p.setdefault("stats", {})["last_team"] = team_by_name[nn]
+        except Exception:
+            pass
+
     return order_pool_by_set(pool)
 
 
 def load_current_squads():
-    """Each franchise's current squad (data/ipl2027_mini.json) in retention-roster form."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ipl2027_mini.json")
+    """Each franchise's current post-auction squad (data/ipl2027_post_auction.json, fallback mini) in retention-roster form."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(base_dir, "data", "ipl2027_post_auction.json")
+    if not os.path.exists(path):
+        path = os.path.join(base_dir, "data", "ipl2027_mini.json")
     with open(path, "r", encoding="utf-8") as f:
         teams = json.load(f).get("teams", {})
     key = lambda n: re.sub(r'[^a-z0-9]', '', n.lower())

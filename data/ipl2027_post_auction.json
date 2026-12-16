@@ -1,0 +1,1773 @@
+{
+  "meta": {
+    "status": "POST-AUCTION (16 DEC 2026)",
+    "source": "TATA IPL 2027 Mini Auction (Goa, 16 Dec 2026) - iplt20.com / NDTV / Crex",
+    "retrieved": "2026-12-16"
+  },
+  "teams": {
+    "LSG": {
+      "purse_lakh": 4745,
+      "open_slots": 7,
+      "overseas_slots": 3,
+      "retained": [
+        {
+          "name": "Abdul Samad",
+          "price_lakh": 420,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Aiden Markram",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Akash Singh",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Akshat Raghuwanshi",
+          "price_lakh": 220,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Arjun Tendulkar",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Arshin Kulkarni",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Ayush Badoni",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Digvesh Rathi",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Josh Inglis",
+          "price_lakh": 860,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "Australia"
+        },
+        {
+          "name": "Kuldeep Yadav",
+          "price_lakh": 1325,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mayank Yadav",
+          "price_lakh": 1100,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mitchell Marsh",
+          "price_lakh": 340,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Australia"
+        },
+        {
+          "name": "Mohsin Khan",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mukul Choudhary",
+          "price_lakh": 260,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Nicholas Pooran",
+          "price_lakh": 2100,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "West Indies"
+        },
+        {
+          "name": "Prince Yadav",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Sam Curran",
+          "price_lakh": 240,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "England"
+        },
+        {
+          "name": "Shahbaz Ahmed",
+          "price_lakh": 240,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Siddharth Joon",
+          "role": "Wicketkeeper",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 1975,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Uday Saharan",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 640,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Deepak Chahar",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 400,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Spencer Johnson",
+          "role": "Bowler",
+          "country": "Australia",
+          "is_overseas": true,
+          "price_lakh": 150,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Emanjot Chahal",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "KKR": {
+      "purse_lakh": 4165,
+      "open_slots": 8,
+      "overseas_slots": 3,
+      "retained": [
+        {
+          "name": "Angkrish Raghuvanshi",
+          "price_lakh": 300,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Anukul Roy",
+          "price_lakh": 40,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Cameron Green",
+          "price_lakh": 2520,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Overseas"
+        },
+        {
+          "name": "Finn Allen",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "New Zealand"
+        },
+        {
+          "name": "Harshit Rana",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Kartik Tyagi",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Manish Pandey",
+          "price_lakh": 75,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Prashant Solanki",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Ramandeep Singh",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Rinku Singh",
+          "price_lakh": 1300,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Rovman Powell",
+          "price_lakh": 150,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "West Indies"
+        },
+        {
+          "name": "Sarthak Ranjan",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Saurabh Dubey",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Sunil Narine",
+          "price_lakh": 1200,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "West Indies"
+        },
+        {
+          "name": "Tim Seifert",
+          "price_lakh": 150,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "New Zealand"
+        },
+        {
+          "name": "Vaibhav Arora",
+          "price_lakh": 180,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Varun Chakaravarthy",
+          "price_lakh": 1200,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Ben Stokes",
+          "role": "All-Rounder",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 1400,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Dan Lawrence",
+          "role": "All-Rounder",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 900,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Nehal Wadhera",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 600,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Shamar Joseph",
+          "role": "Bowler",
+          "country": "West Indies",
+          "is_overseas": true,
+          "price_lakh": 75,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Rahul Tripathi",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 75,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Sairaj Patil",
+          "role": "All-Rounder",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "SRH": {
+      "purse_lakh": 4015,
+      "open_slots": 7,
+      "overseas_slots": 3,
+      "retained": [
+        {
+          "name": "Abhishek Sharma",
+          "price_lakh": 1400,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Aniket Verma",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Brydon Carse",
+          "price_lakh": 100,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "England"
+        },
+        {
+          "name": "Eshan Malinga",
+          "price_lakh": 120,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Sri Lanka"
+        },
+        {
+          "name": "Harsh Dubey",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Heinrich Klaasen",
+          "price_lakh": 2300,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Ishan Kishan",
+          "price_lakh": 1125,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Khaleel Ahmed",
+          "price_lakh": 480,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Krains Fuletra",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Nathan Ellis",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Australia"
+        },
+        {
+          "name": "Nitish Kumar Reddy",
+          "price_lakh": 600,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Pat Cummins",
+          "price_lakh": 1800,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Australia"
+        },
+        {
+          "name": "Praful Hinge",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Sakib Hussain",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Salil Arora",
+          "price_lakh": 150,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Shivang Kumar",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Smaran Ravichandran",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "T. Natarajan",
+          "price_lakh": 500,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Bailapudi Yeswanth",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 1525,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Shai Hope",
+          "role": "Wicketkeeper",
+          "country": "West Indies",
+          "is_overseas": true,
+          "price_lakh": 380,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Ravi Singh",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 320,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Abishek Porel",
+          "role": "Wicketkeeper",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 300,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Shimron Hetmyer",
+          "role": "Batter",
+          "country": "West Indies",
+          "is_overseas": true,
+          "price_lakh": 200,
+          "is_capped": true,
+          "traded_in": false
+        }
+      ]
+    },
+    "DC": {
+      "purse_lakh": 3950,
+      "open_slots": 9,
+      "overseas_slots": 4,
+      "retained": [
+        {
+          "name": "Ashutosh Sharma",
+          "price_lakh": 380,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Auqib Dar",
+          "price_lakh": 840,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Axar Patel",
+          "price_lakh": 1650,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "David Miller",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "KL Rahul",
+          "price_lakh": 1400,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Kyle Jamieson",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "New Zealand"
+        },
+        {
+          "name": "Lungisani Ngidi",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Overseas"
+        },
+        {
+          "name": "Madhav Tiwari",
+          "price_lakh": 40,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Mukesh Kumar",
+          "price_lakh": 800,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Prithvi Shaw",
+          "price_lakh": 75,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Rishabh Pant",
+          "price_lakh": 1500,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Sameer Rizvi",
+          "price_lakh": 95,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Tripurana Vijay",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Tristan Stubbs",
+          "price_lakh": 1000,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Vipraj Nigam",
+          "price_lakh": 50,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Zeeshan Ansari",
+          "price_lakh": 40,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Sonny Baker",
+          "role": "Bowler",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 2400,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Paul Walter",
+          "role": "All-Rounder",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 520,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Mahli Beardman",
+          "role": "Bowler",
+          "country": "Australia",
+          "is_overseas": true,
+          "price_lakh": 440,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Jaydev Unadkat",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 100,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Ashwin Hebbar",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Sahil Parakh",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "MI": {
+      "purse_lakh": 3260,
+      "open_slots": 9,
+      "overseas_slots": 2,
+      "retained": [
+        {
+          "name": "Arshdeep Singh",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Ashwani Kumar",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Corbin Bosch",
+          "price_lakh": 75,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "South Africa"
+        },
+        {
+          "name": "Jasprit Bumrah",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mitchell Santner",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "New Zealand"
+        },
+        {
+          "name": "Naman Dhir",
+          "price_lakh": 525,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Quinton de Kock",
+          "price_lakh": 100,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Raghu Sharma",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Raj Angad Bawa",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Rohit Sharma",
+          "price_lakh": 1630,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Ryan Rickelton",
+          "price_lakh": 100,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Shardul Thakur",
+          "price_lakh": 200,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Sherfane Rutherford",
+          "price_lakh": 260,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "West Indies"
+        },
+        {
+          "name": "Suryakumar Yadav",
+          "price_lakh": 1635,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Tilak Varma",
+          "price_lakh": 800,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Will Jacks",
+          "price_lakh": 525,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "England"
+        },
+        {
+          "name": "Matheesha Pathirana",
+          "role": "Bowler",
+          "country": "Sri Lanka",
+          "is_overseas": true,
+          "price_lakh": 2800,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Jhathavedh Subramanyan",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Navpreet Singh",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Kartik Yadav",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Krish Bhagat",
+          "role": "All-Rounder",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Rahul Kumar",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "CSK": {
+      "purse_lakh": 2805,
+      "open_slots": 6,
+      "overseas_slots": 2,
+      "retained": [
+        {
+          "name": "Akeal Hosein",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "West Indies"
+        },
+        {
+          "name": "Anshul Kamboj",
+          "price_lakh": 340,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Ayush Mhatre",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Dewald Brevis",
+          "price_lakh": 220,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Gurjapneet Singh",
+          "price_lakh": 220,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Jack Edwards",
+          "price_lakh": 300,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Overseas"
+        },
+        {
+          "name": "Jamie Overton",
+          "price_lakh": 150,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "England"
+        },
+        {
+          "name": "Kartik Sharma",
+          "price_lakh": 1420,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Liam Livingstone",
+          "price_lakh": 600,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "England"
+        },
+        {
+          "name": "Mukesh Choudhary",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Noor Ahmad",
+          "price_lakh": 1000,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Afghanistan"
+        },
+        {
+          "name": "Rahul Chahar",
+          "price_lakh": 520,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Ramakrishna Ghosh",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Ruturaj Gaikwad",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Sanju Samson",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Sarfaraz Khan",
+          "price_lakh": 75,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Shivam Dube",
+          "price_lakh": 1200,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Shreyas Gopal",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Urvil Patel",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Prashant Veer",
+          "role": "All-Rounder",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 1420,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Samant Jakhar",
+          "role": "All-Rounder",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 520,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Avesh Khan",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 320,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Tushar Deshpande",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 320,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Nathan Smith",
+          "role": "All-Rounder",
+          "country": "New Zealand",
+          "is_overseas": true,
+          "price_lakh": 200,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Nitish Rana",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 50,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Daksh Kamra",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "RR": {
+      "purse_lakh": 2705,
+      "open_slots": 6,
+      "overseas_slots": 3,
+      "retained": [
+        {
+          "name": "Aman Rao Perala",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Brijesh Sharma",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Dasun Shanaka",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Sri Lanka"
+        },
+        {
+          "name": "Dhruv Jurel",
+          "price_lakh": 1400,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Donovan Ferreira",
+          "price_lakh": 100,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "South Africa"
+        },
+        {
+          "name": "Jofra Archer",
+          "price_lakh": 1250,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Overseas"
+        },
+        {
+          "name": "Lhuan-dre Pretorius",
+          "price_lakh": 30,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "Overseas"
+        },
+        {
+          "name": "Manimaran Siddharth",
+          "price_lakh": 75,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mohammed Shami",
+          "price_lakh": 800,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Nandre Burger",
+          "price_lakh": 350,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "South Africa"
+        },
+        {
+          "name": "Ravi Bishnoi",
+          "price_lakh": 720,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Ravindra Jadeja",
+          "price_lakh": 1400,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Riyan Parag",
+          "price_lakh": 1400,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Sandeep Sharma",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Shubham Dubey",
+          "price_lakh": 80,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Sushant Mishra",
+          "price_lakh": 90,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Vaibhav Sooryavanshi",
+          "price_lakh": 110,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Yash Raj Punja",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Yashasvi Jaiswal",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Nahid Rana",
+          "role": "Bowler",
+          "country": "Bangladesh",
+          "is_overseas": true,
+          "price_lakh": 1500,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "James Coles",
+          "role": "All-Rounder",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 720,
+          "is_capped": false,
+          "traded_in": false
+        },
+        {
+          "name": "Vikalp Tiwari",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 260,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "PBKS": {
+      "purse_lakh": 1860,
+      "open_slots": 6,
+      "overseas_slots": 2,
+      "retained": [
+        {
+          "name": "Azmatullah Omarzai",
+          "price_lakh": 240,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Afghanistan"
+        },
+        {
+          "name": "Ben Dwarshuis",
+          "price_lakh": 440,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Australia"
+        },
+        {
+          "name": "Cooper Connolly",
+          "price_lakh": 300,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Australia"
+        },
+        {
+          "name": "Hardik Pandya",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Harnoor Pannu",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Harpreet Brar",
+          "price_lakh": 150,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Marco Jansen",
+          "price_lakh": 700,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "South Africa"
+        },
+        {
+          "name": "Marcus Stoinis",
+          "price_lakh": 1100,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Australia"
+        },
+        {
+          "name": "Musheer Khan",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Prabhsimran Singh",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Priyansh Arya",
+          "price_lakh": 380,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Shashank Singh",
+          "price_lakh": 550,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Shreyas Iyer",
+          "price_lakh": 2675,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Suryansh Shedge",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Vishnu Vinod",
+          "price_lakh": 95,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Vyshak Vijaykumar",
+          "price_lakh": 180,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Xavier Bartlett",
+          "price_lakh": 80,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Australia"
+        },
+        {
+          "name": "Yash Thakur",
+          "price_lakh": 160,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Yuzvendra Chahal",
+          "price_lakh": 1800,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Trent Boult",
+          "role": "Bowler",
+          "country": "New Zealand",
+          "is_overseas": true,
+          "price_lakh": 520,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Akash Deep",
+          "role": "Bowler",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 320,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Richard Gleeson",
+          "role": "Bowler",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 150,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Aman Khan",
+          "role": "All-Rounder",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    },
+    "RCB": {
+      "purse_lakh": 1415,
+      "open_slots": 5,
+      "overseas_slots": 1,
+      "retained": [
+        {
+          "name": "Abhinandan Singh",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Bhuvneshwar Kumar",
+          "price_lakh": 1075,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Devdutt Padikkal",
+          "price_lakh": 200,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Jacob Duffy",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Overseas"
+        },
+        {
+          "name": "Jitesh Sharma",
+          "price_lakh": 1100,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Jordan Cox",
+          "price_lakh": 75,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "England"
+        },
+        {
+          "name": "Josh Hazlewood",
+          "price_lakh": 1250,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Australia"
+        },
+        {
+          "name": "Kanishk Chouhan",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Krunal Pandya",
+          "price_lakh": 575,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Nuwan Thushara",
+          "price_lakh": 160,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Sri Lanka"
+        },
+        {
+          "name": "Phil Salt",
+          "price_lakh": 1150,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "England"
+        },
+        {
+          "name": "Rajat Patidar",
+          "price_lakh": 1100,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Rasikh Dar",
+          "price_lakh": 600,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Romario Shepherd",
+          "price_lakh": 150,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "West Indies"
+        },
+        {
+          "name": "Suyash Sharma",
+          "price_lakh": 260,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Tim David",
+          "price_lakh": 300,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "Australia"
+        },
+        {
+          "name": "Venkatesh Iyer",
+          "price_lakh": 700,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Vicky Ostwal",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Virat Kohli",
+          "price_lakh": 2100,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Yash Dayal",
+          "price_lakh": 500,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Tom Curran",
+          "role": "All-Rounder",
+          "country": "England",
+          "is_overseas": true,
+          "price_lakh": 200,
+          "is_capped": true,
+          "traded_in": false
+        }
+      ]
+    },
+    "GT": {
+      "purse_lakh": 875,
+      "open_slots": 3,
+      "overseas_slots": 2,
+      "retained": [
+        {
+          "name": "Anuj Rawat",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Ashok Sharma",
+          "price_lakh": 90,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Glenn Phillips",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "Batter",
+          "country": "New Zealand"
+        },
+        {
+          "name": "Gurnoor Singh Brar",
+          "price_lakh": 130,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Harshal Patel",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Jason Holder",
+          "price_lakh": 700,
+          "is_overseas": true,
+          "role": "All-Rounder",
+          "country": "West Indies"
+        },
+        {
+          "name": "Jayant Yadav",
+          "price_lakh": 75,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Jos Buttler",
+          "price_lakh": 1575,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "England"
+        },
+        {
+          "name": "Kagiso Rabada",
+          "price_lakh": 1075,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "South Africa"
+        },
+        {
+          "name": "Kumar Kushagra",
+          "price_lakh": 65,
+          "is_overseas": false,
+          "role": "WK-Batter",
+          "country": "India"
+        },
+        {
+          "name": "Manav Suthar",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mohammad Siraj",
+          "price_lakh": 1225,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "Mohd. Arshad Khan",
+          "price_lakh": 130,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Nishant Sindhu",
+          "price_lakh": 30,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Prasidh Krishna",
+          "price_lakh": 950,
+          "is_overseas": false,
+          "role": "Bowler",
+          "country": "India"
+        },
+        {
+          "name": "R. Sai Kishore",
+          "price_lakh": 200,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Rahul Tewatia",
+          "price_lakh": 400,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Rashid Khan",
+          "price_lakh": 1800,
+          "is_overseas": true,
+          "role": "Bowler",
+          "country": "Afghanistan"
+        },
+        {
+          "name": "Sai Sudharsan",
+          "price_lakh": 850,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Shubman Gill",
+          "price_lakh": 1650,
+          "is_overseas": false,
+          "role": "Batter",
+          "country": "India"
+        },
+        {
+          "name": "Tom Banton",
+          "price_lakh": 200,
+          "is_overseas": true,
+          "role": "WK-Batter",
+          "country": "England"
+        },
+        {
+          "name": "Washington Sundar",
+          "price_lakh": 320,
+          "is_overseas": false,
+          "role": "All-Rounder",
+          "country": "India"
+        },
+        {
+          "name": "Anrich Nortje",
+          "role": "Bowler",
+          "country": "South Africa",
+          "is_overseas": true,
+          "price_lakh": 320,
+          "is_capped": true,
+          "traded_in": false
+        },
+        {
+          "name": "Md. Kounain Qureshi",
+          "role": "Batter",
+          "country": "India",
+          "is_overseas": false,
+          "price_lakh": 30,
+          "is_capped": false,
+          "traded_in": false
+        }
+      ]
+    }
+  },
+  "players": []
+}
