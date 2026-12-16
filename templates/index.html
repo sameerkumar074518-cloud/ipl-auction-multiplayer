@@ -1471,7 +1471,7 @@
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
 <link rel="stylesheet" href="/static/auction-ui.css?v=4">
-<link rel="stylesheet" href="/static/trades-ui.css?v=2">
+<link rel="stylesheet" href="/static/trades-ui.css?v=4">
 </head>
 <body>
 
@@ -6736,6 +6736,14 @@ init();
     }
   });
 
+  window.mpKickTeam = function (team) { socket.emit('kick_player', { team: team }); };
+  socket.on('room_toast', (d) => { if (d && d.msg) mpToast(d.msg); });
+  socket.on('kicked', (d) => {
+    try { localStorage.removeItem('mpSession'); sessionStorage.clear(); } catch (e) {}
+    alert((d && d.msg) || 'The host removed you from the room.');
+    location.href = '/';
+  });
+
   function renderMpRoomState(payload) {
     try {
       const a = payload.auction || {};
@@ -7241,7 +7249,7 @@ init();
 })();
 </script>
 <script src="/static/auction-ui.js?v=6"></script>
-<script src="/static/trades-ui.js?v=2"></script>
-<script src="/static/results-ui.js?v=1"></script>
+<script src="/static/trades-ui.js?v=4"></script>
+<script src="/static/results-ui.js?v=2"></script>
 </body>
 </html>

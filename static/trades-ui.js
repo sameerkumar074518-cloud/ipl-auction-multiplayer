@@ -87,6 +87,7 @@
     var h = '<div class="tr-head"><div class="tr-title"><span class="ic">⇄</span>TRADES</div><button class="tr-x" data-a="close" aria-label="Close">✕</button></div>' +
       '<p class="tr-sub">Live trades: the auction keeps running. Teams bidding on the player on the block have to wait for the hammer. Players keep their price when they move, and you can add cash. AI owners accept deals that make them better off.</p>';
     if (st.msg) h += '<div class="tr-msg ' + (st.ok ? 'ok' : 'err') + '">' + esc(st.msg) + '</div>';
+    if (st.counter) h += '<div class="tr-counter"><span>Counter-offer: add <b>' + cr(st.counter.cash_amount) + '</b> cash and the deal goes through.</span><button class="tr-btn ok" data-a="counter">Accept counter</button></div>';
     if (!me) { body.innerHTML = h + '<div class="tr-empty">Pick a franchise first to trade.</div>'; return; }
 
     if (incoming.length) h += '<div class="tr-lab">INCOMING OFFERS (' + incoming.length + ')</div>' + incoming.map(function (t) { return offerCard(t, 'in'); }).join('');
@@ -145,7 +146,8 @@
     }).then(function (d) {
       st.busy = false;
       say(d.msg || (d.status === 'success' ? 'Offer sent.' : 'Trade failed.'), d.status === 'success');
-      if (d.status === 'success' || d.status === 'declined') { st.give = {}; st.get = {}; st.cash = ''; }
+      st.counter = (d.status === 'declined' && d.counter) ? d.counter : null;
+      if (d.status === 'success' || (d.status === 'declined' && !st.counter)) { st.give = {}; st.get = {}; st.cash = ''; }
       return refresh();
     }).catch(function () { st.busy = false; say('Network error sending the offer.', false); });
   }
@@ -165,9 +167,10 @@
     if (!el) return;
     var a = el.getAttribute('data-a');
     if (a === 'close') closeTrades();
-    else if (a === 'partner') { st.partner = el.getAttribute('data-t'); st.get = {}; st.msg = ''; render(); }
+    else if (a === 'partner') { st.partner = el.getAttribute('data-t'); st.get = {}; st.msg = ''; st.counter = null; render(); }
     else if (a === 'dir') { st.dir = el.getAttribute('data-d'); render(); }
-    else if (a === 'send') { if (!el.disabled) send(); }
+    else if (a === 'send') { if (!el.disabled) { st.counter = null; send(); } }
+    else if (a === 'counter') { if (st.counter) { st.cash = String(st.counter.cash_amount / 100); st.dir = 'from_to'; st.counter = null; send(); } }
     else if (a === 'acc') respond(el.getAttribute('data-id'), 'accept');
     else if (a === 'rej') respond(el.getAttribute('data-id'), 'reject');
     else if (a === 'can') cancel(el.getAttribute('data-id'));
@@ -177,6 +180,7 @@
     if (cb && cb.matches && cb.matches('input[type=checkbox][data-k]')) {
       var k = cb.getAttribute('data-k'), n = cb.getAttribute('data-n');
       if (cb.checked) st[k][n] = 1; else delete st[k][n];
+      st.counter = null;
       render();
     }
   });
@@ -207,7 +211,9 @@
     sq.forEach(function (p) { cnt[roleKey(p.role)]++; });
     var retained = (typeof retainedPlayerNames !== 'undefined' && retainedPlayerNames[t]) || [];
     var c = tcolor(t);
-    var h = '<div class="tv-head"><span class="badge" style="background:' + c + '">' + esc(t) + '</span><h3>' + esc(full(t)).toUpperCase() + '</h3><button class="tv-close" data-a="close">Close</button></div>' +
+    var h = '<div class="tv-head"><span class="badge" style="background:' + c + '">' + esc(t) + '</span><h3>' + esc(full(t)).toUpperCase() + '</h3>' +
+      ((inRoom() && window.mpState.isHost && t !== window.mpState.team && !owner(t).ai) ? '<button class="tv-close tv-kick" data-a="kick">Remove player</button>' : '') +
+      '<button class="tv-close" data-a="close">Close</button></div>' +
       '<div class="tv-sum">Purse <b>' + cr(d.budget) + '</b><span>' + sq.length + '/' + caps.max + ' players</span><span>✈ ' + (d.overseas_count || 0) + '/' + caps.os + '</span>' +
       '<span>BAT ' + cnt.bat + ' · WK ' + cnt.wk + ' · AR ' + cnt.ar + ' · BOWL ' + cnt.bowl + '</span><span>RTM left ' + (d.rtm_left || 0) + '</span></div>';
     if (!sq.length) h += '<div class="tr-empty">No players yet.</div>';
@@ -238,7 +244,13 @@
     teamOpen = t; tbox.classList.add('show'); renderTeam(); refresh();
   }
   function closeTeam() { teamOpen = null; tbox.classList.remove('show'); }
-  tbody.addEventListener('click', function (e) { if (e.target.closest('[data-a="close"]')) closeTeam(); });
+  tbody.addEventListener('click', function (e) {
+    if (e.target.closest('[data-a="kick"]')) {
+      if (confirm('Remove the player on ' + teamOpen + '? AI will take over the team.') && window.mpKickTeam) window.mpKickTeam(teamOpen);
+      closeTeam(); return;
+    }
+    if (e.target.closest('[data-a="close"]')) closeTeam();
+  });
 
   /* ---------- hook into the page ---------- */
   window.bwOpenTeam = openTeam;

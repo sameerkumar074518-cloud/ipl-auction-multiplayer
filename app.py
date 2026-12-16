@@ -5120,6 +5120,83 @@ def api_final_report():
                     "sold": gs.get('total_sold', 0), "unsold": gs.get('total_unsold', 0), "completed": is_auction_completed(gs)})
 
 
+def _best_xi(squad):
+    """Best XI by model value: max 4 overseas, at least 1 keeper and 5 bowling options (bowlers + all-rounders)."""
+    def kind(p):
+        r = str(p.get('role', '')).lower()
+        return 'wk' if ('wk' in r or 'keeper' in r) else 'ar' if 'all' in r else 'bowl' if 'bowl' in r else 'bat'
+    ranked = sorted(({"p": p, "v": _model_value(p), "k": kind(p), "os": bool(p.get('is_overseas'))} for p in squad), key=lambda x: -x['v'])
+    chosen, os_n = [], 0
+
+    def take(x):
+        nonlocal os_n
+        if x in chosen or (x['os'] and os_n >= 4) or len(chosen) >= 11:
+            return False
+        chosen.append(x); os_n += 1 if x['os'] else 0
+        return True
+    for x in ranked:
+        if x['k'] == 'wk':
+            take(x); break
+    for x in ranked:
+        if sum(1 for c in chosen if c['k'] in ('bowl', 'ar')) >= 5:
+            break
+        if x['k'] in ('bowl', 'ar'):
+            take(x)
+    for x in ranked:
+        take(x)
+    return chosen
+
+
+@app.route('/api/league_sim', methods=['GET'])
+def api_league_sim():
+    """Simulate a season from the final squads: double round robin, then Q1 / Eliminator / Q2 / Final."""
+    import random
+    gs = game_state
+    strength, xis = {}, {}
+    for code, t in gs['teams'].items():
+        xi = _best_xi(t.get('squad', []))
+        xis[code] = [x['p']['name'] for x in xi]
+        strength[code] = sum(x['v'] for x in xi) + (0 if len(xi) >= 11 else -(11 - len(xi)) * 150)
+    codes = list(strength)
+    mean = sum(strength.values()) / max(1, len(codes))
+    scale = max(50.0, mean * 0.18)
+    try:
+        seed = int(request.args.get('seed', ''))
+    except ValueError:
+        seed = None
+    rng = random.Random(seed if seed is not None else random.randrange(1 << 30))
+
+    def win_p(a, b):
+        return 1.0 / (1.0 + math.exp(-(strength[a] - strength[b]) / scale))
+
+    def play(a, b):
+        return a if rng.random() < win_p(a, b) else b
+    pts = {c: {"team": c, "played": 0, "won": 0, "lost": 0, "points": 0} for c in codes}
+    for i, a in enumerate(codes):
+        for b in codes[i + 1:]:
+            for home, away in ((a, b), (b, a)):
+                w = play(home, away); l = away if w == home else home
+                pts[w]['won'] += 1; pts[w]['points'] += 2; pts[w]['played'] += 1; pts[l]['lost'] += 1; pts[l]['played'] += 1
+    table = sorted(pts.values(), key=lambda r: (-r['points'], -strength[r['team']]))
+    for i, r in enumerate(table, 1):
+        r['pos'] = i; r['strength'] = int(strength[r['team']])
+    top = [r['team'] for r in table[:4]]
+    po = []
+    if len(top) == 4:
+        q1w = play(top[0], top[1]); q1l = top[1] if q1w == top[0] else top[0]
+        elw = play(top[2], top[3]); ell = top[3] if elw == top[2] else top[2]
+        q2w = play(q1l, elw)
+        champ = play(q1w, q2w)
+        po = [{"match": "Qualifier 1", "a": top[0], "b": top[1], "winner": q1w},
+              {"match": "Eliminator", "a": top[2], "b": top[3], "winner": elw},
+              {"match": "Qualifier 2", "a": q1l, "b": elw, "winner": q2w},
+              {"match": "Final", "a": q1w, "b": q2w, "winner": champ}]
+    else:
+        champ = table[0]['team'] if table else None
+    return jsonify({"status": "ok", "table": table, "playoffs": po, "champion": champ,
+                    "xi": {c: xis[c] for c in codes}})
+
+
 @app.route('/api/export_results', methods=['GET'])
 def api_export_results():
     """Export actual auction results, franchise squad, or unsold players as CSV."""
@@ -5451,6 +5528,23 @@ def _find_squad_player(squad, player_name):
             return idx, sp
     return -1, None
 
+def _ai_counter_offer(gs, trade):
+    """When an AI owner declines, work out the cash top-up from the proposer that would make the deal work for it."""
+    gets = [dict(x) for x in (trade.get('give_players') or [trade.get('give_player')])]
+    gives = [dict(x) for x in (trade.get('receive_players') or [trade.get('receive_player')])]
+    value_in = sum(_trade_player_value(p) for p in gets)
+    value_out = sum(_trade_player_value(p) for p in gives)
+    need = int(value_out * 1.05 - value_in) + 5
+    if need <= 0:
+        return None
+    need = ((need + 4) // 5) * 5                       # round up to 5 lakh
+    from_budget = int(gs['teams'][trade['from_team']].get('budget', 0))
+    if need > from_budget or need > value_out:
+        return None
+    return {"cash_amount": need, "cash_direction": "from_to",
+            "msg": f"{trade['to_team']} (AI) would accept if you add {fmt_cr(need)} in cash."}
+
+
 def _as_name_list(v):
     if v is None:
         return []
@@ -5693,6 +5787,7 @@ def api_create_trade():
 
     import datetime
     ai_owned = False
+    counter = None
     with trade_lock:
         details, err = _validate_trade_offer(game_state, from_team, to_team, give_names, receive_names, cash_amount, cash_direction)
         if err:
@@ -5739,12 +5834,16 @@ def api_create_trade():
             else:
                 trade['status'] = 'rejected'
                 ai_msg = f"{to_team} (AI) declined: {why}."
+                try:
+                    counter = _ai_counter_offer(game_state, trade)
+                except Exception:
+                    counter = None
             trade['updated_at'] = now_str
 
     if ai_msg:
         kind = 'accepted' if trade['status'] == 'accepted' else 'rejected'
         _emit_trade_notification(room_id, kind, trade, ai_msg)
-        return jsonify({"status": "success" if kind == 'accepted' else "declined", "msg": ai_msg, "trade": trade})
+        return jsonify({"status": "success" if kind == 'accepted' else "declined", "msg": ai_msg, "trade": trade, "counter": counter})
     msg = f"{from_team} sent a trade offer to {to_team}: {', '.join(p['name'] for p in details['give_players'])} \u21c4 {', '.join(p['name'] for p in details['rec_players'])}"
     _emit_trade_notification(room_id, 'created', trade, msg)
     return jsonify({"status": "success", "msg": msg, "trade": trade})
@@ -6976,6 +7075,9 @@ def on_join_room(data):
         if is_auction_completed(room['game_state']):
             emit('room_error', {"msg": f"Room '{room_id}' auction has already completed."})
             return
+        if display_name.lower() in room.get('kicked_names', set()):
+            emit('room_error', {"msg": "The host removed you from this room."})
+            return
         if not team or team not in room['game_state']['teams']:
             emit('room_error', {"msg": f"Please select a valid franchise to join room '{room_id}'."})
             return
@@ -7177,6 +7279,42 @@ def on_set_bid_timer(data):
             "applies": "next_bid" if running else "now",
             "by": (room['participants'].get(request.sid) or {}).get('name', 'Host'),
         }, to=room_id)
+
+@socketio.on('kick_player')
+def on_kick_player(data):
+    """Host-only: remove a human player from the room. Their franchise goes back to the AI and they cannot rejoin by name."""
+    room_id = sid_to_room.get(request.sid)
+    if not room_id:
+        return
+    team = ((data or {}).get('team') or '').strip().upper()
+    target_sid = None
+    with rooms_lock:
+        room = rooms.get(room_id)
+        if not room or room['host_sid'] != request.sid:
+            emit('room_error', {"msg": "Only the host can remove players."})
+            return
+        target_sid = next((sid for sid, p in room['participants'].items() if p.get('team') == team and sid != request.sid), None)
+        if not target_sid:
+            emit('room_error', {"msg": "That franchise has no other human player."})
+            return
+        part = room['participants'].pop(target_sid)
+        room.setdefault('kicked_names', set()).add((part.get('name') or '').strip().lower())
+        gs = room['game_state']
+        with AUCTION_LOCK:
+            gs['_human_teams'].discard(team)
+            gs.get('_passed_teams', set()).discard(team)
+            _sync_mini_retention_ownership(gs, newly_ai_team=team)
+            _refresh_seat_control_locked(room)
+        payload = serialize_room_state(room)
+        name = part.get('name') or 'Player'
+    socketio.emit('kicked', {"msg": "The host removed you from the room."}, to=target_sid)
+    sid_to_room.pop(target_sid, None)
+    try:
+        socketio.server.leave_room(target_sid, room_id, namespace='/')
+    except Exception:
+        pass
+    socketio.emit('room_state_update', payload, to=room_id)
+    socketio.emit('room_toast', {"msg": f"{name} ({team}) was removed by the host. AI now plays {team}."}, to=room_id)
 
 @socketio.on('toggle_pause')
 def on_toggle_pause():
