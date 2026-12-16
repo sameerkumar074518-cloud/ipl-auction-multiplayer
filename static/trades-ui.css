@@ -6,13 +6,13 @@
 }
 #bwTrades.show, #bwTeamView.show { display: flex; }
 .tr-card, .tv-card {
-  width: min(920px, 100%); max-height: calc(100vh - 32px); background: #091a46; border: 1px solid rgba(255, 255, 255, .14);
+  width: min(920px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); background: #091a46; border: 1px solid rgba(255, 255, 255, .14);
   border-radius: 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, .6); color: var(--c-text); display: flex; flex-direction: column; overflow: hidden;
 }
-.tv-card { width: min(1020px, 100%); max-height: min(560px, calc(100vh - 32px)); }
-.tr-body, .tv-body { overflow-y: auto; padding: 20px 22px 22px; }
-.tr-head { display: flex; align-items: center; justify-content: space-between; }
-.tr-title { display: flex; align-items: center; gap: 12px; font: 400 30px/1 'Bebas Neue', 'Oswald', Impact, sans-serif; letter-spacing: .5px; }
+.tv-card { width: min(1020px, 100%); max-height: min(640px, calc(100vh - 32px)); max-height: min(640px, calc(100dvh - 32px)); }
+.tr-body, .tv-body { overflow-y: auto; padding: 20px 22px 22px; -webkit-overflow-scrolling: touch; }
+.tr-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tr-title { display: flex; align-items: center; gap: 12px; font: 400 30px/1.1 'Bebas Neue', 'Oswald', 'Arial Narrow', Impact, sans-serif; letter-spacing: .5px; }
 .tr-title .ic { width: 32px; height: 32px; border-radius: 9px; background: #2b8cff; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
 .tr-x { background: rgba(255, 255, 255, .06); border: 1px solid var(--c-line); color: #fff; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; font-size: 14px; }
 .tr-x:hover, .tv-close:hover { background: rgba(255, 255, 255, .14); }
@@ -61,19 +61,20 @@ i.os { font-style: normal; color: #93c5fd; }
 .tr-done { padding: 9px 12px; border: 1px solid var(--c-line); border-radius: 10px; margin-bottom: 6px; font-size: 13px; color: #cfd9f5; background: rgba(34, 197, 94, .06); }
 
 /* team detail */
-.tv-head { display: flex; align-items: center; gap: 12px; }
-.tv-head .badge { padding: 5px 12px; border-radius: 8px; font: 400 20px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .5px; border: 1px solid rgba(255, 255, 255, .25); }
-.tv-head h3 { margin: 0; flex: 1; font: 400 28px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .5px; }
-.tv-close { background: rgba(255, 255, 255, .07); border: 1px solid var(--c-line); color: #fff; border-radius: 9px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
-.tv-sum { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--c-dim); font-size: 13px; margin: 10px 0 12px; }
+.tv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; }
+.tv-head .badge { padding: 5px 12px; border-radius: 8px; font: 400 20px/1.1 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; letter-spacing: .5px; border: 1px solid rgba(255, 255, 255, .25); flex: none; }
+.tv-head h3 { margin: 0; flex: 1 1 160px; min-width: 0; font: 400 clamp(22px, 4.5vw, 28px)/1.1 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; letter-spacing: .5px; }
+.tv-close { background: rgba(255, 255, 255, .07); border: 1px solid var(--c-line); color: #fff; border-radius: 9px; padding: 8px 16px; font-weight: 700; cursor: pointer; min-height: 38px; }
+.tv-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--c-dim); font-size: 13px; margin: 10px 0 12px; }
 .tv-sum b { color: var(--c-acc); }
+.tv-tab-wrap, .rp-tab-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .tv-tab { width: 100%; border-collapse: collapse; font-size: 14px; }
-.tv-tab th { text-align: left; font-size: 11px; letter-spacing: 1px; color: var(--c-dim); padding: 8px 4px; border-bottom: 1px solid var(--c-line); }
-.tv-tab td { padding: 10px 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); }
-.tv-tab td:first-child { font-weight: 600; }
-.tv-tab td:nth-child(2) { color: var(--c-dim); }
-.tv-tab .r { text-align: right; font-weight: 700; }
-.tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
+.tv-tab th { text-align: left; font-size: 11px; letter-spacing: 1px; color: var(--c-dim); padding: 8px 6px; border-bottom: 1px solid var(--c-line); white-space: nowrap; }
+.tv-tab td { padding: 10px 6px; border-bottom: 1px solid rgba(255, 255, 255, .05); vertical-align: middle; }
+.tv-tab td:first-child { font-weight: 600; min-width: 140px; }
+.tv-tab td:nth-child(2) { color: var(--c-dim); white-space: nowrap; }
+.tv-tab .r { text-align: right; font-weight: 700; white-space: nowrap; }
+.tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; border: 1px solid transparent; vertical-align: middle; }
 .tag.un { background: rgba(245, 158, 11, .15); color: #fbbf24; border-color: rgba(245, 158, 11, .5); }
 .tag.rt { background: rgba(34, 197, 94, .14); color: #4ade80; border-color: rgba(34, 197, 94, .5); }
 .tag.tg { background: rgba(168, 85, 247, .18); color: #d8b4fe; border-color: rgba(168, 85, 247, .55); }
@@ -83,22 +84,32 @@ i.os { font-style: normal; color: #93c5fd; }
 .bw-team[data-team] { cursor: pointer; }
 
 @media (max-width: 720px) {
-  .tr-cols { grid-template-columns: 1fr; }
-  .tr-body, .tv-body { padding: 16px; }
-  .tr-title { font-size: 26px; }
+  #bwTrades, #bwTeamView, #bwReport { padding: 8px; }
+  .tr-card, .tv-card, .rp-card { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
+  .tr-cols { grid-template-columns: 1fr; gap: 12px; }
+  .tr-list { max-height: 190px; }
+  .tr-row { min-height: 44px; padding: 9px 10px; }
+  .tr-offer-btn { width: 100%; }
+  .tr-counter { flex-wrap: wrap; }
+  .tr-body, .tv-body { padding: 14px; }
+  .tr-title { font-size: 24px; }
+  .tv-tab { font-size: 13px; }
+  .tv-tab th, .tv-tab td { padding: 8px 4px; }
+  .tv-tab td:first-child { min-width: 110px; }
+  .tag { margin: 3px 4px 0 0; }
 }
 
 /* final report */
 #bwReport { position: fixed; inset: 0; z-index: 9100; display: none; align-items: center; justify-content: center; background: rgba(2, 8, 24, .72); padding: 16px; font-family: 'Inter', system-ui, sans-serif; color: #f4f7ff; }
 #bwReport.show { display: flex; }
-.rp-card { width: min(980px, 100%); max-height: calc(100vh - 32px); overflow: hidden; display: flex; flex-direction: column; background: #091a46; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, .6); }
-.rp-body { overflow-y: auto; padding: 22px; }
-.rp-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.rp-card { width: min(980px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: hidden; display: flex; flex-direction: column; background: #091a46; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, .6); }
+.rp-body { overflow-y: auto; padding: 22px; -webkit-overflow-scrolling: touch; }
+.rp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .rp-kick { font-size: 11px; letter-spacing: 2px; color: #f59e0b; font-weight: 800; }
-.rp-head h2 { margin: 2px 0 0; font: 400 38px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .5px; }
-.rp-x { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); color: #fff; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; }
-.rp-sub { color: #93a4cf; font-size: 13px; margin: 8px 0 14px; }
-.rp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.rp-head h2 { margin: 2px 0 0; font: 400 clamp(28px, 6vw, 38px)/1.05 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; letter-spacing: .5px; }
+.rp-x { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); color: #fff; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; flex: none; }
+.rp-sub { color: #93a4cf; font-size: 13px; margin: 8px 0 14px; line-height: 1.45; }
+.rp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 8px; }
 .rp-team { display: grid; grid-template-columns: 34px 1fr auto; grid-template-areas: "rk tm gr" "mt mt mt"; align-items: center; gap: 2px 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); border-left: 4px solid var(--tc); }
 .rp-team.me { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .5); border-left-color: var(--tc); }
 .rp-team .rk { grid-area: rk; color: #93a4cf; font-weight: 700; }
@@ -117,7 +128,11 @@ i.os { font-style: normal; color: #93c5fd; }
 .rp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .rp-btn { background: #f97316; color: #fff; border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 800; cursor: pointer; }
 .rp-btn.ghost { background: rgba(255, 255, 255, .08); }
-@media (max-width: 720px) { .rp-cols { grid-template-columns: 1fr; } .rp-body { padding: 16px; } }
+@media (max-width: 720px) {
+  .rp-cols { grid-template-columns: 1fr; }
+  .rp-body { padding: 14px; }
+  .rp-actions .rp-btn { flex: 1 1 calc(50% - 6px); min-width: 130px; padding: 11px 12px; }
+}
 .tv-kick{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.5);color:#fca5a5;margin-right:8px}
 .tr-counter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.5);font-size:13px}.tr-counter b{color:#fbbf24}
 .rp-champ { margin: 8px 0 10px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(90deg, rgba(245,158,11,.2), rgba(255,255,255,.03)); border: 1px solid rgba(245,158,11,.5); border-left: 5px solid var(--tc); font-weight: 700; letter-spacing: .5px; }
@@ -130,3 +145,86 @@ i.os { font-style: normal; color: #93c5fd; }
 .rp-po { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
 .rp-po div { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-size: 13px; }
 .rp-po span { display: block; color: #93a4cf; font-size: 11px; letter-spacing: 1px; margin-bottom: 2px; }
+
+/* ── Light theme for Trades, Team View & Final Report ── */
+html[data-theme="light"] #bwTrades,
+html[data-theme="light"] #bwTeamView,
+html[data-theme="light"] #bwReport {
+  background: rgba(15, 23, 42, .45);
+  --c-bg: #ffffff; --c-line: rgba(15, 23, 42, .12); --c-dim: #475569; --c-text: #0f172a; --c-acc: #d97706;
+  color: #0f172a;
+}
+html[data-theme="light"] .tr-card,
+html[data-theme="light"] .tv-card,
+html[data-theme="light"] .rp-card {
+  background: #ffffff; border-color: rgba(15, 23, 42, .14); color: #0f172a;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .22);
+}
+html[data-theme="light"] .tr-x,
+html[data-theme="light"] .tv-close,
+html[data-theme="light"] .rp-x,
+html[data-theme="light"] .rp-btn.ghost {
+  background: #f1f5f9; border-color: rgba(15, 23, 42, .14); color: #0f172a;
+}
+html[data-theme="light"] .tr-pill { background: #f1f5f9; color: #1e293b; border-color: rgba(15, 23, 42, .12); }
+html[data-theme="light"] .tr-pill.on { background: #ea580c; color: #fff; border-color: #ea580c; }
+html[data-theme="light"] .tr-list,
+html[data-theme="light"] .tr-offer,
+html[data-theme="light"] .tr-done,
+html[data-theme="light"] .tr-cash .inp,
+html[data-theme="light"] .tr-seg,
+html[data-theme="light"] .rp-team,
+html[data-theme="light"] .rp-buy,
+html[data-theme="light"] .rp-po div {
+  background: #f8fafc; border-color: rgba(15, 23, 42, .12); color: #0f172a;
+}
+html[data-theme="light"] .tr-row:hover { background: #eef2f6; }
+html[data-theme="light"] .tr-row.on { background: rgba(249, 115, 22, .12); }
+html[data-theme="light"] .tr-cash input { color: #0f172a; }
+html[data-theme="light"] .tr-seg button.on { background: #dbeafe; color: #1e3a8a; }
+html[data-theme="light"] .tr-btn { background: #e2e8f0; color: #0f172a; }
+html[data-theme="light"] .tr-btn.ok { background: #16a34a; color: #fff; }
+html[data-theme="light"] .tr-offer .b,
+html[data-theme="light"] .tr-done { color: #334155; }
+html[data-theme="light"] .tr-msg.ok { color: #15803d; }
+html[data-theme="light"] .tr-msg.err { color: #b91c1c; }
+html[data-theme="light"] .tv-head .badge { color: #fff; }
+html[data-theme="light"] .tv-tab td { border-bottom-color: rgba(15, 23, 42, .08); }
+html[data-theme="light"] .tag.un { color: #b45309; }
+html[data-theme="light"] .tag.rt { color: #15803d; }
+html[data-theme="light"] .tag.tg { color: #7e22ce; }
+html[data-theme="light"] .rp-sub,
+html[data-theme="light"] .rp-lab,
+html[data-theme="light"] .rp-none,
+html[data-theme="light"] .rp-team .rk,
+html[data-theme="light"] .rp-team .mt,
+html[data-theme="light"] .rp-tab th,
+html[data-theme="light"] .rp-po span { color: #475569; }
+html[data-theme="light"] .rp-team .gr { background: #e2e8f0; }
+html[data-theme="light"] .rp-team .gA { color: #15803d; }
+html[data-theme="light"] .rp-team .gB { color: #1d4ed8; }
+html[data-theme="light"] .rp-team .gC { color: #b45309; }
+html[data-theme="light"] .rp-team .gD { color: #b91c1c; }
+html[data-theme="light"] .rp-tab td { border-bottom-color: rgba(15, 23, 42, .08); }
+html[data-theme="light"] .rp-champ b { color: #b45309; }
+
+/* ── Larger text option for older players ── */
+html[data-text-size="large"] #bwTrades .tr-sub,
+html[data-text-size="large"] #bwTrades .tr-row,
+html[data-text-size="large"] #bwTrades .tr-offer,
+html[data-text-size="large"] #bwTrades .tr-done,
+html[data-text-size="large"] #bwTeamView .tv-sum,
+html[data-text-size="large"] #bwTeamView .tv-tab,
+html[data-text-size="large"] #bwReport .rp-sub,
+html[data-text-size="large"] #bwReport .rp-buy,
+html[data-text-size="large"] #bwReport .rp-tab,
+html[data-text-size="large"] #bwReport .rp-po div { font-size: 16px; }
+html[data-text-size="large"] #bwTrades .tr-lab,
+html[data-text-size="large"] #bwTeamView .tv-sec,
+html[data-text-size="large"] #bwTeamView .tv-tab th,
+html[data-text-size="large"] #bwReport .rp-lab,
+html[data-text-size="large"] #bwReport .rp-tab th { font-size: 13px; }
+html[data-text-size="large"] #bwTrades .tr-pill,
+html[data-text-size="large"] #bwTrades .tr-offer-btn,
+html[data-text-size="large"] #bwReport .rp-btn { font-size: 16px; padding: 10px 16px; }
+html[data-text-size="large"] #bwReport .rp-team .mt { font-size: 14px; }

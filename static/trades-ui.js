@@ -218,13 +218,13 @@
       '<span>BAT ' + cnt.bat + ' · WK ' + cnt.wk + ' · AR ' + cnt.ar + ' · BOWL ' + cnt.bowl + '</span><span>RTM left ' + (d.rtm_left || 0) + '</span></div>';
     if (!sq.length) h += '<div class="tr-empty">No players yet.</div>';
     else {
-      h += '<table class="tv-tab"><thead><tr><th>PLAYER</th><th>ROLE</th><th class="r">PRICE</th></tr></thead><tbody>' + sq.map(function (p) {
+      h += '<div class="tv-tab-wrap"><table class="tv-tab"><thead><tr><th>PLAYER</th><th>ROLE</th><th class="r">PRICE</th></tr></thead><tbody>' + sq.map(function (p) {
         var tags = '';
         if (p.is_capped === false) tags += '<b class="tag un">Uncapped</b>';
         if (p.retained || (!p.traded && retained.indexOf(p.name) > -1)) tags += '<b class="tag rt">Retained</b>';
         if (p.traded) tags += '<b class="tag tg">Traded from ' + esc(p.traded_from || '') + '</b>';
         return '<tr><td>' + esc(p.name) + (p.is_overseas ? ' <i class="os">✈</i>' : '') + tags + '</td><td>' + esc(roleName(p.role)) + '</td><td class="r">' + cr(p.price) + '</td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table></div>';
     }
     var away = [];
     ((data && data.trades) || []).forEach(function (tr) {

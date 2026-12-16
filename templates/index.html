@@ -1470,8 +1470,8 @@
   #auctionUI.visible .player-card { border-radius: 18px !important; }
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
-<link rel="stylesheet" href="/static/auction-ui.css?v=4">
-<link rel="stylesheet" href="/static/trades-ui.css?v=4">
+<link rel="stylesheet" href="/static/auction-ui.css?v=5">
+<link rel="stylesheet" href="/static/trades-ui.css?v=5">
 </head>
 <body>
 
@@ -2261,6 +2261,8 @@ function marqueeSetting() {
       <button class="bw-btn dark sq" data-act="menu" aria-label="Settings">&#9881;</button>
       <div class="bw-menu" id="bwMenu">
         <button data-act="m-sound">&#128266; Sound on/off</button>
+        <button data-act="m-theme">&#9728;&#65039; Light mode</button>
+        <button data-act="m-text">Aa Bigger text: <b>OFF</b></button>
         <button data-act="m-xi">&#127951; XI &amp; Knockout</button>
         <button data-act="m-log">&#128202; Live log</button>
         <button data-act="m-purses">&#128101; All squads</button>
@@ -3278,6 +3280,7 @@ async function bringNextPlayer() {
   const wrap = document.getElementById('playerCardWrap');
   wrap.style.display = 'flex';
   
+  window._bwBringingPlayer = true;
   document.getElementById('hdrAiStatus').style.display = 'flex';
   document.getElementById('bidBtn').disabled = true;
   document.getElementById('passBtn').disabled = true;
@@ -3287,13 +3290,19 @@ async function bringNextPlayer() {
     bidderText.style.color = '#E8B84B';
   }
   
-  const res = await fetch('/api/start_player', {method: 'POST'});
-  const data = await res.json();
-  
-  document.getElementById('hdrAiStatus').style.display = 'none';
-  
-  if (res.status === 409) {
-    if (data.status !== 'busy') console.warn('start_player:', data.msg);
+  let data;
+  try {
+    const res = await fetch('/api/start_player', {method: 'POST'});
+    data = await res.json();
+    window._bwBringingPlayer = false;
+    document.getElementById('hdrAiStatus').style.display = 'none';
+    if (res.status === 409) {
+      if (data.status !== 'busy') console.warn('start_player:', data.msg);
+      return;
+    }
+  } catch (e) {
+    window._bwBringingPlayer = false;
+    document.getElementById('hdrAiStatus').style.display = 'none';
     return;
   }
   
@@ -3439,7 +3448,18 @@ function applyTheme(t) {
   const fl = document.getElementById('themeToggleFloat'); if (fl) fl.textContent = ic;
 }
 function toggleTheme() { applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
-document.addEventListener('DOMContentLoaded', () => applyTheme(document.documentElement.getAttribute('data-theme') || 'light'));
+function applyTextSize(sz) {
+  const val = sz === 'large' ? 'large' : 'normal';
+  document.documentElement.setAttribute('data-text-size', val);
+  try { localStorage.setItem('ipl_text_size', val); } catch (e) {}
+}
+function toggleTextSize() {
+  applyTextSize(document.documentElement.getAttribute('data-text-size') === 'large' ? 'normal' : 'large');
+}
+document.addEventListener('DOMContentLoaded', () => {
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+  try { applyTextSize(localStorage.getItem('ipl_text_size') || 'normal'); } catch (e) {}
+});
 
 // ── HAPTICS (vibration) - follows the sound toggle; Android/Chrome only (iOS Safari has no vibrate API) ──
 const Haptics = {
@@ -3697,6 +3717,9 @@ async function userBid() {
     
     // Keep bid button disabled since user is now leading
     bidBtn.dataset.nextBid = `LEADING AT ${formatAuctionMoney(data.bid)}`;
+    if (!(window.mpState && window.mpState.active) && window.bwSetAiThinking) {
+      window.bwSetAiThinking(true, 1600);
+    }
   } else {
     alert(data.msg);
     bidBtn.disabled = false;
@@ -3708,6 +3731,9 @@ async function userPass() {
   document.getElementById('bidBtn').disabled = true;
   document.getElementById('passBtn').disabled = true;
   document.getElementById('passBtn').textContent = 'PASSED';
+  if (!(window.mpState && window.mpState.active) && window.bwSetAiThinking) {
+    window.bwSetAiThinking(true, 1500);
+  }
   await fetch('/api/user_pass', {method: 'POST'});
 }
 
@@ -3759,6 +3785,11 @@ async function finalizePlayer() {
   if (data.result_status === 'sold') {
     if (!(window.mpState && window.mpState.active)) {
       AuctionSound.play('sold');
+      if (data.winner && data.winner === userTeam && typeof Haptics !== 'undefined') Haptics.won();
+      else if (typeof Haptics !== 'undefined') Haptics.sold();
+      if (window.showSaleBanner) {
+        window.showSaleBanner({ sold: true, player: data.player_name, team: data.winner, price: data.price, rtm: !!data.rtm, hold_ms: 3200 });
+      }
     }
     // Show hammer + logo + price in bid display
     if (bidLabel) {
@@ -3779,6 +3810,9 @@ async function finalizePlayer() {
       `;
     }
   } else {
+    if (!(window.mpState && window.mpState.active) && window.showSaleBanner) {
+      window.showSaleBanner({ sold: false, player: data.player_name, hold_ms: 2800 });
+    }
     if (bidLabel) {
       bidLabel.textContent = 'UNSOLD';
       bidLabel.style.color = '#EF4444';
@@ -5332,19 +5366,25 @@ init();
 .chat-msg.sys { background: rgba(232,184,75,0.10); border-left: 3px solid var(--gold); padding: 3px 6px; border-radius: 4px; font-weight: 600; }
 .chat-msg.sys .chat-who { color: var(--gold); }
 #saleBanner {
-  position: fixed; left: 50%; top: 18%; transform: translate(-50%, -20px) scale(.96);
-  z-index: 9999; min-width: 260px; max-width: 92vw; padding: 16px 26px; border-radius: 16px; text-align: center;
-  background: rgba(8,13,20,0.96); border: 2px solid var(--gold); box-shadow: 0 12px 40px rgba(0,0,0,.6);
-  opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.92);
+  z-index: 9999; width: min(440px, 92vw); padding: 26px 28px; border-radius: 22px; text-align: center;
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--sb-tc, #f59e0b) 28%, #091536) 0%, rgba(8, 15, 36, 0.98) 72%);
+  border: 2px solid var(--sb-tc, var(--gold));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .72), 0 0 0 4px color-mix(in srgb, var(--sb-tc, #f59e0b) 24%, transparent);
+  opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .28s cubic-bezier(.2, .9, .3, 1.15);
 }
-#saleBanner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-#saleBanner.unsold { border-color: #EF4444; }
-#saleBanner .sb-tag { font-size: 13px; font-weight: 800; letter-spacing: 3px; color: #22C55E; }
-#saleBanner.unsold .sb-tag { color: #EF4444; }
-#saleBanner .sb-player { font-family: 'Bebas Neue', sans-serif; font-size: 34px; color: #fff; line-height: 1.1; margin: 4px 0; }
+#saleBanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#saleBanner.unsold {
+  --sb-tc: #ef4444;
+  background: radial-gradient(circle at 50% 0%, rgba(239, 68, 68, .22) 0%, rgba(8, 15, 36, 0.98) 72%);
+  border-color: #ef4444;
+}
+#saleBanner .sb-tag { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 900; letter-spacing: 3px; color: #fff; background: var(--sb-tc, #22c55e); }
+#saleBanner.unsold .sb-tag { background: #ef4444; }
+#saleBanner .sb-player { font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-size: clamp(34px, 7vw, 48px); color: #fff; line-height: 1.05; margin: 10px 0 6px; }
 #saleBanner .sb-line { font-size: 16px; color: #CBD5E1; }
-#saleBanner .sb-price { font-family: 'Bebas Neue', sans-serif; font-size: 44px; color: var(--gold); line-height: 1; margin-top: 4px; }
-#saleBanner img { height: 64px; width: auto; margin: 6px 0; filter: drop-shadow(0 4px 12px rgba(0,0,0,.5)); }
+#saleBanner .sb-price { font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-size: clamp(42px, 8vw, 56px); color: var(--gold); line-height: 1.05; margin-top: 8px; }
+#saleBanner img { height: 76px; width: auto; margin: 8px 0; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
 #chatForm { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); }
 #chatInput {
   flex: 1; min-width: 0; background: var(--bg-deep); color: var(--text-primary);
@@ -6694,28 +6734,73 @@ init();
     }
   });
 
-  // SOLD / UNSOLD card shown on every screen for 3-4 seconds
+  // SOLD / UNSOLD card shown on every screen for 3-4 seconds (+ confetti for big buys)
   let _saleBannerTimer = null;
+  function launchBigBuyConfetti(tc) {
+    try {
+      const c = document.createElement('canvas');
+      c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:10000;';
+      c.width = window.innerWidth; c.height = window.innerHeight;
+      document.body.appendChild(c);
+      const ctx = c.getContext('2d');
+      const cols = [tc || '#f59e0b', '#fbbf24', '#ffffff', '#38bdf8', '#22c55e'];
+      const parts = Array.from({ length: 75 }, () => ({
+        x: c.width * (0.2 + Math.random() * 0.6),
+        y: c.height * 0.45,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -Math.random() * 13 - 4,
+        w: 6 + Math.random() * 6,
+        h: 4 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.25,
+        col: cols[Math.floor(Math.random() * cols.length)]
+      }));
+      const start = performance.now();
+      function frame(t) {
+        const dt = t - start;
+        ctx.clearRect(0, 0, c.width, c.height);
+        parts.forEach(p => {
+          p.x += p.vx; p.y += p.vy; p.vy += 0.38; p.rot += p.vr;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - dt / 1700);
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.fillStyle = p.col;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        if (dt < 1700) requestAnimationFrame(frame);
+        else c.remove();
+      }
+      requestAnimationFrame(frame);
+    } catch (e) {}
+  }
+  window.showSaleBanner = function (d) {
+    const el = document.getElementById('saleBanner');
+    if (!el || !d) return;
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const tc = (d.sold && d.team && typeof teamColors !== 'undefined' && teamColors[d.team]) ? teamColors[d.team].primary : '#22c55e';
+    el.style.setProperty('--sb-tc', d.sold ? tc : '#ef4444');
+    el.className = d.sold ? '' : 'unsold';
+    const fullNm = (d.team && typeof TEAM_FULL_NAMES !== 'undefined' && TEAM_FULL_NAMES[d.team]) || d.team || '';
+    el.innerHTML = d.sold
+      ? `<div class="sb-tag">🔨 SOLD${d.rtm ? ' · RTM' : ''}</div>
+         <div class="sb-player">${esc(d.player)}</div>
+         ${TEAM_LOGOS[d.team] ? `<img src="${TEAM_LOGOS[d.team]}" alt="${esc(d.team)}">` : ''}
+         <div class="sb-line">sold to <strong>${esc(fullNm)}</strong></div>
+         <div class="sb-price">${formatAuctionMoney(d.price)}</div>`
+      : `<div class="sb-tag">❌ UNSOLD</div><div class="sb-player">${esc(d.player)}</div><div class="sb-line">No team picked this player</div>`;
+    void el.offsetWidth;
+    el.classList.add('show');
+    if (d.sold && Number(d.price) >= 500) launchBigBuyConfetti(tc);
+    clearTimeout(_saleBannerTimer);
+    _saleBannerTimer = setTimeout(() => el.classList.remove('show'), Math.min(4000, Math.max(2800, d.hold_ms || 3500)));
+  };
   const _seenSaleEvents = new Set();
   socket.on('sale_announcement', (d) => {
     if (!window.mpState.active || !d || _seenSaleEvents.has(d.event_id)) return;
     _seenSaleEvents.add(d.event_id);
     if (d.sold) { (d.team && d.team === window.mpState.team) ? Haptics.won() : Haptics.sold(); }
-    const el = document.getElementById('saleBanner');
-    if (!el) return;
-    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    el.className = d.sold ? '' : 'unsold';
-    el.innerHTML = d.sold
-      ? `<div class="sb-tag">🔨 SOLD${d.rtm ? ' · RTM' : ''}</div>
-         <div class="sb-player">${esc(d.player)}</div>
-         ${TEAM_LOGOS[d.team] ? `<img src="${TEAM_LOGOS[d.team]}" alt="${esc(d.team)}">` : ''}
-         <div class="sb-line">sold to <strong>${esc(d.team)}</strong> for</div>
-         <div class="sb-price">${formatAuctionMoney(d.price)}</div>`
-      : `<div class="sb-tag">❌ UNSOLD</div><div class="sb-player">${esc(d.player)}</div><div class="sb-line">No team picked this player</div>`;
-    void el.offsetWidth;
-    el.classList.add('show');
-    clearTimeout(_saleBannerTimer);
-    _saleBannerTimer = setTimeout(() => el.classList.remove('show'), Math.min(4000, Math.max(3000, d.hold_ms || 3500)));
+    window.showSaleBanner(d);
   });
 
   socket.on('auction_sound', (data) => {
@@ -7248,8 +7333,8 @@ init();
   };
 })();
 </script>
-<script src="/static/auction-ui.js?v=6"></script>
-<script src="/static/trades-ui.js?v=4"></script>
-<script src="/static/results-ui.js?v=2"></script>
+<script src="/static/auction-ui.js?v=7"></script>
+<script src="/static/trades-ui.js?v=5"></script>
+<script src="/static/results-ui.js?v=3"></script>
 </body>
 </html>

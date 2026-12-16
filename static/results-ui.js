@@ -48,9 +48,9 @@
       var mine = me();
       var h = '<div class="rp-lab" style="margin-top:20px">SEASON SIMULATION \u00b7 each team plays everyone twice, then the playoffs</div>';
       if (d.champion) h += '<div class="rp-champ" style="--tc:' + tcolor(d.champion) + '">\ud83c\udfc6 CHAMPIONS <b>' + esc(d.champion) + '</b>' + (d.champion === mine ? ' (you!)' : '') + '</div>';
-      h += '<table class="rp-tab"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>L</th><th>PTS</th></tr></thead><tbody>' + d.table.map(function (r) {
+      h += '<div class="rp-tab-wrap"><table class="rp-tab"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>L</th><th>PTS</th></tr></thead><tbody>' + d.table.map(function (r) {
         return '<tr class="' + (r.pos <= 4 ? 'q ' : '') + (r.team === mine ? 'me' : '') + '"><td>' + r.pos + '</td><td><b>' + esc(r.team) + '</b></td><td>' + r.played + '</td><td>' + r.won + '</td><td>' + r.lost + '</td><td><b>' + r.points + '</b></td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table></div>';
       if (d.playoffs && d.playoffs.length) h += '<div class="rp-po">' + d.playoffs.map(function (m) {
         return '<div><span>' + esc(m.match) + '</span>' + esc(m.a) + ' v ' + esc(m.b) + ' \u2192 <b>' + esc(m.winner) + '</b></div>'; }).join('') + '</div>';
       h += '<button class="rp-btn ghost" data-a="league" style="margin-top:12px">Simulate again</button>';
