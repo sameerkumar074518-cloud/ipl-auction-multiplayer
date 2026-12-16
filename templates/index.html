@@ -1471,7 +1471,7 @@
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 </style>
 <link rel="stylesheet" href="/static/auction-ui.css?v=4">
-<link rel="stylesheet" href="/static/trades-ui.css?v=1">
+<link rel="stylesheet" href="/static/trades-ui.css?v=2">
 </head>
 <body>
 
@@ -7002,6 +7002,7 @@ init();
 
       // Server auto-finalizes a lot when the timer ends; the host's browser must then bring the next lot.
       window._bwNoPlayer = !auction.current_player;
+      if (auction.auction_completed && window.bwOnAuctionDone) window.bwOnAuctionDone();
       window._bwLast = auction.last_result || null;
       try {
         if (window.mpState.isHost && !auction.current_player && !auction.rtm_in_progress && !auction.auction_completed
@@ -7239,7 +7240,8 @@ init();
   };
 })();
 </script>
-<script src="/static/auction-ui.js?v=5"></script>
-<script src="/static/trades-ui.js?v=1"></script>
+<script src="/static/auction-ui.js?v=6"></script>
+<script src="/static/trades-ui.js?v=2"></script>
+<script src="/static/results-ui.js?v=1"></script>
 </body>
 </html>

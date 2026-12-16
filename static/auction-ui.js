@@ -223,11 +223,12 @@
 
     /* lot + bid card */
     if (!p) {
-      var canBring = !mp || window.mpState.isHost;
+      var canBring = (!mp || window.mpState.isHost) && !window.bwAuctionDone;
       var lr = window._bwLast, lrTxt = '';
       if (lr && lr.player_name) lrTxt = (lr.result_status === 'sold' && lr.winner) ? esc(lr.player_name) + ' SOLD to ' + esc(lr.winner) + ' for ' + cr(lr.price) : esc(lr.player_name) + ' went UNSOLD';
-      $('bwStageBody').innerHTML = '<div class="bw-wait">' + (lrTxt ? '<div class="s" style="color:#f59e0b;font-weight:700;margin-bottom:8px">' + lrTxt + '</div>' : '') + '<div class="t bw-disp">' + (canBring ? 'Ready for the next player' : 'Next player coming up') + '</div><div class="s">' +
-        (canBring ? 'If nothing appears in a few seconds, press the button.' : 'Waiting for the host to continue\u2026') + '</div>' +
+      $('bwStageBody').innerHTML = '<div class="bw-wait">' + (lrTxt ? '<div class="s" style="color:#f59e0b;font-weight:700;margin-bottom:8px">' + lrTxt + '</div>' : '') + '<div class="t bw-disp">' + (window.bwAuctionDone ? 'Auction complete' : canBring ? 'Ready for the next player' : 'Next player coming up') + '</div><div class="s">' +
+        (window.bwAuctionDone ? 'All players are done. See how every team did.' : canBring ? 'If nothing appears in a few seconds, press the button.' : 'Waiting for the host to continue\u2026') + '</div>' +
+        (window.bwAuctionDone ? '<button class="bw-bid bw-disp" style="max-width:360px;margin-top:22px" data-act="report">VIEW FINAL REPORT</button>' : '') +
         (canBring ? '<button class="bw-bid bw-disp" style="max-width:360px;margin-top:22px" data-act="bring">BRING NEXT PLAYER</button>' : '') + '</div>';
       $('bwBids').innerHTML = '';
     } else {
@@ -355,6 +356,7 @@
     var a = el.getAttribute('data-act');
     var p = (typeof currentPlayer !== 'undefined') ? currentPlayer : null;
     if (a === 'bid') { if (typeof userBid === 'function') userBid(); }
+    else if (a === 'report') { if (window.bwShowReport) window.bwShowReport(); }
     else if (a === 'bring') { if (typeof bringNextPlayer === 'function') bringNextPlayer(); }
     else if (a === 'pass') { if (typeof userPass === 'function') userPass(); }
     else if (a === 'squad') { var s = $('bwSquad'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }

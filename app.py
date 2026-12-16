@@ -5056,6 +5056,70 @@ def api_auction_results():
     """Return room-scoped (or single-player) auction results dashboard data."""
     return jsonify(_build_auction_results_payload(game_state))
 
+def _model_value(p):
+    try:
+        return int(anchor_price({"name": p.get('name', ''), "role": p.get('role', 'Batter'),
+                                 "is_capped": bool(p.get('is_capped', True)), "is_overseas": bool(p.get('is_overseas')),
+                                 "base_price": int(p.get('base_price') or 20), "stats": p.get('stats') or {},
+                                 "age": p.get('age', '27'), "country": p.get('country', 'India'), "set": p.get('set', 'BA3')}))
+    except Exception:
+        return int(p.get('price') or 0)
+
+
+def _grade_letter(score):
+    for cut, g in ((90, 'A+'), (82, 'A'), (74, 'B+'), (66, 'B'), (58, 'C+'), (50, 'C')):
+        if score >= cut:
+            return g
+    return 'D'
+
+
+@app.route('/api/final_report', methods=['GET'])
+def api_final_report():
+    """End-of-auction report: team grades (depth, balance, value for money), best/worst buys, steal and splurge."""
+    gs = game_state
+    low, high, max_os = squad_limits()
+    teams, buys = [], []
+    for code, t in gs['teams'].items():
+        squad = t.get('squad', [])
+        spent = sum(int(p.get('price') or 0) for p in squad if not p.get('retained'))
+        cnt = {'wk': 0, 'bat': 0, 'ar': 0, 'bowl': 0}
+        for p in squad:
+            r = str(p.get('role', '')).lower()
+            k = 'wk' if ('wk' in r or 'keeper' in r) else 'ar' if 'all' in r else 'bowl' if 'bowl' in r else 'bat'
+            cnt[k] += 1
+        worth = sum(_model_value(p) for p in squad)
+        paid = sum(int(p.get('price') or 0) for p in squad)
+        for p in squad:
+            if p.get('retained') or p.get('traded'):
+                continue
+            price, val = int(p.get('price') or 0), _model_value(p)
+            if price > 0:
+                buys.append({"team": code, "name": p['name'], "role": p.get('role'), "price": price, "value": val, "diff": val - price})
+        balance = (min(cnt['wk'], 2) / 2 * 8 + min(cnt['bat'], 5) / 5 * 10 + min(cnt['ar'], 4) / 4 * 10
+                   + min(cnt['bowl'], 6) / 6 * 12)                       # 40 points
+        depth = min(1.0, len(squad) / max(1, low)) * 20
+        t['_rep'] = {"worth": worth, "paid": paid, "balance": balance, "depth": depth}
+        teams.append({"team": code, "players": len(squad), "overseas": t.get('overseas_count', 0), "spent": spent,
+                      "purse_left": t.get('budget', 0), "worth": worth, "paid": paid, "counts": cnt})
+    max_worth = max([x['worth'] for x in teams] + [1])
+    for x in teams:
+        rep = gs['teams'][x['team']].pop('_rep')
+        vfm = max(0.0, min(1.0, 0.5 + (rep['worth'] - rep['paid']) / max(1, rep['paid']) * 0.5)) if rep['paid'] else 0.5
+        score = rep['worth'] / max_worth * 40 + rep['balance'] * 0.5 + rep['depth'] * 0.5 + vfm * 20
+        if x['overseas'] > max_os:
+            score -= 10
+        x['score'] = round(max(0, min(100, score)), 1)
+        x['grade'] = _grade_letter(x['score'])
+    teams.sort(key=lambda x: -x['score'])
+    for i, x in enumerate(teams, 1):
+        x['rank'] = i
+    steals = sorted(buys, key=lambda b: -b['diff'])
+    overpaid = sorted(buys, key=lambda b: b['diff'])
+    top = sorted(buys, key=lambda b: -b['price'])
+    return jsonify({"status": "ok", "teams": teams, "steals": steals[:3], "overpaid": overpaid[:3], "costliest": top[:3],
+                    "sold": gs.get('total_sold', 0), "unsold": gs.get('total_unsold', 0), "completed": is_auction_completed(gs)})
+
+
 @app.route('/api/export_results', methods=['GET'])
 def api_export_results():
     """Export actual auction results, franchise squad, or unsold players as CSV."""
@@ -6113,11 +6177,54 @@ def room_timer_loop():
             broadcast_room_state(rid)
             socketio.emit('timer_expired', {"room_id": rid}, to=rid)
 
+AUTO_NEXT_GRACE_S = 7.0   # host's browser normally brings the next lot within ~1s; the server steps in after this
+
+
+def room_autoadvance_loop():
+    """Safety net: if nobody brings the next lot (host tab closed / request failed), the server does it
+    through the normal host-only start_player route, so every rule and broadcast stays identical."""
+    while True:
+        socketio.sleep(1.0)
+        todo = []
+        try:
+            with rooms_lock:
+                now = time.monotonic()
+                for rid, room in list(rooms.items()):
+                    gs = room['game_state']
+                    if (room.get('paused') or room.get('_autoadv_busy') or not gs.get('auction_started')
+                            or gs.get('current_player') or gs.get('rtm_in_progress')
+                            or gs.get('phase', 'auction') != 'auction'
+                            or '_last_sale_ts' not in gs
+                            or not (gs.get('players_pool') or gs.get('additional_set'))):
+                        continue
+                    if now - gs['_last_sale_ts'] < AUTO_NEXT_GRACE_S:
+                        continue
+                    host = room['participants'].get(room['host_sid'])
+                    if not host:
+                        continue
+                    room['_autoadv_busy'] = True
+                    todo.append((rid, room['host_sid'], host.get('participant_token') or ''))
+        except Exception as e:
+            print(f"[autoadvance scan error] {e}")
+            continue
+        for rid, sid, tok in todo:
+            try:
+                c = app.test_client()
+                c.post('/api/start_player', headers={'X-Room-Id': rid, 'X-Participant-Id': sid, 'X-Participant-Token': tok})
+            except Exception as e:
+                print(f"[autoadvance error] {rid}: {e}")
+            finally:
+                with rooms_lock:
+                    if rid in rooms:
+                        rooms[rid]['_autoadv_busy'] = False
+
+
 def ensure_timer_thread():
     global _timer_thread_started
     if not _timer_thread_started:
         _timer_thread_started = True
         socketio.start_background_task(room_timer_loop)
+        socketio.start_background_task(room_autoadvance_loop)
 
 HOST_ONLY_PATHS = {'/api/start_player', '/api/finalize', '/api/reset', '/api/poll', '/api/set_team', '/api/retention/finish'}
 SYNC_PATHS = {'/api/start_player', '/api/place_bid', '/api/user_pass', '/api/finalize', '/api/reset', '/api/poll',
