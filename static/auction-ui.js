@@ -224,7 +224,9 @@
     /* lot + bid card */
     if (!p) {
       var canBring = !mp || window.mpState.isHost;
-      $('bwStageBody').innerHTML = '<div class="bw-wait"><div class="t bw-disp">' + (canBring ? 'Ready for the next player' : 'Next player coming up') + '</div><div class="s">' +
+      var lr = window._bwLast, lrTxt = '';
+      if (lr && lr.player_name) lrTxt = (lr.result_status === 'sold' && lr.winner) ? esc(lr.player_name) + ' SOLD to ' + esc(lr.winner) + ' for ' + cr(lr.price) : esc(lr.player_name) + ' went UNSOLD';
+      $('bwStageBody').innerHTML = '<div class="bw-wait">' + (lrTxt ? '<div class="s" style="color:#f59e0b;font-weight:700;margin-bottom:8px">' + lrTxt + '</div>' : '') + '<div class="t bw-disp">' + (canBring ? 'Ready for the next player' : 'Next player coming up') + '</div><div class="s">' +
         (canBring ? 'If nothing appears in a few seconds, press the button.' : 'Waiting for the host to continue\u2026') + '</div>' +
         (canBring ? '<button class="bw-bid bw-disp" style="max-width:360px;margin-top:22px" data-act="bring">BRING NEXT PLAYER</button>' : '') + '</div>';
       $('bwBids').innerHTML = '';
@@ -346,6 +348,8 @@
 
   /* ── events ── */
   root.addEventListener('click', function (e) {
+    var tc = e.target.closest('.bw-team[data-team]');
+    if (tc && typeof window.bwOpenTeam === 'function') { window.bwOpenTeam(tc.getAttribute('data-team')); return; }
     var el = e.target.closest('[data-act]');
     if (!el) return;
     var a = el.getAttribute('data-act');

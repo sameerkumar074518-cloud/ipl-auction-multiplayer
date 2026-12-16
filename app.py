@@ -4491,6 +4491,16 @@ def get_team_squad(team_name):
     if team_name not in game_state['teams']:
         return jsonify({"error": "Team not found"}), 404
     t = game_state['teams'][team_name]
+    done = [tr for tr in game_state.get('trades', []) if tr.get('status') == 'accepted' and team_name in (tr['from_team'], tr['to_team'])]
+    traded = []
+    for tr in done:
+        mine_out = _trade_names(tr, 'give') if tr['from_team'] == team_name else _trade_names(tr, 'receive')
+        mine_in = _trade_names(tr, 'receive') if tr['from_team'] == team_name else _trade_names(tr, 'give')
+        cash = int(tr.get('cash_amount') or 0)
+        paid = cash if ((tr.get('cash_direction') == 'from_to') == (tr['from_team'] == team_name)) and cash else 0
+        got = cash if cash and not paid else 0
+        traded.append({"trade_id": tr['trade_id'], "with": tr['to_team'] if tr['from_team'] == team_name else tr['from_team'],
+                       "sent": mine_out, "received": mine_in, "cash_paid": paid, "cash_received": got})
     return jsonify({
         "team":           team_name,
         "budget":         t['budget'],
@@ -4498,6 +4508,8 @@ def get_team_squad(team_name):
         "overseas_count": t['overseas_count'],
         "total_players":  t['total_players'],
         "colors":         t['colors'],
+        "rtm_left":       int((game_state.get('rtm_cards_available') or {}).get(team_name, 0) or 0),
+        "trades":         traded,
     })
 
 @app.route('/api/reset', methods=['POST'])
@@ -5375,15 +5387,32 @@ def _find_squad_player(squad, player_name):
             return idx, sp
     return -1, None
 
-def _validate_trade_offer(gs, from_team, to_team, give_name, receive_name, cash_amount, cash_direction, ignore_trade_id=None):
-    """Validate all trade rules before creation and before atomic execution."""
+def _as_name_list(v):
+    if v is None:
+        return []
+    if isinstance(v, str):
+        v = [v]
+    out, seen = [], set()
+    for n in v:
+        n = str(n or '').strip()
+        k = _normalize_player_name(n)
+        if n and k not in seen:
+            seen.add(k)
+            out.append(n)
+    return out
+
+
+def _validate_trade_offer(gs, from_team, to_team, give_names, receive_names, cash_amount, cash_direction, ignore_trade_id=None):
+    """Validate all trade rules before creation and before atomic execution.
+    Each side can send one or more players ("N for M")."""
     teams = gs.get('teams', {})
+    give_names, receive_names = _as_name_list(give_names), _as_name_list(receive_names)
     if not from_team or not to_team or from_team not in teams or to_team not in teams:
         return None, "Both franchises must be valid."
     if from_team == to_team:
         return None, "Cannot trade with the same franchise."
-    if not give_name or not receive_name:
-        return None, "Both franchises must exchange a player (pure cash transfers are not allowed)."
+    if not give_names or not receive_names:
+        return None, "Pick at least one player on each side (pure cash transfers are not allowed)."
 
     if isinstance(cash_amount, bool) or not isinstance(cash_amount, (int, float)):
         return None, "Invalid cash adjustment amount."
@@ -5398,53 +5427,45 @@ def _validate_trade_offer(gs, from_team, to_team, give_name, receive_name, cash_
     if gs.get('rtm_in_progress'):
         return None, "Cannot execute trade while RTM decision is in progress."
 
-    from_tdata = teams[from_team]
-    to_tdata = teams[to_team]
-    give_idx, give_player = _find_squad_player(from_tdata.get('squad', []), give_name)
-    rec_idx, rec_player = _find_squad_player(to_tdata.get('squad', []), receive_name)
-    if give_player is None:
-        return None, f"{give_name} is not in {from_team}'s current squad."
-    if rec_player is None:
-        return None, f"{receive_name} is not in {to_team}'s current squad."
+    # A franchise that is leading the bid on the player on the block waits for the hammer
+    if gs.get('current_player') and gs.get('current_bidder') in (from_team, to_team):
+        return None, f"{gs.get('current_bidder')} is leading the bid on {gs['current_player'].get('name')}. Wait for the hammer."
 
-    give_norm = _normalize_player_name(give_player['name'])
-    rec_norm = _normalize_player_name(rec_player['name'])
-    if give_norm == rec_norm:
-        return None, "Cannot trade the same player."
+    from_tdata, to_tdata = teams[from_team], teams[to_team]
+    give_idxs, give_players, rec_idxs, rec_players = [], [], [], []
+    for n in give_names:
+        i, pl = _find_squad_player(from_tdata.get('squad', []), n)
+        if pl is None:
+            return None, f"{n} is not in {from_team}'s current squad."
+        give_idxs.append(i); give_players.append(dict(pl))
+    for n in receive_names:
+        i, pl = _find_squad_player(to_tdata.get('squad', []), n)
+        if pl is None:
+            return None, f"{n} is not in {to_team}'s current squad."
+        rec_idxs.append(i); rec_players.append(dict(pl))
 
-    # Reject if either player is currently on the auction block
+    involved = {_normalize_player_name(p['name']) for p in give_players + rec_players}
     cur_p = gs.get('current_player')
-    if cur_p:
-        cur_norm = _normalize_player_name(cur_p.get('name'))
-        if cur_norm in (give_norm, rec_norm):
-            return None, f"{cur_p.get('name')} is currently being auctioned."
+    if cur_p and _normalize_player_name(cur_p.get('name')) in involved:
+        return None, f"{cur_p.get('name')} is currently being auctioned."
 
-    # Reject if either player is already in an unsold-only state (not purchased) or pending trade
     for tr in gs.get('trades', []):
-        if tr.get('trade_id') == ignore_trade_id:
+        if tr.get('trade_id') == ignore_trade_id or tr.get('status') != 'pending':
             continue
-        if tr.get('status') == 'pending':
-            tr_give = _normalize_player_name((tr.get('give_player') or {}).get('name'))
-            tr_rec = _normalize_player_name((tr.get('receive_player') or {}).get('name'))
-            if give_norm in (tr_give, tr_rec):
-                return None, f"{give_player['name']} is already in a pending trade ({tr['trade_id']})."
-            if rec_norm in (tr_give, tr_rec):
-                return None, f"{rec_player['name']} is already in a pending trade ({tr['trade_id']})."
+        used = {_normalize_player_name(x.get('name')) for x in (tr.get('give_players') or []) + (tr.get('receive_players') or [])}
+        clash = involved & used
+        if clash:
+            nm = next(p['name'] for p in give_players + rec_players if _normalize_player_name(p['name']) in clash)
+            return None, f"{nm} is already in a pending trade ({tr['trade_id']})."
 
-    # Prevent duplicate player ownership after swap
-    if _find_squad_player(to_tdata.get('squad', []), give_player['name'])[1] is not None:
-        return None, f"{to_team} already owns {give_player['name']}."
-    if _find_squad_player(from_tdata.get('squad', []), rec_player['name'])[1] is not None:
-        return None, f"{from_team} already owns {rec_player['name']}."
-
-    # Squad size limits
     _, max_squad, max_os = squad_limits()
-    if len(from_tdata.get('squad', [])) > max_squad or len(to_tdata.get('squad', [])) > max_squad:
-        return None, f"Trade would exceed maximum squad size of {max_squad}."
+    from_after = len(from_tdata.get('squad', [])) - len(give_players) + len(rec_players)
+    to_after = len(to_tdata.get('squad', [])) - len(rec_players) + len(give_players)
+    if from_after > max_squad or to_after > max_squad:
+        return None, f"Trade would exceed the maximum squad size of {max_squad}."
 
-    # Overseas limits 
-    give_os = 1 if give_player.get('is_overseas') else 0
-    rec_os = 1 if rec_player.get('is_overseas') else 0
+    give_os = sum(1 for p in give_players if p.get('is_overseas'))
+    rec_os = sum(1 for p in rec_players if p.get('is_overseas'))
     from_os_after = int(from_tdata.get('overseas_count', 0)) - give_os + rec_os
     to_os_after = int(to_tdata.get('overseas_count', 0)) - rec_os + give_os
     if from_os_after > max_os:
@@ -5452,95 +5473,105 @@ def _validate_trade_offer(gs, from_team, to_team, give_name, receive_name, cash_
     if to_os_after > max_os:
         return None, f"{to_team} would exceed the maximum {max_os} overseas players limit."
 
-    # Purse & affordability checks
     from_budget = int(from_tdata.get('budget', 0))
     to_budget = int(to_tdata.get('budget', 0))
     if cash_direction == 'from_to':
-        from_budget_after = from_budget - cash_amount
-        to_budget_after = to_budget + cash_amount
+        from_budget_after, to_budget_after = from_budget - cash_amount, to_budget + cash_amount
     elif cash_direction == 'to_from':
-        from_budget_after = from_budget + cash_amount
-        to_budget_after = to_budget - cash_amount
+        from_budget_after, to_budget_after = from_budget + cash_amount, to_budget - cash_amount
     else:
-        from_budget_after = from_budget
-        to_budget_after = to_budget
-
+        from_budget_after, to_budget_after = from_budget, to_budget
     if from_budget_after < 0:
-        return None, f"{from_team} does not have enough purse ({fmt_cr(from_budget)}) for ₹{cash_amount / 100:.2f} Cr adjustment."
+        return None, f"{from_team} does not have enough purse ({fmt_cr(from_budget)}) for the \u20b9{cash_amount / 100:.2f} Cr cash."
     if to_budget_after < 0:
-        return None, f"{to_team} does not have enough purse ({fmt_cr(to_budget)}) for ₹{cash_amount / 100:.2f} Cr adjustment."
+        return None, f"{to_team} does not have enough purse ({fmt_cr(to_budget)}) for the \u20b9{cash_amount / 100:.2f} Cr cash."
 
     return {
-        "give_idx": give_idx,
-        "rec_idx": rec_idx,
-        "give_player": dict(give_player),
-        "rec_player": dict(rec_player),
-        "cash_amount": cash_amount,
-        "cash_direction": cash_direction,
-        "from_os_after": from_os_after,
-        "to_os_after": to_os_after,
-        "from_budget_after": from_budget_after,
-        "to_budget_after": to_budget_after,
+        "give_idxs": give_idxs, "rec_idxs": rec_idxs,
+        "give_players": give_players, "rec_players": rec_players,
+        "give_player": give_players[0], "rec_player": rec_players[0],
+        "cash_amount": cash_amount, "cash_direction": cash_direction,
+        "from_os_after": from_os_after, "to_os_after": to_os_after,
+        "from_budget_after": from_budget_after, "to_budget_after": to_budget_after,
     }, None
+
+
+def _trade_names(trade, side):
+    key = 'give_players' if side == 'give' else 'receive_players'
+    lst = trade.get(key) or [trade.get('give_player' if side == 'give' else 'receive_player')]
+    return [x['name'] for x in lst if x]
+
 
 def _execute_trade_atomic(gs, trade):
     """Revalidate and atomically swap players + adjust purses; rolls back on any error."""
-    from_team = trade['from_team']
-    to_team = trade['to_team']
+    from_team, to_team = trade['from_team'], trade['to_team']
     details, err = _validate_trade_offer(
-        gs,
-        from_team,
-        to_team,
-        trade['give_player']['name'],
-        trade['receive_player']['name'],
-        trade['cash_amount'],
-        trade['cash_direction'],
-        ignore_trade_id=trade['trade_id'],
-    )
+        gs, from_team, to_team, _trade_names(trade, 'give'), _trade_names(trade, 'receive'),
+        trade['cash_amount'], trade['cash_direction'], ignore_trade_id=trade['trade_id'])
     if err:
         return err
 
     teams = gs['teams']
-    from_tdata = teams[from_team]
-    to_tdata = teams[to_team]
-
-    # Snapshot for atomic rollback on unexpected error
-    snap_from_squad = list(from_tdata['squad'])
-    snap_to_squad = list(to_tdata['squad'])
-    snap_from_budget = from_tdata['budget']
-    snap_to_budget = to_tdata['budget']
-    snap_from_os = from_tdata['overseas_count']
-    snap_to_os = to_tdata['overseas_count']
-    snap_from_tot = from_tdata['total_players']
-    snap_to_tot = to_tdata['total_players']
-
+    from_tdata, to_tdata = teams[from_team], teams[to_team]
+    snap = {k: (list(from_tdata['squad']), list(to_tdata['squad']), from_tdata[k2], to_tdata[k2])
+            for k, k2 in (('b', 'budget'), ('o', 'overseas_count'), ('t', 'total_players'))}
+    snap_from_squad, snap_to_squad = list(from_tdata['squad']), list(to_tdata['squad'])
     try:
-        new_from_squad = list(snap_from_squad)
-        new_to_squad = list(snap_to_squad)
-        given = dict(new_from_squad.pop(details['give_idx']))
-        received = dict(new_to_squad.pop(details['rec_idx']))
-        new_from_squad.append(received)
-        new_to_squad.append(given)
-
-        from_tdata['squad'] = new_from_squad
-        to_tdata['squad'] = new_to_squad
-        from_tdata['budget'] = details['from_budget_after']
-        to_tdata['budget'] = details['to_budget_after']
-        from_tdata['overseas_count'] = details['from_os_after']
-        to_tdata['overseas_count'] = details['to_os_after']
-        from_tdata['total_players'] = len(new_from_squad)
-        to_tdata['total_players'] = len(new_to_squad)
+        give_set = set(details['give_idxs'])
+        rec_set = set(details['rec_idxs'])
+        new_from = [sp for i, sp in enumerate(snap_from_squad) if i not in give_set]
+        new_to = [sp for i, sp in enumerate(snap_to_squad) if i not in rec_set]
+        for sp in details['rec_players']:
+            sp = dict(sp); sp['traded'] = True; sp['traded_from'] = to_team; sp['trade_id'] = trade['trade_id']
+            sp.pop('retained', None)
+            new_from.append(sp)
+        for sp in details['give_players']:
+            sp = dict(sp); sp['traded'] = True; sp['traded_from'] = from_team; sp['trade_id'] = trade['trade_id']
+            sp.pop('retained', None)
+            new_to.append(sp)
+        from_tdata['squad'], to_tdata['squad'] = new_from, new_to
+        from_tdata['budget'], to_tdata['budget'] = details['from_budget_after'], details['to_budget_after']
+        from_tdata['overseas_count'], to_tdata['overseas_count'] = details['from_os_after'], details['to_os_after']
+        from_tdata['total_players'], to_tdata['total_players'] = len(new_from), len(new_to)
     except Exception as e:
-        from_tdata['squad'] = snap_from_squad
-        to_tdata['squad'] = snap_to_squad
-        from_tdata['budget'] = snap_from_budget
-        to_tdata['budget'] = snap_to_budget
-        from_tdata['overseas_count'] = snap_from_os
-        to_tdata['overseas_count'] = snap_to_os
-        from_tdata['total_players'] = snap_from_tot
-        to_tdata['total_players'] = snap_to_tot
+        from_tdata['squad'], to_tdata['squad'] = snap_from_squad, snap_to_squad
+        from_tdata['budget'], to_tdata['budget'] = snap['b'][2], snap['b'][3]
+        from_tdata['overseas_count'], to_tdata['overseas_count'] = snap['o'][2], snap['o'][3]
+        from_tdata['total_players'], to_tdata['total_players'] = snap['t'][2], snap['t'][3]
         return f"Trade execution failed: {e}"
     return None
+
+
+def _trade_player_value(p):
+    """What a franchise thinks a squad player is worth (lakhs)."""
+    paid = int(p.get('price') or 0)
+    try:
+        model = anchor_price({"name": p.get('name', ''), "role": p.get('role', 'Batter'),
+                              "is_capped": bool(p.get('is_capped', True)), "is_overseas": bool(p.get('is_overseas')),
+                              "base_price": int(p.get('base_price') or 20), "stats": p.get('stats') or {},
+                              "age": p.get('age', '27'), "country": p.get('country', 'India'), "set": p.get('set', 'BA3')})
+    except Exception:
+        model = paid
+    return int(0.6 * model + 0.4 * paid) if paid else int(model)
+
+
+def _ai_trade_decision(gs, trade):
+    """An AI owner accepts when the deal makes it better off (value in, plus cash in, beats value out, plus cash out)."""
+    gets = [dict(x) for x in (trade.get('give_players') or [trade.get('give_player')])]
+    gives = [dict(x) for x in (trade.get('receive_players') or [trade.get('receive_player')])]
+    value_in = sum(_trade_player_value(p) for p in gets)
+    value_out = sum(_trade_player_value(p) for p in gives)
+    cash = int(trade.get('cash_amount') or 0)
+    if trade.get('cash_direction') == 'from_to':
+        value_in += cash
+    elif trade.get('cash_direction') == 'to_from':
+        value_out += cash
+    if value_in > value_out * 1.05:
+        return True, "it makes the squad better off"
+    if value_in >= value_out * 0.95 and cash == 0 and len(gets) > len(gives):
+        return True, "it gets more depth for even value"
+    return False, f"it values what it gives ({fmt_cr(value_out)}) above what it would get ({fmt_cr(value_in)})"
+
 
 def _emit_trade_notification(room_id, event_kind, trade, message):
     if not room_id:
@@ -5570,6 +5601,7 @@ def api_get_trades():
                 "total_players": v["total_players"],
                 "squad": v["squad"],
                 "colors": v["colors"],
+                "rtm_left": int((game_state.get('rtm_cards_available') or {}).get(k, 0) or 0),
             } for k, v in game_state['teams'].items()
         }
     })
@@ -5590,14 +5622,15 @@ def api_create_trade():
         return jsonify({"status": "fail", "msg": f"You can only create trade offers for {actor_team}."}), 403
 
     to_team = (data.get('to_team') or '').strip().upper()
-    give_name = (data.get('give_player') or '').strip()
-    receive_name = (data.get('receive_player') or '').strip()
+    give_names = _as_name_list(data.get('give_players') if data.get('give_players') is not None else data.get('give_player'))
+    receive_names = _as_name_list(data.get('receive_players') if data.get('receive_players') is not None else data.get('receive_player'))
     cash_amount = data.get('cash_amount', 0)
     cash_direction = (data.get('cash_direction') or 'none').strip().lower()
 
     import datetime
+    ai_owned = False
     with trade_lock:
-        details, err = _validate_trade_offer(game_state, from_team, to_team, give_name, receive_name, cash_amount, cash_direction)
+        details, err = _validate_trade_offer(game_state, from_team, to_team, give_names, receive_names, cash_amount, cash_direction)
         if err:
             return jsonify({"status": "fail", "msg": err}), 400
 
@@ -5611,6 +5644,8 @@ def api_create_trade():
             "updated_at": now_str,
             "from_team": from_team,
             "to_team": to_team,
+            "give_players": details['give_players'],
+            "receive_players": details['rec_players'],
             "give_player": details['give_player'],
             "receive_player": details['rec_player'],
             "cash_amount": details['cash_amount'],
@@ -5622,7 +5657,31 @@ def api_create_trade():
         }
         game_state.setdefault('trades', []).insert(0, trade)
 
-    msg = f"{from_team} sent a trade offer to {to_team}: {details['give_player']['name']} ↔ {details['rec_player']['name']}"
+        # AI franchises answer straight away
+        ai_owned = (_is_ai_controlled_team(game_state, to_team) if room_id else (to_team != actor_team))
+        ai_msg = None
+        if ai_owned:
+            ok, why = _ai_trade_decision(game_state, trade)
+            if ok:
+                exec_err = _execute_trade_atomic(game_state, trade)
+                if exec_err:
+                    trade['status'] = 'rejected'
+                    ai_msg = f"{to_team} (AI) declined: {exec_err}"
+                else:
+                    trade['status'] = 'accepted'
+                    trade['completed'] = True
+                    trade['post_auction'] = is_auction_completed(game_state)
+                    ai_msg = f"{to_team} (AI) accepted: {', '.join(details['give_players'][i]['name'] for i in range(len(details['give_players'])))} \u21c4 {', '.join(p['name'] for p in details['rec_players'])}"
+            else:
+                trade['status'] = 'rejected'
+                ai_msg = f"{to_team} (AI) declined: {why}."
+            trade['updated_at'] = now_str
+
+    if ai_msg:
+        kind = 'accepted' if trade['status'] == 'accepted' else 'rejected'
+        _emit_trade_notification(room_id, kind, trade, ai_msg)
+        return jsonify({"status": "success" if kind == 'accepted' else "declined", "msg": ai_msg, "trade": trade})
+    msg = f"{from_team} sent a trade offer to {to_team}: {', '.join(p['name'] for p in details['give_players'])} \u21c4 {', '.join(p['name'] for p in details['rec_players'])}"
     _emit_trade_notification(room_id, 'created', trade, msg)
     return jsonify({"status": "success", "msg": msg, "trade": trade})
 
@@ -5669,7 +5728,7 @@ def api_respond_trade():
         trade['completed'] = True
         trade['post_auction'] = is_auction_completed(game_state)
         trade['updated_at'] = now_str
-        msg = f"Trade {trade_id} completed: {trade['from_team']} ({trade['give_player']['name']}) ↔ {trade['to_team']} ({trade['receive_player']['name']})"
+        msg = f"Trade {trade_id} completed: {trade['from_team']} ({', '.join(_trade_names(trade, 'give'))}) ↔ {trade['to_team']} ({', '.join(_trade_names(trade, 'receive'))})"
 
     _emit_trade_notification(room_id, 'accepted', trade, msg)
     return jsonify({"status": "success", "msg": msg, "trade": trade})
