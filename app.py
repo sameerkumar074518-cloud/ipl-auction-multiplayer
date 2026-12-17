@@ -14,6 +14,7 @@ import contextvars
 import logging
 import pandas as pd
 from flask import Flask, render_template, request, jsonify, send_from_directory, Response, g
+import match_sim
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from werkzeug.local import LocalProxy
 from openai import OpenAI
@@ -759,6 +760,7 @@ def build_mega_player_pool():
         except Exception:
             pass
 
+    pool = [p for p in pool if p["name"] not in ("Liam Livingstone", "Mitchell Marsh")]   # retired from the IPL
     return order_pool_by_set(pool)
 
 def classify_rtm_player(player):
@@ -6991,25 +6993,59 @@ def _post_auction_actor():
     return is_host, team, err
 
 
+def _fill_squads():
+    """Top every squad up to 18 with unsold players at base price."""
+    unsold = game_state.get("unsold_players", [])
+    for data in game_state.get("teams", {}).values():
+        for p in sorted(list(unsold), key=lambda p: -(p.get("base_price") or 0)):
+            if len(data["squad"]) >= 18:
+                break
+            if p not in unsold or (p.get("is_overseas") and sum(bool(q.get("is_overseas")) for q in data["squad"]) >= 8):
+                continue
+            unsold.remove(p)
+            price = p.get("base_price") or 30
+            data["squad"].append(dict(p, price=price))
+            data["budget"] = max(0, data.get("budget", 0) - price)
+            data["total_players"] = len(data["squad"])
+            data["overseas_count"] = sum(bool(q.get("is_overseas")) for q in data["squad"])
+
+
+def _sheet_ok(team, sheets):
+    by = {p["name"]: p for p in game_state["teams"][team]["squad"]}
+    for kind, label in (("bat", "Batting first"), ("bowl", "Bowling first")):
+        s = (sheets or {}).get(kind) or {}
+        xi, subs = s.get("xi") or [], s.get("subs") or []
+        names = xi + subs
+        if len(xi) != 11 or len(subs) != 5:
+            return f"{label}: pick 11 players and 5 impact options"
+        if len(set(names)) != 16 or any(n not in by for n in names):
+            return f"{label}: use 16 different players from your squad"
+        if sum(bool(by[n].get("is_overseas")) for n in xi) > 4:
+            return f"{label}: maximum 4 overseas in the XI"
+        if not any(match_sim.keeps(by[n]) for n in xi):
+            return f"{label}: the XI needs a wicketkeeper"
+        if sum(match_sim.bowls(by[n]) for n in xi + subs) < 5:
+            return f"{label}: pick at least 5 bowling options"
+    return ""
+
+
 def _xi_table():
-    """{team: {xi, impact_player, rating, chosen}} for every franchise that can field eleven."""
-    os_limit = get_mode_rules(game_state.get("auction_mode")).get("max_xi_overseas", 4)
-    chosen = game_state.get("post_auction_xi", {})
+    saved = game_state.get("post_auction_xi", {})
     table = {}
     for team, data in game_state.get("teams", {}).items():
-        by_name = {p["name"]: p for p in data.get("squad", [])}
-        entry = chosen.get(team)
-        names = [p.get("name") for p in entry["xi"]] if entry else []
-        if len(names) == 11 and all(n in by_name for n in names):     # still owns everyone (trades can change this)
-            impact = entry.get("impact_player")
-            table[team] = {"xi": names, "impact_player": impact, "rating": entry["rating"], "chosen": True}
-            continue
-        xi = best_xi(data.get("squad", []), os_limit)
-        if len(xi) == 11:
-            bench = sorted((p for p in data["squad"] if p not in xi), key=lambda p: -(p.get("price") or 0))
-            table[team] = {"xi": [p["name"] for p in xi], "impact_player": bench[0]["name"] if bench else None,
-                           "rating": _rate_xi(xi), "chosen": False}
+        squad = data.get("squad", [])
+        chosen = team in saved and not _sheet_ok(team, saved[team])
+        sheets = saved[team] if chosen else {k: match_sim.auto_sheet(squad, k) for k in ("bat", "bowl")}
+        if len(sheets["bat"]["xi"]) == 11 and len(sheets["bowl"]["xi"]) == 11:
+            by = {p["name"]: p for p in squad}
+            table[team] = dict(sheets, chosen=chosen, rating=_rate_xi([by[n] for n in sheets["bat"]["xi"]]))
     return table
+
+
+def _waiting_teams():
+    humans = get_human_teams(game_state) if request.headers.get('X-Room-Id') else {game_state.get("user_team")}
+    table = _xi_table()
+    return sorted(t for t in humans if t in game_state["teams"] and not table.get(t, {}).get("chosen"))
 
 
 @app.route('/api/post_auction/state', methods=['GET'])
@@ -7017,13 +7053,15 @@ def api_post_auction_state():
     _, team, err = _post_auction_actor()
     if err:
         return err
+    if not game_state.get("players_pool") and not game_state.get("current_player"):
+        _fill_squads()
     votes = game_state.get("knockout_votes", {})
     room = bool(request.headers.get('X-Room-Id') or request.args.get('room_id'))
     return jsonify({
         "status": "ok", "team": team, "is_room": room, "is_host": _post_auction_actor()[0],
         "os_limit": get_mode_rules(game_state.get("auction_mode")).get("max_xi_overseas", 4),
         "squad": game_state["teams"].get(team, {}).get("squad", []),
-        "teams": _xi_table(), "bracket": game_state.get("bracket"),
+        "teams": _xi_table(), "waiting": _waiting_teams(), "bracket": game_state.get("bracket"),
         "my_votes": {i: v[team] for i, v in votes.items() if team in v},
         "vote_counts": {i: len(v) for i, v in votes.items()},
     })
@@ -7040,19 +7078,12 @@ def api_post_auction_xi():
         return jsonify({"status": "fail", "msg": "You can only pick your own XI"}), 403
     if team not in game_state.get("teams", {}):
         return jsonify({"status": "fail", "msg": "Unknown team"}), 400
-    xi = data.get("xi") or []
-    impact = data.get("impact_player")
-    if xi and all(isinstance(n, str) for n in xi):          # names: take role and overseas from the real squad
-        by_name = {p["name"]: p for p in game_state["teams"][team]["squad"]}
-        if len(set(xi)) != len(xi) or any(n not in by_name for n in xi):
-            return jsonify({"status": "fail", "msg": "Pick each player once, from your own squad"}), 400
-        if impact and (impact in xi or impact not in by_name):
-            return jsonify({"status": "fail", "msg": "The Impact Player must be a squad player outside the XI"}), 400
-        xi = [by_name[n] for n in xi]
-    res = _rate_xi(xi, impact)
-    if res["valid"] or not request.headers.get('X-Room-Id'):
-        game_state.setdefault("post_auction_xi", {})[team] = {"xi": xi, "impact_player": impact, "rating": res}
-    return jsonify({"status": "ok", "team": team, **res})
+    sheets = {k: data.get(k) for k in ("bat", "bowl")}
+    error = _sheet_ok(team, sheets)
+    if error:
+        return jsonify({"status": "fail", "msg": error}), 400
+    game_state.setdefault("post_auction_xi", {})[team] = sheets
+    return jsonify({"status": "ok", "team": team})
 
 
 def _seed_order(size):
@@ -7101,14 +7132,9 @@ def _decide_match(match, table, scores, votes, method):
     if method == "vote" and tally[a] != tally[b]:
         winner = max(tally, key=tally.get)
         return winner, f"{winner} won the vote {max(tally.values())}-{min(tally.values())}."
-    winner = a if (scores[a], b) >= (scores[b], a) else b
-    loser = b if winner == a else a
-    w, l = table[winner]["rating"]["breakdown"], table[loser]["rating"]["breakdown"]
-    areas = [f"{label} ({w[key]} v {l[key]})" for key, label in
-             (("batting", "batting"), ("bowling", "bowling"), ("balance", "balance")) if w[key] > l[key]]
-    reason = "stronger " + ", ".join(areas) if areas else "a deeper, costlier squad"
-    lead = "Vote level. " if method == "vote" else ""
-    return winner, f"{lead}{winner} beat {loser}: {reason}. Score {scores[winner]} to {scores[loser]}."
+    squads = {t: game_state["teams"][t]["squad"] for t in (a, b)}
+    winner, text = match_sim.play(a, b, squads, table)
+    return winner, ("Vote level. " if method == "vote" else "") + text
 
 
 def play_round(bracket, table, method):
@@ -7163,6 +7189,8 @@ def api_post_auction_knockout():
         return jsonify({"status": "fail", "msg": "Only the host can run the knockout"}), 403
     data = request.get_json(silent=True) or {}
     action, method = data.get("action"), data.get("method", "analysis")
+    if _waiting_teams():
+        return jsonify({"status": "fail", "msg": "Waiting for XI from: " + ", ".join(_waiting_teams())}), 400
     table = _xi_table()
     with retention_lock:
         if action in (None, "draw"):

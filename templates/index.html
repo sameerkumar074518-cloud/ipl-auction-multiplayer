@@ -1799,8 +1799,8 @@ function marqueeSetting() {
   return {enabled: !!(box && box.checked), cap_cr: cap ? Number(cap.value) || 0 : 0};
 }
 (function () {
-  const picked = new Set();
-  let impact = '', state = null, timer = null, loadedSaved = false;
+  const sheets = {bat: {}, bowl: {}};
+  let kind = 'bat', state = null, timer = null, loadedSaved = false;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const say = text => { document.getElementById('xiStatus').textContent = text; };
 
@@ -1815,28 +1815,23 @@ function marqueeSetting() {
   async function refresh() {
     try { state = await api('state'); } catch (e) { say(e.message); return; }
     const mine = state.teams[state.team];
-    if (!loadedSaved && mine && mine.chosen) { mine.xi.forEach(n => picked.add(n)); impact = mine.impact_player || ''; }
+    if (!loadedSaved && mine && mine.chosen) for (const k of ['bat', 'bowl']) { mine[k].xi.forEach(n => sheets[k][n] = 'xi'); mine[k].subs.forEach(n => sheets[k][n] = 'subs'); }
     loadedSaved = true;
     render();
   }
 
   function render() {
     const squad = state.squad;
-    const overseas = squad.filter(p => picked.has(p.name) && p.is_overseas).length;
-    const bench = squad.filter(p => !picked.has(p.name));
-    if (!bench.some(p => p.name === impact)) impact = '';
-    document.getElementById('xiPick').innerHTML = squad.length < 11
-      ? `<p>${esc(state.team)} has ${squad.length} players. You need 11 to pick a side.</p>`
-      : `<p style="font-weight:700;">${esc(state.team)}: ${picked.size}/11 picked, ${overseas}/${state.os_limit} overseas</p>
-         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;">${squad.map((p, i) => `
-           <label style="display:flex;gap:8px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:13px;">
-             <input type="checkbox" data-i="${i}" ${picked.has(p.name) ? 'checked' : ''}>
-             <span>${esc(p.name)}${p.is_overseas ? ' ✈️' : ''}<br><small style="color:var(--text-secondary);">${esc(p.role)}</small></span>
-           </label>`).join('')}</div>
-         <label style="display:block;margin-top:10px;font-size:13px;">Impact Player
-           <select id="xiImpact" class="mp-select"><option value="">None</option>${bench.map(p => `<option ${p.name === impact ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-         </label>
-         <button class="mp-btn" id="xiSave" style="margin-top:10px;">Save XI</button>`;
+    const s = sheets[kind], count = v => squad.filter(p => s[p.name] === v).length;
+    const os = squad.filter(p => s[p.name] === 'xi' && p.is_overseas).length;
+    document.getElementById('xiPick').innerHTML = `
+      <div style="display:flex;gap:8px;margin-bottom:8px;">${['bat', 'bowl'].map(k => `<button class="mp-btn ${k === kind ? '' : 'secondary'}" data-kind="${k}">${k === 'bat' ? 'Batting' : 'Bowling'} first</button>`).join('')}</div>
+      <p style="font-weight:700;">${esc(state.team)}: XI ${count('xi')}/11, impact ${count('subs')}/5, overseas ${os}/4</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;">${squad.map((p, i) => `
+        <label style="border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:13px;">${esc(p.name)}${p.is_overseas ? ' ✈️' : ''} <small>${esc(p.role)}</small>
+          <select class="mp-select" data-i="${i}">${[['', 'Bench'], ['xi', 'Playing XI'], ['subs', 'Impact']].map(([v, t]) => `<option value="${v}" ${(s[p.name] || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</div>
+      <button class="mp-btn" id="xiSave" style="margin-top:10px;">Submit both line-ups</button>
+      ${state.waiting.length ? `<p>Waiting for: ${state.waiting.map(esc).join(', ')}</p>` : '<p>All line-ups are in.</p>'}`;
 
     renderKnockout();
   }
@@ -1848,7 +1843,7 @@ function marqueeSetting() {
     const bracket = state.bracket, voting = state.is_room;
     const elevens = rows.map(([t, v]) => `<details style="border-bottom:1px solid var(--border);padding:6px 0;">
         <summary>${esc(t)}: rating ${v.rating.breakdown.overall}${v.chosen ? '' : ' (auto XI)'}</summary>
-        <p style="font-size:13px;">${v.xi.map(esc).join(', ')}${v.impact_player ? `. Impact: ${esc(v.impact_player)}` : ''}</p>
+        <p style="font-size:13px;">${['bat', 'bowl'].map(k => `<b>${k === 'bat' ? 'Bat' : 'Bowl'} first:</b> ${v[k].xi.map(esc).join(', ')}. Impact: ${v[k].subs.map(esc).join(', ')}`).join('<br>')}</p>
       </details>`).join('');
     const rounds = !bracket ? '' : bracket.rounds.map((matches, r) => {
       const open = r === bracket.rounds.length - 1 && !bracket.champion;
@@ -1882,19 +1877,16 @@ function marqueeSetting() {
   async function act(fn) { try { await fn(); } catch (e) { say(e.message); } }
 
   document.getElementById('xiModal').addEventListener('change', e => {
-    const box = e.target.closest('input[data-i]');
-    if (box) {
-      const name = state.squad[box.dataset.i].name;
-      box.checked ? picked.add(name) : picked.delete(name);
-      render();
-    } else if (e.target.id === 'xiImpact') impact = e.target.value;
+    const box = e.target.closest('select[data-i]');
+    if (box) { sheets[kind][state.squad[box.dataset.i].name] = box.value; box.blur(); render(); }
   });
   document.getElementById('xiModal').addEventListener('click', e => {
     const t = e.target;
-    if (t.id === 'xiSave') act(async () => {
-      const r = await api('xi', {xi: [...picked], impact_player: impact || null});
-      say(r.valid ? `XI saved. Rating ${r.breakdown.overall}. ${r.warnings.join(' ')}` : 'Not saved: ' + r.warnings.join(' '));
-      await refresh();
+    if (t.dataset.kind) { kind = t.dataset.kind; render(); }
+    else if (t.id === 'xiSave') act(async () => {
+      const list = (k, v) => Object.keys(sheets[k]).filter(n => sheets[k][n] === v);
+      await api('xi', {bat: {xi: list('bat', 'xi'), subs: list('bat', 'subs')}, bowl: {xi: list('bowl', 'xi'), subs: list('bowl', 'subs')}});
+      say('Line-ups submitted.'); await refresh();
     });
     else if (t.dataset.vote) act(async () => { await api('vote', {team: t.dataset.vote}); await refresh(); });
     else if (t.dataset.draw) act(async () => { await api('knockout', {action: 'draw'}); say(''); await refresh(); });
@@ -1903,7 +1895,7 @@ function marqueeSetting() {
   });
 
   window.openXI = function () {
-    picked.clear(); impact = ''; loadedSaved = false; say('');
+    sheets.bat = {}; sheets.bowl = {}; loadedSaved = false; say('');
     document.getElementById('xiModal').style.display = 'block';
     refresh();
     // Rooms: pick up other owners' picks, votes and the result. Skip while a control has focus.
