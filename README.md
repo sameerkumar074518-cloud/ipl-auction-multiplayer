@@ -569,23 +569,19 @@ python -m pytest tests/ -v
 ```
 ipl-auction-simulator/
 │
-├── app.py                    # Main Flask + Flask-SocketIO backend (Legacy, Mega, Mini, AI engine)
-├── auction.pdf               # Full player list data of all 574 players registered for IPL AUCTION 2025
-├── auction_parser.py         # PDF parser for IPL auction documents (pdfplumber)
-├── audit_rosters.py          # Audit script for previous_rosters.json vs ipl_auction.csv
-├── ipl_auction.csv           # Full 574-player pool data with stats, roles, countries, base prices
-├── previous_rosters.json     # Previous-season franchise rosters & eligibility metadata for Mini Auction
-├── requirement.txt           # Python dependencies
-├── templates/
-│   └── index.html            # Single-page frontend (Mode selector, Multiplayer lobby, Retention UI, Live Auction)
-├── tests/
-│   ├── test_phase1.py        # Mega Auction backend & legacy regression tests
-│   ├── test_phase2.py        # Mini Auction retention, ownership, purse & pool tests
-│   ├── test_phase3a.py       # Multiplayer room creation, retention sync & host transfer tests
-│   ├── test_phase3b.py       # Live room AI retention, join/disconnect & frontend UI checks
-│   ├── test_phase4a.py       # previous_rosters.json audit & 574-player ID-deduplication tests
-│   └── test_phase5b.py       # Mini Auction retention eligibility rules regression tests
-└── README.md                 # This file
+├── app.py                 # Flask + Flask-SocketIO backend (auction engine, rooms, AI, set order)
+├── match_sim.py           # Knockout match simulation used after the auction
+├── audit_rosters.py       # Audit script: previous_rosters.json vs ipl_auction.csv
+├── ipl_auction.csv        # Real IPL 2025 auction list (players, base prices, real set codes M1, BA1 ...)
+├── previous_rosters.json  # Previous-season franchise rosters (Mini Auction retention)
+├── auction.pdf            # Official list of all 574 players registered for IPL Auction 2025
+├── requirements.txt       # Python dependencies
+├── Procfile               # Gunicorn start command (Render)
+├── data/                  # IPL 2027 shortlist / squads, real prices, legends data + build scripts
+├── templates/             # HTML pages (index, browse, how_to_play, vs_ai, legends_league)
+├── static/                # JS, CSS, icons, sounds, service worker, manifest
+├── tests/                 # pytest suite (run: python -m pytest tests)
+└── README.md              # This file
 ```
 
 ---

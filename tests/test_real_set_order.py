@@ -10,10 +10,33 @@ def _mega():
 def test_marquee_sets_come_first_and_are_big():
     pool = _mega()
     marquee = [p for p in pool if app.MARQUEE_CODE_RE.match(p["set"])]
-    assert len(marquee) >= 24
+    assert len(marquee) == 24                                    # 2 marquee sets of 12
+    assert sorted({p['set'] for p in marquee}) == ['M1', 'M2']   # in exactly 2 sets
+    assert all(sum(1 for p in marquee if p['set'] == m) == 12 for m in ('M1', 'M2'))
     assert all(app.MARQUEE_CODE_RE.match(p["set"]) for p in pool[:len(marquee)])
     first = [p for p in pool if p["set"] == "M1"]
     assert len({app._role_key(p) for p in first}) >= 3          # mixed roles per marquee set
+
+
+def test_every_set_is_real_sized():
+    from collections import Counter
+    c = Counter(p["set"] for p in _mega() if not app.MARQUEE_CODE_RE.match(p["set"]))
+    assert 5 <= min(c.values()) and max(c.values()) <= 9              # real 2025 sets hold 5-9 players
+    nos = {}
+    for p in _mega():
+        nos.setdefault(p["set"], p["set_no"])
+    assert nos["M1"] == 1 and nos["M2"] == 2 and nos["BA1"] == 3
+
+
+def test_real_2025_set_membership_is_kept():
+    by_name, _ = app._real_2025_sets()
+    pool = _mega()
+    on_list = [p for p in pool if app._name_key(p["name"]) in by_name]
+    same = sum(1 for p in on_list if by_name[app._name_key(p["name"])] == p["set"])
+    assert same >= 0.8 * len(on_list)
+    names = {p["name"] for p in pool if p["set"] == "M1"}
+    assert {"Rishabh Pant", "Shreyas Iyer", "Jos Buttler"} <= names
+    assert not any("Starc" in p["name"] for p in pool)                # only players that exist in the files
 
 
 def test_round_by_round_role_order():

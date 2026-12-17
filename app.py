@@ -682,8 +682,9 @@ def _fallback_set_for(role, is_capped):
 SET_ROLE_ORDER = ("BA", "AL", "WK", "FA", "SP")
 SET_CODE_RE = re.compile(r"^(U?)(BA|AL|WK|FA|SP)(\d+)$")
 MARQUEE_CODE_RE = re.compile(r"^M(\d+)$")
-MEGA_MARQUEE_TOTAL = 30      # marquee pool in a mega auction (real 2022 / 2025: 10-12; we run 5 sets of 6)
-MEGA_MARQUEE_SET_SIZE = 6    # players per marquee set (as in the 2025 mega list)
+MEGA_MARQUEE_TOTAL = 24      # marquee pool: 2 sets (M1, M2) of 12 each (real 2025 had 6 each; 12 chosen for this site)
+MEGA_MARQUEE_SET_SIZE = 12   # players per marquee set
+MEGA_SET_MAX_SIZE = 8        # real 2025 list: every capped / uncapped role set holds 5-9 players (mostly 7-8)
 ACCELERATED_MAX_ROUNDS = 2   # real IPL: Accelerated Round 1, then Accelerated Round 2
 
 def _role_key(p):
@@ -718,6 +719,8 @@ def _promote_marquee(pool, total=MEGA_MARQUEE_TOTAL, size=MEGA_MARQUEE_SET_SIZE)
              and int(p.get("base_price") or 0) >= 200 and SET_CODE_RE.match(str(p.get("set") or ""))]
     cands.sort(key=_star_score, reverse=True)
     marquee = existing + cands[:need]
+    if len(marquee) > total:                      # never more than the real 12: keep the biggest names
+        marquee = sorted(marquee, key=_star_score, reverse=True)[:total]
     if not marquee:
         return pool
     nsets = max(1, math.ceil(len(marquee) / size))
@@ -732,7 +735,13 @@ def _promote_marquee(pool, total=MEGA_MARQUEE_TOTAL, size=MEGA_MARQUEE_SET_SIZE)
     for k, b in enumerate(buckets, 1):
         for p in b:
             out.append(dict(p, set=f"M{k}", set_no=min(k, 2), marquee_set=True))   # set_no<=2 keeps marquee AI behaviour
-    out.extend(p for p in pool if id(p) not in chosen)
+    for p in pool:
+        if id(p) in chosen:
+            continue
+        if MARQUEE_CODE_RE.match(str(p.get("set") or "")):      # old marquee tag but not in the final 12
+            fb, fb_no = _fallback_set_for(_role_key(p), bool(p.get("is_capped")))
+            p = dict(p, set=fb, set_no=fb_no)
+        out.append(p)
     return out
 
 def _mega_set_key(p):
@@ -745,13 +754,173 @@ def _mega_set_key(p):
         return (1, int(m.group(3)), SET_ROLE_ORDER.index(m.group(2)) + (5 if m.group(1) else 0))
     return (2, int(p.get("set_no", 0) or 0), 0)
 
+def _resequence_real_sets(pool):
+    """Re-cut every non-marquee player into real-sized auction sets (like the 2025 list).
+
+    The raw pool keeps each player's old 2025 set code, which gives lopsided sets
+    (e.g. 60+ players in one uncapped set, 1-2 in later ones). Here each group
+    (capped / uncapped x BA, AL, WK, FA, SP) is sorted best-first (base price, then star score)
+    and split into evenly sized sets of at most MEGA_SET_MAX_SIZE: BA1, BA2, ... / UBA1, UBA2, ...
+    set_no follows the real running order (M1=1, M2=2, BA1=3, AL1=4, ...)."""
+    import math as _m
+    marquee = [p for p in pool if MARQUEE_CODE_RE.match(str(p.get("set") or ""))]
+    rest = [p for p in pool if not MARQUEE_CODE_RE.match(str(p.get("set") or ""))]
+    groups = {}
+    for p in rest:
+        key = (bool(p.get("is_capped")), _role_key(p))
+        groups.setdefault(key, []).append(p)
+    out, codes = [], {}
+    for (capped, role), grp in groups.items():
+        grp.sort(key=lambda x: (-int(x.get("base_price") or 0), -_star_score(x), str(x.get("name"))))
+        n_sets = max(1, _m.ceil(len(grp) / MEGA_SET_MAX_SIZE))
+        base, extra = divmod(len(grp), n_sets)
+        i = 0
+        for k in range(1, n_sets + 1):
+            size = base + (1 if k <= extra else 0)
+            code = f"{'' if capped else 'U'}{role}{k}"
+            for p in grp[i:i + size]:
+                out.append(dict(p, set=code))
+            codes[code] = None
+            i += size
+    ranked = sorted(codes, key=lambda c: _mega_set_key({"set": c}))
+    first_no = (max([p.get("set_no", 0) for p in marquee]) if marquee else 0) + 1
+    set_no = {c: first_no + r for r, c in enumerate(ranked)}
+    out = [dict(p, set_no=set_no[p["set"]]) for p in out]
+    return marquee + out
+
+
+_REAL_2025_CACHE = {}
+
+def _real_2025_sets():
+    """Real IPL 2025 mega-auction list from ipl_auction.csv -> ({name_key: set_code}, {set_code: real_size})."""
+    if "v" in _REAL_2025_CACHE:
+        return _REAL_2025_CACHE["v"]
+    import csv as _csv
+    by_name, sizes = {}, {}
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ipl_auction.csv")
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            for r in _csv.DictReader(f):
+                code = str(r.get("2025 Set") or "").strip()
+                nm = f"{r.get('First Name', '')} {r.get('Surname', '')}".strip()
+                if code and nm:
+                    by_name[_name_key(nm)] = code
+                    sizes[code] = sizes.get(code, 0) + 1
+    except Exception:
+        by_name, sizes = {}, {}
+    _REAL_2025_CACHE["v"] = (by_name, sizes)
+    return by_name, sizes
+
+def _apply_real_2025_sets(pool):
+    """Mega pool with the real 2025 set structure.
+    - Players who were on the real 2025 list keep their real set (M1, M2, BA1, AL1 ... USP5, UAL15).
+    - Marquee (M1, M2) = the real 2025 marquee names found in the pool, then the biggest remaining stars,
+      12 players in each set. Players missing from the files are never added.
+    - Every other set is topped up with the remaining (new) players to its real 2025 size, best first;
+      leftovers form extra sets of 7-8 in the same style (e.g. BA6, UFA11).
+    set_no follows the real running order (M1=1, M2=2, BA1=3, AL1=4, ...)."""
+    import math as _m
+    by_name, sizes = _real_2025_sets()
+    if not sizes:
+        return _resequence_real_sets(_promote_marquee(list(pool)))
+    real_code = {id(p): by_name.get(_name_key(p["name"])) for p in pool}
+    marquee = {"M1": [], "M2": []}
+    members, newcomers = {}, []
+    for p in pool:
+        code = real_code[id(p)]
+        if code in marquee:
+            marquee[code].append(p)
+        elif code and SET_CODE_RE.match(code):
+            members.setdefault(code, []).append(p)
+        else:
+            newcomers.append(p)
+    newcomers.sort(key=lambda x: (-int(x.get("base_price") or 0), -_star_score(x), str(x.get("name"))))
+    # marquee: real marquee names present in the pool first, then the biggest remaining stars (capped, base >= 2 Cr),
+    # so M1 and M2 each hold MEGA_MARQUEE_SET_SIZE players. Nobody is added who is not in the player files.
+    want = 2 * MEGA_MARQUEE_SET_SIZE
+    chosen = {id(p) for code in marquee for p in marquee[code]}
+    star_pool = [p for g in members.values() for p in g] + newcomers
+    cands = sorted((p for p in star_pool if id(p) not in chosen and p.get("is_capped") is True
+                    and int(p.get("base_price") or 0) >= 200), key=_star_score, reverse=True)
+    for p in cands[:max(0, want - len(chosen))]:
+        chosen.add(id(p))
+        (marquee["M1"] if len(marquee["M1"]) <= len(marquee["M2"]) else marquee["M2"]).append(p)
+    newcomers = [p for p in newcomers if id(p) not in chosen]
+    members = {c: [p for p in g if id(p) not in chosen] for c, g in members.items()}
+    out = []
+    for k, code in enumerate(("M1", "M2"), 1):
+        for p in marquee[code]:
+            out.append(dict(p, set=code, set_no=k, marquee_set=True))
+    # fill real sets to their real size with the best remaining players of the same group
+    group_new = {}
+    for p in newcomers:
+        group_new.setdefault((not p.get("is_capped"), _role_key(p)), []).append(p)
+    group_codes = {}
+    for code in sizes:
+        m = SET_CODE_RE.match(code)
+        if m:
+            group_codes.setdefault((bool(m.group(1)), m.group(2)), []).append(int(m.group(3)))
+    final = {}
+    for key in set(group_codes) | set(group_new):
+        u, role = key
+        pend = group_new.get(key, [])
+        last = 0
+        for k in sorted(group_codes.get(key, [])):
+            code = f"{'U' if u else ''}{role}{k}"
+            grp = list(members.get(code, []))
+            while len(grp) < sizes.get(code, 0) and pend:
+                grp.append(pend.pop(0))
+            final[code] = grp
+            last = k
+        if pend:                                         # more players than real sets -> extra sets, same style
+            n_sets = max(1, _m.ceil(len(pend) / MEGA_SET_MAX_SIZE))
+            base, extra = divmod(len(pend), n_sets)
+            i = 0
+            for j in range(1, n_sets + 1):
+                sz = base + (1 if j <= extra else 0)
+                final[f"{'U' if u else ''}{role}{last + j}"] = pend[i:i + sz]
+                i += sz
+    # a role may run out of players: merge tiny tail sets (<5) into a neighbour so no set is 1-3 players
+    by_group = {}
+    for c, g in final.items():
+        m = SET_CODE_RE.match(c)
+        if g and m:
+            by_group.setdefault((m.group(1), m.group(2)), []).append((int(m.group(3)), g))
+    final = {}
+    for (u, role), lst in by_group.items():
+        merged, cur = [], None
+        for _, g in sorted(lst, key=lambda t: t[0]):
+            if cur is None:
+                cur = list(g)
+            elif (len(cur) < 5 or len(g) < 5) and len(cur) + len(g) <= 9:
+                cur += g
+            else:
+                merged.append(cur)
+                cur = list(g)
+        if cur:
+            merged.append(cur)
+        if len(merged) > 1 and len(merged[-1]) < 5:       # last set of a role too thin: even it out with the one before
+            need = min(5 - len(merged[-1]), len(merged[-2]) - 5)
+            if need > 0:
+                merged[-1] = merged[-2][-need:] + merged[-1]
+                merged[-2] = merged[-2][:-need]
+        for j, g in enumerate(merged, 1):
+            final[f"{u}{role}{j}"] = g
+    ranked = sorted((c for c in final if final[c]), key=lambda c: _mega_set_key({"set": c}))
+    no = {c: 3 + r for r, c in enumerate(ranked)}
+    for c in ranked:
+        for p in final[c]:
+            out.append(dict(p, set=c, set_no=no[c]))
+    return out
+
+
 def order_pool_by_set(pool, mega=False):
     """Auction order. Players are grouped by set and shuffled within a set.
     mega=True -> real mega order (marquee sets first, then round-by-round role sets).
     mega=False -> grouped by set_no ascending (mini / legends / 2027 shortlist)."""
     from collections import defaultdict
     if mega:
-        pool = _promote_marquee(list(pool))
+        pool = _apply_real_2025_sets(list(pool))
         key_fn = _mega_set_key
     else:
         key_fn = lambda p: (p.get("set_no", 0),)
@@ -859,7 +1028,12 @@ def _name_key(name):
     return {"mitchsantner": "mitchellsantner", "vikalptiwary": "vikalptiwari", "abishekporel": "abhishekporel",
             "mohdsiraj": "mohammedsiraj", "mohammadsiraj": "mohammedsiraj", "lungisaningidi": "lungingidi",
             "auqibdar": "auqibnabi", "sdnvprasad": "sdvnprasad", "yudhvirsingh": "yudhvirsinghcharak",
-            "balipaudiyeswanth": "bailapudiyeswanth", "aryamansingh": "aryamansinghdhaliwal", "vyshakvijaykumar": "vijaykumarvyshak", "harnoorpannu": "harnoorsingh"}.get(key, key)
+            "balipaudiyeswanth": "bailapudiyeswanth", "aryamansingh": "aryamansinghdhaliwal", "vyshakvijaykumar": "vijaykumarvyshak", "harnoorpannu": "harnoorsingh",
+            # same player, spelled differently in the 2025 list (keeps their real 2025 set)
+            "mohammadshami": "mohammedshami", "vaibhavsuryavanshi": "vaibhavsooryavanshi", "shahbazahamad": "shahbazahmed",
+            "pravindubey": "praveendubey", "hritikshokeen": "hrithikshokeen", "rohankunnummal": "rohankunnumal",
+            "williamorourke": "willorourke", "williamsutherland": "willsutherland", "rsaikishore": "saikishore",
+            "manvanthkumarl": "manvanthkumar"}.get(key, key)
 
 
 def build_mega_player_pool():
