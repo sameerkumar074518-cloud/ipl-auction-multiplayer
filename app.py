@@ -7716,92 +7716,138 @@ def sync_room_after_request(response):
                     logging.getLogger(__name__).warning("rtm announcement failed: %s", _e)
     return response
 
+
 @socketio.on('connect')
 def on_connect():
     ensure_timer_thread()
+
 
 @socketio.on('list_public_rooms')
 def on_list_public_rooms():
     with rooms_lock:
         _prune_disconnected_locked()
         public_list = []
+
         for r in rooms.values():
             if not r.get('is_public') or is_auction_completed(r['game_state']):
                 continue
-            available_teams = [t for t in r['game_state']['teams'] if _team_joinable_by_new_player(r, t)]
-            open_seats = [{"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
-                          for p in r['participants'].values()
-                          if p.get('team') and _seat_phase(r, p) == 'ai']
-            held_seats = [{"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
-                          for p in r['participants'].values()
-                          if p.get('team') and _seat_phase(r, p) == 'hold']
+
+            available_teams = [
+                t for t in r['game_state']['teams']
+                if _team_joinable_by_new_player(r, t)
+            ]
+
+            open_seats = [
+                {"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
+                for p in r['participants'].values()
+                if p.get('team') and _seat_phase(r, p) == 'ai'
+            ]
+
+            held_seats = [
+                {"team": p['team'], "seconds_left": _seat_seconds_left(r, p)}
+                for p in r['participants'].values()
+                if p.get('team') and _seat_phase(r, p) == 'hold'
+            ]
+
             public_list.append({
                 "room_id": r['id'],
                 "room_name": r['name'],
                 "has_password": bool(r.get('password_hash')),
-                "participants_count": len([p for p in r['participants'].values() if p.get('connected', True)]),
+                "participants_count": len([
+                    p for p in r['participants'].values()
+                    if p.get('connected', True)
+                ]),
                 "available_teams": available_teams,
                 "available_count": len(available_teams),
                 "open_seats": open_seats,
                 "held_seats": held_seats,
                 "auction_started": r['game_state'].get('auction_started', False),
-                "host_name": r['participants'].get(r['host_sid'], {}).get('name', 'Host')
+                "host_name": r['participants'].get(
+                    r['host_sid'], {}
+                ).get('name', 'Host')
             })
+
     emit('public_rooms_list', {"rooms": public_list})
+
 
 REACTION_EMOJIS = ('🔥', '😂', '👏', '😱', '💰', '🏏', '😭', '🤝')
 REACTION_MIN_INTERVAL = 0.35
 
+
 def _room_password_ok(room, supplied):
     """True when the room has no password, or the supplied one matches."""
     h = room.get('password_hash')
+
     if not h:
         return True
+
     from werkzeug.security import check_password_hash
     return check_password_hash(h, (supplied or '').strip()[:32])
+
 
 @socketio.on('create_room')
 def on_create_room(data):
     ensure_timer_thread()
     data = data or {}
+
     display_name = (data.get('name') or 'Host').strip()[:24]
     room_name = (data.get('room_name') or f"{display_name}'s Auction").strip()[:36]
     is_public = bool(data.get('is_public', False))
     custom_id = (data.get('room_id') or '').strip().upper()[:12]
     team = data.get('team')
+
     raw_mode = data.get('mode')
-    mode = raw_mode.strip().lower() if isinstance(raw_mode, str) and raw_mode.strip() else 'legacy'
+    mode = (
+        raw_mode.strip().lower()
+        if isinstance(raw_mode, str) and raw_mode.strip()
+        else 'legacy'
+    )
+
     if mode not in AUCTION_MODES:
         emit('room_error', {"msg": f"Invalid auction mode: {mode}"})
         return
+
     bid_timer = normalize_timer_choice(data.get('bid_timer_seconds', 10))
     room_password = (data.get('password') or '').strip()[:32]
 
     with rooms_lock:
-        room_id = custom_id if (custom_id and custom_id not in rooms) else generate_room_id()
+        room_id = (
+            custom_id
+            if (custom_id and custom_id not in rooms)
+            else generate_room_id()
+        )
+
         gs = create_fresh_game_state(mode)
         gs['_is_multiplayer_room'] = True
-        if mode in ('mega', 'mega_retain'):
-    try:
-        rtm_limit = int(data.get('rtm_limit', 4))
-    except (TypeError, ValueError):
+
         rtm_limit = 4
 
-    rtm_limit = max(2, min(4, rtm_limit))
-    gs['rtm_max_cards'] = rtm_limit
+        if mode in ('mega', 'mega_retain'):
+            try:
+                rtm_limit = int(data.get('rtm_limit', 4))
+            except (TypeError, ValueError):
+                rtm_limit = 4
 
-    if mode == 'mega':
-        gs['rtm_cards_available'] = {
-            t: rtm_limit for t in gs['teams']
-        }
+            rtm_limit = max(2, min(4, rtm_limit))
+            gs['rtm_max_cards'] = rtm_limit
+
+        if mode == 'mega':
+            gs['rtm_cards_available'] = {
+                t: rtm_limit for t in gs['teams']
+            }
+
         gs['bid_timer_seconds'] = bid_timer
         gs['marquee_rules'] = parse_marquee(data.get('marquee'))
+
         if team:
             gs['user_team'] = team
             gs['_human_teams'].add(team)
+
         if mode in RETENTION_MODES:
             run_ai_retention(gs)
+
         host_token = secrets.token_urlsafe(24)
+
         rooms[room_id] = {
             "id": room_id,
             "name": room_name,
@@ -7826,41 +7872,63 @@ def on_create_room(data):
             "created_at": time.time(),
             "chat": [],
         }
+
         if room_password:
             from werkzeug.security import generate_password_hash
             rooms[room_id]["password_hash"] = generate_password_hash(room_password)
+
         sid_to_room[request.sid] = room_id
         payload = serialize_room_state(rooms[room_id])
 
     join_room(room_id)
     emit('room_joined', {**payload, "participant_token": host_token})
 
+
 def _reclaim_participant_locked(room, room_id, old_sid, new_sid):
     """Move an existing participant seat to a new Socket.IO sid without resetting auction state."""
     old = room['participants'].pop(old_sid)
     sid_to_room.pop(old_sid, None)
+
     old.update({"sid": new_sid, "connected": True})
     old.pop('disconnected_at', None)
     room['participants'][new_sid] = old
+
     is_orig_host = (
         room.get('original_host_token')
         and old.get('participant_token') == room.get('original_host_token')
     )
+
     if room['host_sid'] == old_sid or is_orig_host:
         room['host_sid'] = new_sid
+
         for s, p in room['participants'].items():
             p['is_host'] = (s == new_sid)
+
         team = old.get('team')
         if team and team in room['game_state']['teams']:
             room['game_state']['user_team'] = team
+
     if old.get('team'):
         room['game_state']['_human_teams'].add(old['team'])
-        room['game_state'].setdefault('_disconnected_ai_teams', set()).discard(old['team'])
-        room['game_state'].setdefault('_held_teams', set()).discard(old['team'])
-        _sync_mini_retention_ownership(room['game_state'], newly_human_team=old['team'])
+
+        room['game_state'].setdefault(
+            '_disconnected_ai_teams', set()
+        ).discard(old['team'])
+
+        room['game_state'].setdefault(
+            '_held_teams', set()
+        ).discard(old['team'])
+
+        _sync_mini_retention_ownership(
+            room['game_state'],
+            newly_human_team=old['team']
+        )
+
     sid_to_room[new_sid] = room_id
     _ensure_host_locked(room)
+
     return old
+
 
 @socketio.on('join_room_event')
 def on_join_room(data):
