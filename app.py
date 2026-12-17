@@ -1119,7 +1119,8 @@ def rtm_allowed(gs, team, player):
             return False
     used_c = gs.get("rtm_used_capped", {}).get(team, 0)
     used_u = gs.get("rtm_used_uncapped", {}).get(team, 0)
-    if used_c + used_u >= MEGA_RTM_CARDS:
+    rtm_limit = max(0, min(MEGA_RTM_CARDS, int(gs.get("rtm_max_cards", MEGA_RTM_CARDS) or 0)))
+    if used_c + used_u >= rtm_limit:
         return False
     return used_c < MEGA_RTM_MAX_CAPPED if cat == "capped" else used_u < MEGA_RTM_MAX_UNCAPPED
 
@@ -7274,6 +7275,14 @@ def api_quick_match():
             return jsonify({"status": "joined", "room_id": rid, "auto_start_at": room.get('auto_start_at')})
         rid = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
         gs = create_fresh_game_state(mode)
+        if mode == 'mega':
+            try:
+                rtm_limit = int(data.get('rtm_limit', 4))
+            except (TypeError, ValueError):
+                rtm_limit = 4
+            rtm_limit = max(2, min(4, rtm_limit))
+            gs['rtm_max_cards'] = rtm_limit
+            gs['rtm_cards_available'] = {t: rtm_limit for t in gs['teams']}
         gs['_is_multiplayer_room'] = True
         rooms[rid] = {
             "id": rid,

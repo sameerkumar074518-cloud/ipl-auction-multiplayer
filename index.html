@@ -6275,11 +6275,27 @@ init();
           <option value="mini">Mini Auction (Retention + 0 RTM)</option>
           <option value="legends">Legends League (15 teams)</option>
         </select>
+        <select id="mp-rtm-limit" class="mp-select" style="min-width:150px;display:none;" title="Maximum RTM cards each team can use">
+          <option value="2">🎯 RTM Limit: 2</option>
+          <option value="3">🎯 RTM Limit: 3</option>
+          <option value="4" selected>🎯 RTM Limit: 4</option>
+        </select>
         <select id="mp-timer-select" class="mp-select" style="min-width:150px;">
           <option value="10">⏱️ 10 Seconds / Bid</option>
           <option value="5">⏱️ 5 Seconds / Bid</option>
         </select>
       </div>
+      <script>
+        (function() {
+          const modeSelect = document.getElementById('mp-mode-select');
+          const rtmSelect = document.getElementById('mp-rtm-limit');
+          if (modeSelect && rtmSelect) {
+            const updateRtmVisibility = () => { rtmSelect.style.display = modeSelect.value === 'mega' ? '' : 'none'; };
+            modeSelect.addEventListener('change', updateRtmVisibility);
+            updateRtmVisibility();
+          }
+        })();
+      </script>
       <div class="mp-row">
         <button class="mp-btn" onclick="createMpRoom(false)">🔒 Create Private Room</button>
         <button class="mp-btn secondary" onclick="createMpRoom(true)">🌍 Create Public Room</button>
@@ -6498,6 +6514,7 @@ init();
       team: info.team,
       is_public: isPublic,
       mode: mode,
+      rtm_limit: mode === 'mega' ? parseInt((document.getElementById('mp-rtm-limit') || {}).value || '4', 10) : undefined,
       bid_timer_seconds: bidTimer,
       room_name: document.getElementById('mp-room-name').value.trim(),
       room_id: document.getElementById('mp-custom-id').value.trim(),
