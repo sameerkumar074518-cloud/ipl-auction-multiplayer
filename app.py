@@ -671,19 +671,110 @@ def _fallback_set_for(role, is_capped):
         return {"BA": ("BA1", 3), "AL": ("AL1", 4), "WK": ("WK1", 5), "FA": ("FA1", 6)}[key]
     return {"BA": ("UBA1", 8), "AL": ("UAL1", 9), "WK": ("UWK1", 10), "FA": ("UFA1", 11)}[key]
 
-def order_pool_by_set(pool):
-    """Single ordering used by BOTH mega and mini: players grouped by set_no (ascending),
-    shuffled within each set. Roster players are mixed into their proper sets, not a block."""
+# ---------------------------------------------------------------------------
+# Real IPL auction set structure
+#   Round 0 : Marquee sets (M1, M2, ... six stars each, mixed roles)
+#   Round n : capped  BA -> AL -> WK -> FA -> SP   (BA1, AL1, WK1, FA1, SP1)
+#             uncapped UBA -> UAL -> UWK -> UFA -> USP
+#   then n+1 ... exactly like the 2025 mega list (BA2, AL2, ... UBA2 ...)
+#   Finally : Accelerated Round 1 and Round 2 for players left unsold.
+# ---------------------------------------------------------------------------
+SET_ROLE_ORDER = ("BA", "AL", "WK", "FA", "SP")
+SET_CODE_RE = re.compile(r"^(U?)(BA|AL|WK|FA|SP)(\d+)$")
+MARQUEE_CODE_RE = re.compile(r"^M(\d+)$")
+MEGA_MARQUEE_TOTAL = 30      # marquee pool in a mega auction (real 2022 / 2025: 10-12; we run 5 sets of 6)
+MEGA_MARQUEE_SET_SIZE = 6    # players per marquee set (as in the 2025 mega list)
+ACCELERATED_MAX_ROUNDS = 2   # real IPL: Accelerated Round 1, then Accelerated Round 2
+
+def _role_key(p):
+    r = str(p.get("role") or "").lower()
+    if "wk" in r or "keeper" in r:
+        return "WK"
+    if "all" in r:
+        return "AL"
+    if "bat" in r:
+        return "BA"
+    bs = str(p.get("bowl_style") or "").lower()
+    if any(w in bs for w in ("spin", "break", "orthodox", "chinaman", "googly")):
+        return "SP"
+    return "FA"
+
+def _star_score(p):
+    """Marquee ranking from existing data only: real IPL matches + last auction price."""
+    m = (p.get("stats") or {}).get("ipl_matches")
+    matches = m if isinstance(m, (int, float)) and m not in (15, 2) else 0   # 15 / 2 are placeholders
+    try:
+        price = real_prices().get(_price_key(p["name"]), 0)
+    except Exception:
+        price = 0
+    return matches * 0.5 + price / 25.0
+
+def _promote_marquee(pool, total=MEGA_MARQUEE_TOTAL, size=MEGA_MARQUEE_SET_SIZE):
+    """Return a new pool where the biggest names sit in Marquee sets M1..Mn (mixed roles per set)."""
+    existing = [p for p in pool if MARQUEE_CODE_RE.match(str(p.get("set") or ""))]
+    ids = {id(p) for p in existing}
+    need = max(0, total - len(existing))
+    cands = [p for p in pool if id(p) not in ids and p.get("is_capped") is True
+             and int(p.get("base_price") or 0) >= 200 and SET_CODE_RE.match(str(p.get("set") or ""))]
+    cands.sort(key=_star_score, reverse=True)
+    marquee = existing + cands[:need]
+    if not marquee:
+        return pool
+    nsets = max(1, math.ceil(len(marquee) / size))
+    buckets = [[] for _ in range(nsets)]
+    i = 0
+    for role in ("BA", "AL", "WK", "FA", "SP"):          # deal role by role so every set is a mix
+        for p in sorted((x for x in marquee if _role_key(x) == role), key=_star_score, reverse=True):
+            buckets[i % nsets].append(p)
+            i += 1
+    chosen = {id(p) for p in marquee}
+    out = []
+    for k, b in enumerate(buckets, 1):
+        for p in b:
+            out.append(dict(p, set=f"M{k}", set_no=min(k, 2), marquee_set=True))   # set_no<=2 keeps marquee AI behaviour
+    out.extend(p for p in pool if id(p) not in chosen)
+    return out
+
+def _mega_set_key(p):
+    code = str(p.get("set") or "")
+    mq = MARQUEE_CODE_RE.match(code)
+    if mq:
+        return (0, int(mq.group(1)), 0)
+    m = SET_CODE_RE.match(code)
+    if m:
+        return (1, int(m.group(3)), SET_ROLE_ORDER.index(m.group(2)) + (5 if m.group(1) else 0))
+    return (2, int(p.get("set_no", 0) or 0), 0)
+
+def order_pool_by_set(pool, mega=False):
+    """Auction order. Players are grouped by set and shuffled within a set.
+    mega=True -> real mega order (marquee sets first, then round-by-round role sets).
+    mega=False -> grouped by set_no ascending (mini / legends / 2027 shortlist)."""
     from collections import defaultdict
+    if mega:
+        pool = _promote_marquee(list(pool))
+        key_fn = _mega_set_key
+    else:
+        key_fn = lambda p: (p.get("set_no", 0),)
     groups = defaultdict(list)
     for p in pool:
-        groups[p.get("set_no", 0)].append(p)
+        groups[key_fn(p)].append(p)
     ordered = []
-    for sno in sorted(groups.keys()):
-        grp = groups[sno]
+    for k in sorted(groups.keys()):
+        grp = groups[k]
         random.shuffle(grp)
         ordered.extend(grp)
     return ordered
+
+def build_accelerated_queue(unsold, round_no=1):
+    """Order the first accelerated round: role by role (BA, AL, WK, FA, SP), best base price first."""
+    def code_role(p):
+        m = SET_CODE_RE.match(str(p.get("orig_set") or p.get("set") or ""))
+        return m.group(2) if m else _role_key(p)
+    items = [dict(p, orig_set=p.get("orig_set") or p.get("set"), set=f"Accelerated {round_no}",
+                  set_no=1000 + round_no, _accel_pass=round_no) for p in unsold]
+    random.shuffle(items)
+    items.sort(key=lambda p: (SET_ROLE_ORDER.index(code_role(p)), -int(p.get("base_price") or 0)))
+    return items
 
 def _old_player_pool():
     """Full eligible pool for Mega: every CSV player (no retained-name filter) +
@@ -800,7 +891,7 @@ def build_mega_player_pool():
                       is_overseas=p["is_overseas"], is_capped=bool(capped),
                       stats=dict(known.get("stats") or {"ipl_matches": 0, "prev_teams": ""}, last_team=p["team"]))
         pool.append(player)
-    return order_pool_by_set(pool)
+    return order_pool_by_set(pool, mega=True)
 
 
 def current_only(pool):
@@ -1371,7 +1462,7 @@ def start_mega_retain_auction(gs):
                          "is_overseas": p["is_overseas"], "is_capped": p["is_capped"], "bat_style": "RHB",
                          "bowl_style": "", "age": "",
                          "stats": {"ipl_matches": 0, "prev_teams": team, "last_team": team}})
-    gs["players_pool"] = order_pool_by_set(pool)
+    gs["players_pool"] = order_pool_by_set(pool, mega=True)
     gs["rtm_cards_available"], gs["rtm_used_capped"], gs["rtm_used_uncapped"] = {}, {}, {}
     for team, roster in gs["retention"]["rosters"].items():
         names = set(selections.get(team, []))
@@ -3657,6 +3748,11 @@ def start_player():
     game_state['last_result'] = None
     game_state['_passed_teams'] = set()
     if not game_state['players_pool']:
+        # Main sets are done -> Accelerated Round 1 (all main-phase unsold, ordered BA/AL/WK/FA/SP)
+        _raw = [p for p in game_state['additional_set'] if not p.get('_accel_pass')]
+        if _raw and game_state.get('auction_mode') != 'legends':
+            _rest = [p for p in game_state['additional_set'] if p.get('_accel_pass')]
+            game_state['additional_set'] = build_accelerated_queue(_raw, 1) + _rest
         # Try additional set (unsold players)
         if game_state['additional_set']:
             player = game_state['additional_set'].pop(0)
@@ -3936,12 +4032,23 @@ def _finalize_core():
         msg    = f"SOLD to {winner} for {fmt_cr(price)}"
         status = "sold"
     else:
-        # UNSOLD - Move to additional set (will come back at the end)
+        # UNSOLD - real IPL flow: unsold players return in Accelerated Round 1, then Accelerated Round 2.
         game_state['total_unsold'] += 1
         game_state['unsold_players'].append(player)
-        # Legends: one second chance only, so the auction can finish.
-        if game_state.get('auction_mode') != 'legends' or not player.get('_reoffered'):
-            game_state['additional_set'].append(dict(player, _reoffered=True) if game_state.get('auction_mode') == 'legends' else player)
+        if game_state.get('auction_mode') == 'legends':
+            # Legends: one second chance only, so the auction can finish.
+            if not player.get('_reoffered'):
+                game_state['additional_set'].append(dict(player, _reoffered=True))
+        else:
+            _ap = int(player.get('_accel_pass') or 0)
+            if _ap == 0:
+                # Main-phase unsold wait here; start_player turns them into Accelerated Round 1.
+                game_state['additional_set'].append(player)
+            elif _ap < ACCELERATED_MAX_ROUNDS:
+                # Round-1 unsold queue behind the remaining accelerated players -> they form Round 2.
+                _next = dict(player, set=f"Accelerated {_ap + 1}", set_no=1000 + _ap + 1, _accel_pass=_ap + 1,
+                             orig_set=player.get('orig_set') or player.get('set'))
+                game_state['additional_set'].append(_next)
         msg    = "UNSOLD"
         status = "unsold"
     
@@ -4804,6 +4911,7 @@ def _reset_game_impl():
     game_state['ai_valuations']      = {}
     game_state['sold_history']       = []
     game_state['unsold_players']     = []
+    game_state['additional_set']     = []
     if not game_state.get('_is_multiplayer_room'):
         game_state['user_team']      = "RCB"
     game_state['user_passed']        = False
@@ -5076,11 +5184,12 @@ def get_sets_data():
     
     # Add unsold players in additional set (will come back later)
     if game_state.get('additional_set'):
-        all_set_names.add('Additional')
         for player in game_state.get('additional_set', []):
+            _bucket = player.get('set', 'Additional') if player.get('_accel_pass') else 'Additional'
+            all_set_names.add(_bucket)
             if player['name'] not in processed_names:
                 processed_names.add(player['name'])
-                sets_data['Additional'].append({
+                sets_data[_bucket].append({
                     'name': player['name'],
                     'role': player['role'],
                     'country': player['country'],
@@ -6472,6 +6581,46 @@ def broadcast_room_state(room_id):
         payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
 
+def _lakh_to_cr_text(text):
+    """'...raised to ₹450L...' -> '...raised to ₹4.50 Cr...' (server RTM messages use lakhs)."""
+    return re.sub(r"₹\s?(\d+(?:\.\d+)?)\s?L\b", lambda m: f"₹{float(m.group(1)) / 100:.2f} Cr", text or "")
+
+def emit_rtm_announcement(room_id, data):
+    """Tell EVERY player in the room what is happening with an RTM card (used / raised / countered / result)."""
+    room = rooms.get(room_id)
+    if not room or not isinstance(data, dict):
+        return
+    gs = room.get('game_state') or {}
+    pl = (gs.get('current_player') or {}).get('name') or ((gs.get('sold_history') or [{}])[-1].get('name') if gs.get('sold_history') else '')
+    st = data.get('status')
+    steps = []
+    if data.get('rtm_steps'):                                  # AI vs AI resolved in one go
+        for stp in data['rtm_steps']:
+            steps.append({"text": _lakh_to_cr_text(stp.get('text', '')), "color": stp.get('color', '#FF6B35')})
+    elif st in ('rtm_pending', 'rtm_ai_pending'):
+        steps.append({"text": f"<b>{data.get('rtm_team')}</b> has an RTM card for this player — highest bid <b>₹{float(data.get('highest_bid', 0)) / 100:.2f} Cr</b> by <b>{data.get('highest_bidder')}</b>", "color": "#F59E0B"})
+    elif st == 'rtm_used':
+        steps.append({"text": _lakh_to_cr_text(data.get('msg', '')), "color": "#FF6B35"})
+    elif st == 'rtm_ai_used_awaiting_user':
+        steps.append({"text": f"<b>{data.get('rtm_team')}</b> used RTM and raised to <b>₹{float(data.get('rtm_raised_price', 0)) / 100:.2f} Cr</b>", "color": "#FF6B35"})
+    elif st == 'bid_raised':
+        steps.append({"text": _lakh_to_cr_text(data.get('msg', '')), "color": "#3B82F6"})
+    if not steps:
+        return
+    plain = re.sub(r"<[^>]+>", "", " → ".join(x['text'] for x in steps))
+    socketio.emit('rtm_announcement', {
+        "event_id": uuid.uuid4().hex, "player": pl, "steps": steps,
+        "team": data.get('rtm_team'), "stage": st or 'result',
+    }, to=room_id)
+    room['_chat_seq'] = room.get('_chat_seq', 0) + 1
+    msg = {"id": room['_chat_seq'], "sid": None, "name": "AUCTION", "team": data.get('rtm_team'),
+           "text": f"🎯 RTM · {pl}: {plain}", "ts": int(time.time() * 1000), "system": True}
+    chat = room.setdefault('chat', [])
+    chat.append(msg)
+    if len(chat) > CHAT_HISTORY_LIMIT:
+        del chat[:len(chat) - CHAT_HISTORY_LIMIT]
+    socketio.emit('chat_message', msg, to=room_id)
+
 def emit_auction_sound(room_id, sound_type):
     """Emit a room-scoped auction sound event with a unique ID for deduplication."""
     if not room_id or sound_type not in ('bid', 'sold'):
@@ -7376,6 +7525,12 @@ def sync_room_after_request(response):
             broadcast_room_state(room_id)
             if sound_type:
                 emit_auction_sound(room_id, sound_type)
+            if request.path in {'/api/finalize', '/api/rtm_exercise', '/api/rtm_increment',
+                                '/api/rtm_final_match', '/api/rtm_ai_decide', '/api/rtm_ai_counter', '/api/rtm_ai_final'}:
+                try:
+                    emit_rtm_announcement(room_id, data)
+                except Exception as _e:
+                    logging.getLogger(__name__).warning("rtm announcement failed: %s", _e)
     return response
 
 @socketio.on('connect')
