@@ -7781,6 +7781,19 @@ def on_create_room(data):
         room_id = custom_id if (custom_id and custom_id not in rooms) else generate_room_id()
         gs = create_fresh_game_state(mode)
         gs['_is_multiplayer_room'] = True
+        if mode in ('mega', 'mega_retain'):
+    try:
+        rtm_limit = int(data.get('rtm_limit', 4))
+    except (TypeError, ValueError):
+        rtm_limit = 4
+
+    rtm_limit = max(2, min(4, rtm_limit))
+    gs['rtm_max_cards'] = rtm_limit
+
+    if mode == 'mega':
+        gs['rtm_cards_available'] = {
+            t: rtm_limit for t in gs['teams']
+        }
         gs['bid_timer_seconds'] = bid_timer
         gs['marquee_rules'] = parse_marquee(data.get('marquee'))
         if team:

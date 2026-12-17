@@ -6290,7 +6290,10 @@ init();
           const modeSelect = document.getElementById('mp-mode-select');
           const rtmSelect = document.getElementById('mp-rtm-limit');
           if (modeSelect && rtmSelect) {
-            const updateRtmVisibility = () => { rtmSelect.style.display = modeSelect.value === 'mega' ? '' : 'none'; };
+            const updateRtmVisibility = () => {
+    const isMegaMode = ['mega', 'mega_retain'].includes(modeSelect.value);
+    rtmSelect.style.display = isMegaMode ? '' : 'none';
+};
             modeSelect.addEventListener('change', updateRtmVisibility);
             updateRtmVisibility();
           }
@@ -6514,7 +6517,9 @@ init();
       team: info.team,
       is_public: isPublic,
       mode: mode,
-      rtm_limit: mode === 'mega' ? parseInt((document.getElementById('mp-rtm-limit') || {}).value || '4', 10) : undefined,
+      rtm_limit: ['mega', 'mega_retain'].includes(mode)
+    ? parseInt((document.getElementById('mp-rtm-limit') || {}).value || '4', 10)
+    : undefined,
       bid_timer_seconds: bidTimer,
       room_name: document.getElementById('mp-room-name').value.trim(),
       room_id: document.getElementById('mp-custom-id').value.trim(),
