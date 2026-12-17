@@ -4,24 +4,73 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>IPL 2026 Mega Auction</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#F3EFE6" id="metaThemeColor">
+<script>(function(){var t='light';try{var v=localStorage.getItem('ipl_theme');if(v==='dark'||v==='light')t=v;}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IPL Auction">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg-deep: #030508;
-    --bg-panel: #080d14;
-    --bg-card: #0d1520;
-    --bg-elevated: #111b28;
-    --border: rgba(255,255,255,0.06);
-    --border-bright: rgba(255,255,255,0.14);
-    --gold: #E8B84B;
-    --gold-dim: #9a7a2e;
-    --red: #E83535;
-    --green: #22C55E;
-    --blue: #3B82F6;
-    --text-primary: #F1F5F9;
-    --text-secondary: #94A3B8;
-    --text-dim: #475569;
+  :root, :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-deep: #F3EFE6;
+    --bg-panel: #FBF9F4;
+    --bg-card: #FFFFFF;
+    --bg-elevated: #F6F1E6;
+    --border: rgba(16,26,58,0.10);
+    --border-bright: rgba(16,26,58,0.20);
+    --gold: #A87413;
+    --gold-dim: #8A6416;
+    --red: #D42C2C;
+    --green: #15803D;
+    --blue: #1D4ED8;
+    --text-primary: #101A3A;
+    --text-secondary: #47536E;
+    --text-dim: #6F7A94;
+    --setup-bg: radial-gradient(ellipse at 50% -10%, #FFFFFF 0%, #F3EFE6 55%, #E9E2D2 100%);
+    --stage-bg: radial-gradient(ellipse at 50% 35%, #FFFFFF 0%, #F3EFE6 70%);
+    --header-bg: linear-gradient(90deg, #0F1D45, #162B63, #0F1D45);
+    --header-text: #F4F6FC;
+    --shadow-card: 0 1px 2px rgba(16,26,58,0.06), 0 12px 32px rgba(16,26,58,0.10);
+    --photo-bg: linear-gradient(135deg, #E9E2D2, #F6F1E6);
+    --logo-grad: linear-gradient(135deg, #0F1D45 0%, #1D4ED8 45%, #A87413 100%);
+    --bid-box-bg: linear-gradient(180deg, #FFFDF7, #F6F0DF);
+    --tag-role-fg: #1D4ED8; --tag-os-fg: #B42318; --tag-ipl-fg: #15803D;
+    --on-gold: #1a1405;
+    --banner-grad: linear-gradient(90deg, #A87413, #E8B84B, #A87413);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-deep: #0B1328;
+    --bg-panel: #101A36;
+    --bg-card: #15213F;
+    --bg-elevated: #1C2B52;
+    --border: rgba(255,255,255,0.10);
+    --border-bright: rgba(255,255,255,0.22);
+    --gold: #F0C25A;
+    --gold-dim: #B38B2F;
+    --red: #F04848;
+    --green: #34D399;
+    --blue: #60A5FA;
+    --text-primary: #F5F7FC;
+    --text-secondary: #C0CAE0;
+    --text-dim: #8E9BBA;
+    --setup-bg: radial-gradient(ellipse at 50% -10%, #1F3A7A 0%, #0F1B3D 50%, #0B1328 100%);
+    --stage-bg: radial-gradient(ellipse at 50% 30%, #1B2D5C 0%, #0B1328 72%);
+    --header-bg: linear-gradient(90deg, #0A1230, #101D45, #0A1230);
+    --header-text: #F5F7FC;
+    --shadow-card: 0 1px 2px rgba(0,0,0,0.3), 0 18px 44px rgba(3,8,24,0.45);
+    --photo-bg: linear-gradient(135deg, #1C2B52, #24366B);
+    --logo-grad: linear-gradient(135deg, #F0C25A, #FFF3CF, #F0C25A);
+    --bid-box-bg: linear-gradient(180deg, #1A2A55, #121E40);
+    --tag-role-fg: #93C5FD; --tag-os-fg: #FCA5A5; --tag-ipl-fg: #86EFAC;
+    --on-gold: #1a1405;
+    --banner-grad: linear-gradient(90deg, #F0C25A, #FFF3CF, #F0C25A);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
@@ -37,7 +86,7 @@
   /* ── SETUP SCREEN ── */
   #setupScreen {
     position: fixed; inset: 0;
-    background: radial-gradient(ellipse at 50% 30%, #0a1930 0%, #030508 70%);
+    background: var(--setup-bg);
     display: flex; align-items: center; justify-content: flex-start;
     z-index: 1000;
     flex-direction: column;
@@ -50,7 +99,7 @@
     font-family: 'Bebas Neue', sans-serif;
     font-size: 80px;
     letter-spacing: 16px;
-    background: linear-gradient(135deg, #E8B84B, #fff, #E8B84B);
+    background: var(--logo-grad);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     text-shadow: none;
@@ -228,19 +277,19 @@
     border-radius: 50%;
     border: 3px solid rgba(232,184,75,0.3);
     object-fit: cover;
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    background: var(--photo-bg);
   }
   .retained-player-photo-placeholder {
     width: 80px;
     height: 80px;
     border-radius: 50%;
     border: 3px solid rgba(232,184,75,0.3);
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    background: var(--photo-bg);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 32px;
-    color: #666;
+    color: var(--text-dim);
   }
   .retained-player-name {
     font-family: 'Rajdhani', sans-serif;
@@ -285,7 +334,7 @@
   /* Header */
   .header {
     height: 54px;
-    background: linear-gradient(90deg, #050a12, #080f1a, #050a12);
+    background: var(--header-bg);
     border-bottom: 1px solid rgba(232,184,75,0.2);
     display: flex;
     align-items: center;
@@ -344,6 +393,11 @@
     border-color: var(--gold);
     transform: translateY(-1px);
   }
+  .btn-header-action.sound-off {
+    opacity: 0.65;
+    border-color: rgba(148,163,184,0.35);
+    color: var(--text-secondary);
+  }
   .user-team-badge {
     margin-left: auto;
     display: flex; align-items: center; gap: 10px;
@@ -384,7 +438,33 @@
     color: var(--text-dim);
     padding: 4px 4px 10px;
     text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
   }
+  .btn-toggle-purses {
+    background: rgba(232, 184, 75, 0.12);
+    border: 1px solid rgba(232, 184, 75, 0.35);
+    color: var(--gold);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    text-transform: none;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .btn-toggle-purses:hover {
+    background: rgba(232, 184, 75, 0.22);
+    border-color: var(--gold);
+  }
+  .team-card.purse-hidden { display: none; }
+  .mobile-purse-bar { display: none; }
+  #mobileAllPursesGrid { display: none; }
   .team-card {
     border-radius: 8px;
     padding: 10px;
@@ -440,7 +520,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(ellipse at 50% 40%, #0a1428 0%, var(--bg-deep) 70%);
+    background: var(--stage-bg);
     position: relative;
     overflow: hidden;
     padding: 20px;
@@ -464,7 +544,7 @@
     border-radius: 16px;
     overflow: hidden;
     position: relative;
-    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+    box-shadow: var(--shadow-card);
   }
   .player-photo {
     position: absolute;
@@ -475,7 +555,7 @@
     border-radius: 50%;
     border: 3px solid rgba(232,184,75,0.3);
     object-fit: cover;
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    background: var(--photo-bg);
     z-index: 5;
   }
   .player-photo-placeholder {
@@ -483,8 +563,8 @@
     align-items: center;
     justify-content: center;
     font-size: 38px;
-    color: #666;
-    background: linear-gradient(135deg, #1a1a1a, #2d2d2d);
+    color: var(--text-dim);
+    background: var(--photo-bg);
     position: absolute;
     top: 50px;
     right: 16px;
@@ -496,7 +576,7 @@
   }
   .player-card-banner {
     height: 6px;
-    background: linear-gradient(90deg, var(--gold), #fff, var(--gold));
+    background: var(--banner-grad);
   }
   .player-card-body { padding: 24px; }
   .player-set-badge {
@@ -516,7 +596,7 @@
     font-size: 52px;
     line-height: 0.95;
     letter-spacing: 2px;
-    color: #fff;
+    color: var(--text-primary);
     margin-bottom: 8px;
     word-break: break-word;
     padding-right: 110px;
@@ -532,12 +612,12 @@
     letter-spacing: 0.5px;
     text-transform: uppercase;
   }
-  .player-tag.role { background: rgba(59,130,246,0.15); color: #93C5FD; border: 1px solid rgba(59,130,246,0.2); }
+  .player-tag.role { background: rgba(59,130,246,0.15); color: var(--tag-role-fg); border: 1px solid rgba(59,130,246,0.2); }
   .player-tag.country { background: rgba(255,255,255,0.06); color: var(--text-secondary); border: 1px solid var(--border-bright); }
-  .player-tag.overseas { background: rgba(239,68,68,0.15); color: #FCA5A5; border: 1px solid rgba(239,68,68,0.2); }
+  .player-tag.overseas { background: rgba(239,68,68,0.15); color: var(--tag-os-fg); border: 1px solid rgba(239,68,68,0.25); }
   .player-tag.overseas::before { content: '✈️ '; }
   .player-tag.capped { background: rgba(232,184,75,0.1); color: var(--gold); border: 1px solid rgba(232,184,75,0.2); }
-  .player-tag.ipl { background: rgba(34,197,94,0.1); color: #86EFAC; border: 1px solid rgba(34,197,94,0.2); }
+  .player-tag.ipl { background: rgba(34,197,94,0.1); color: var(--tag-ipl-fg); border: 1px solid rgba(34,197,94,0.25); }
 
   .player-stats-row {
     display: grid; grid-template-columns: 1fr 1fr 1fr;
@@ -807,7 +887,7 @@
     font-weight: 600;
   }
   .squad-item-price { margin-left: auto; font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--gold); }
-  .squad-item.overseas-player { border-left: 2px solid #FCA5A5; }
+  .squad-item.overseas-player { border-left: 2px solid var(--tag-os-fg); }
   .squad-retained-badge {
     font-size: 9px;
     padding: 1px 5px;
@@ -1179,7 +1259,7 @@
     .team-select-card { min-height: 104px; padding: 10px 4px; gap: 2px; }
     .team-select-logo { height: 52px; max-width: 72px; }
     .team-select-card .team-abbr { font-size: 22px; margin-bottom: 0; }
-    #setupScreen > .btn-start-auction { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+    #soloPanel .btn-start-auction { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
     .btn-start-auction { width: 100%; max-width: 340px; padding: 14px 18px; font-size: 20px; }
     .mode-opt { padding: 12px; }
 
@@ -1226,6 +1306,55 @@
     #mp-modal { padding: 16px; max-height: 88dvh; }
     .mp-input, .mp-select { min-width: 100%; font-size: 14px; }
   }
+
+  /* ══ PREMIUM THEME LAYER (light = ivory & navy, dark = midnight & gold) ══ */
+  body { background: var(--bg-deep); color: var(--text-primary); -webkit-font-smoothing: antialiased; }
+  .setup-logo { filter: none; animation: none; letter-spacing: 10px; font-size: clamp(34px, 8vw, 76px); }
+  .setup-sub { color: var(--gold); letter-spacing: 6px; }
+  .setup-title { color: var(--text-primary); }
+  .team-select-card {
+    background: var(--bg-card); border: 1px solid var(--border-bright); border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(16,26,58,0.05), 0 6px 18px rgba(16,26,58,0.06);
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .team-select-card:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(16,26,58,0.16); border-color: var(--gold); }
+  .team-select-card.selected {
+    border: 2px solid var(--gold); background: var(--bg-card);
+    box-shadow: 0 0 0 4px rgba(232,184,75,0.22), 0 12px 30px rgba(16,26,58,0.18);
+  }
+  .btn-start-auction { background: linear-gradient(135deg, #F0C25A, #C99A30); color: var(--on-gold); border-radius: 14px; box-shadow: 0 10px 28px rgba(168,116,19,0.35); }
+
+  .header { --text-primary: var(--header-text); --text-secondary: #C0CAE0; --gold: #F0C25A;
+    border-bottom: 2px solid #F0C25A; box-shadow: 0 4px 18px rgba(16,26,58,0.25); }
+  .btn-header-action { background: rgba(240,194,90,0.14); border: 1px solid rgba(240,194,90,0.45); color: #F0C25A; border-radius: 999px; }
+  .btn-header-action:hover { background: rgba(240,194,90,0.26); }
+
+  .player-card { border-radius: 20px; border: 1px solid var(--border-bright); background: var(--bg-card); }
+  .player-card-banner { height: 8px; }
+  .player-name { letter-spacing: 1px; }
+  .player-tag { border-radius: 999px; padding: 4px 12px; }
+  .player-tag.country { background: var(--bg-elevated); }
+  .player-set-badge { background: var(--gold); color: var(--on-gold); border: none; }
+  .player-card [class*="stat"] { color: var(--text-primary); }
+  .bid-amount { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+  .current-bidder-box { background: var(--bid-box-bg); border: 1px solid var(--border-bright); border-radius: 16px; }
+
+  .btn-bid { border-radius: 14px; background: linear-gradient(180deg, #22A559, #15803D); box-shadow: 0 8px 22px rgba(21,128,61,0.35); }
+  .btn-bid:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(21,128,61,0.45); }
+  .btn-pass { border-radius: 14px; background: var(--bg-card); color: var(--text-primary); border: 1.5px solid var(--border-bright); }
+  .btn-pass:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+
+  .team-card { background: var(--bg-card); border-radius: 12px; box-shadow: 0 1px 2px rgba(16,26,58,0.05); }
+  .team-card.user-team { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232,184,75,0.22); }
+  .rpanel-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+  #themeToggleBtn { min-width: 38px; }
+  #themeToggleFloat {
+    position: fixed; top: 12px; right: 12px; z-index: 1002; width: 42px; height: 42px; border-radius: 50%;
+    background: var(--bg-card); border: 1px solid var(--border-bright); color: var(--text-primary);
+    font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(16,26,58,0.18);
+  }
+  #setupScreen.hidden ~ #themeToggleFloat, #auctionUI.visible ~ #themeToggleFloat { display: none; }
 </style>
 </head>
 <body>
@@ -1233,16 +1362,48 @@
 <!-- ── SETUP SCREEN ── -->
 <div id="setupScreen">
   <div>
-    <div class="setup-logo">TATA IPL 2026</div>
-    <div class="setup-sub">MEGA AUCTION SIMULATOR</div>
+    <div class="setup-logo">AUCTION SIMULATOR</div>
+    <div class="setup-sub">MEGA & MINI</div>
   </div>
-  <div>
-    <div class="setup-title">SELECT YOUR FRANCHISE</div>
+  <div class="home-switch" id="homeSwitch" role="tablist" aria-label="Play mode">
+    <button type="button" class="home-switch-btn active" id="hsSolo" role="tab" onclick="setHomeMode('solo')">👤 Single Player</button>
+    <button type="button" class="home-switch-btn" id="hsMulti" role="tab" onclick="setHomeMode('multi')">👥 Multiplayer</button>
   </div>
-  <div class="team-grid" id="teamSelectGrid">
-    <!-- Populated by JS -->
+
+  <div id="soloPanel">
+    <div id="homeModeBox" class="home-mode-box">
+      <div class="home-mode-label">AUCTION TYPE</div>
+      <div class="home-chips" id="homeModeChips">
+        <button type="button" class="home-chip" data-mode="mega" onclick="pickSoloMode('mega')">🔥 Mega</button>
+        <button type="button" class="home-chip" data-mode="mini" onclick="pickSoloMode('mini')">⚡ Mini</button>
+        <button type="button" class="home-chip selected" data-mode="legacy" onclick="pickSoloMode('legacy')">🏆 Legacy</button>
+      </div>
+      <div class="home-mode-desc" id="homeModeDesc"></div>
+      <div class="home-mode-label">BID TIMER</div>
+      <div class="home-chips two">
+        <button type="button" class="home-chip" data-timer="5" onclick="pickSoloTimer(5)">⏱️ 5 sec / bid</button>
+        <button type="button" class="home-chip selected" data-timer="10" onclick="pickSoloTimer(10)">⏱️ 10 sec / bid</button>
+      </div>
+    </div>
+    <div>
+      <div class="setup-title">SELECT YOUR FRANCHISE</div>
+    </div>
+    <div class="team-grid" id="teamSelectGrid">
+      <!-- Populated by JS -->
+    </div>
+    <button class="btn-start-auction" onclick="startAsTeam()">START AUCTION</button>
   </div>
-  <button class="btn-start-auction" onclick="startAsTeam()">START AUCTION</button>
+
+  <div id="mpHomePanel">
+    <div id="mpHomeMount"></div>
+  </div>
+
+  <section class="site-about" aria-label="About this website">
+    <div class="site-about-title">About this website</div>
+    <p><strong>IPL Auction Multiplayer</strong> is a free, fan-made IPL auction simulator. Pick a franchise and play a Mega or Mini auction on your own, or host a public or private room and bid live with friends while AI runs the remaining teams.</p>
+    <p>Features: live bid timers, retentions, Right to Match (RTM), trades, room chat, rejoin if you disconnect, and a PDF of every player your team buys.</p>
+    <p class="site-about-note">Not affiliated with or endorsed by the IPL, BCCI or any franchise. Team names and logos belong to their owners.</p>
+  </section>
 
 
 <!-- Creator Footer -->
@@ -1305,7 +1466,7 @@
 
     <div style="background:#080d14; border:1px solid rgba(232,184,75,0.28); border-radius:12px; padding:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <div style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:#f8fafc;">YOUR PREVIOUS ROSTER</div>
+        <div style="font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:var(--text-primary);">YOUR PREVIOUS ROSTER</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="retClearBtn" class="mp-btn secondary" onclick="clearMyRetention()">Clear (0 Retained)</button>
           <button id="retConfirmBtn" class="mp-btn" onclick="confirmMyRetention()">✓ Confirm Retention</button>
@@ -1347,6 +1508,11 @@
       <span><div class="mode-name">MINI AUCTION</div><div class="mode-desc">Retain up to 6 players first, then bid with ₹120 Cr</div></span>
       <span class="mode-tick"></span>
     </button>
+    <div style="font-size:12px;color:var(--text-secondary);font-weight:700;letter-spacing:1px;margin-top:4px;">BID COUNTDOWN TIMER</div>
+    <div class="timer-pick-row">
+      <button type="button" class="timer-pick-btn" data-timer="5" onclick="pickSoloTimer(5)">⏱️ 5 Seconds / Bid</button>
+      <button type="button" class="timer-pick-btn selected" data-timer="10" onclick="pickSoloTimer(10)">⏱️ 10 Seconds / Bid</button>
+    </div>
     <button type="button" class="btn-start-auction mode-go" id="modeGoBtn" onclick="confirmSoloMode()">START</button>
   </div>
 </div>
@@ -1379,7 +1545,7 @@
     <div style="padding: 20px; color: var(--text-primary);">
       <div style="margin-bottom: 20px; text-align: center;">
         <img src="https://upload.wikimedia.org/wikipedia/en/8/84/Indian_Premier_League_Official_Logo.svg" alt="IPL" style="height: 50px; margin-bottom: 10px; opacity: 0.8;">
-        <div style="font-size: 14px; color: var(--text-secondary);">Tata IPL 2026 - Mega Auction Simulator</div>
+        <div style="font-size: 14px; color: var(--text-secondary);">Auction Simulator - Mega & Mini</div>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 20px;">
@@ -1560,6 +1726,130 @@
   </div>
 </div>
 
+<!-- Auction Results Dashboard Modal -->
+<div class="retained-modal" id="resultsDashboardModal">
+  <div class="retained-modal-content res-modal-box">
+    <button class="retained-modal-close" onclick="closeResultsDashboard()" aria-label="Close Auction Results">&times;</button>
+    <div class="retained-modal-title">📊 AUCTION RESULTS DASHBOARD</div>
+
+    <div class="res-summary-grid" id="resSummaryGrid"></div>
+
+    <div class="res-downloads">
+      <button type="button" class="res-dl-btn" onclick="downloadResultsCsv('complete')">⬇ Complete Results (CSV)</button>
+      <button type="button" class="res-dl-btn" id="resDlSquadBtn" onclick="downloadResultsCsv('squad')">⬇ Selected Franchise Squad (CSV)</button>
+      <button type="button" class="res-dl-btn" id="resDlPdfBtn" onclick="downloadTeamPdf()">📄 Franchise PDF (what it bought)</button>
+      <button type="button" class="res-dl-btn" onclick="downloadResultsCsv('unsold')">⬇ Unsold Players (CSV)</button>
+    </div>
+
+    <div class="res-tabs">
+      <button type="button" class="res-tab-btn active" onclick="switchResultsTab('overview', this)">Franchise Overview &amp; Squads</button>
+      <button type="button" class="res-tab-btn" onclick="switchResultsTab('sold', this)">All Sold Players</button>
+      <button type="button" class="res-tab-btn" onclick="switchResultsTab('unsold', this)">All Unsold Players</button>
+      <button type="button" class="res-tab-btn" onclick="switchResultsTab('trades', this)">Completed Trades</button>
+    </div>
+
+    <div id="resTabOverview">
+      <div class="res-franchise-grid" id="resFranchiseGrid"></div>
+      <div id="resSelectedFranchiseHeader" style="margin-bottom:10px;"></div>
+      <div class="res-table-wrap" id="resFranchiseSquadWrap"></div>
+    </div>
+
+    <div id="resTabSold" style="display:none;">
+      <div class="res-filter-bar">
+        <input id="resSoldSearch" class="res-input" placeholder="Search sold player name..." oninput="renderSoldPlayersTable()">
+        <select id="resSoldRoleFilter" class="res-select" onchange="renderSoldPlayersTable()">
+          <option value="">All Roles</option>
+          <option value="Batter">Batter</option>
+          <option value="Bowler">Bowler</option>
+          <option value="All-Rounder">All-Rounder</option>
+          <option value="WK-Batter">WK-Batter</option>
+        </select>
+        <select id="resSoldTeamFilter" class="res-select" onchange="renderSoldPlayersTable()">
+          <option value="">All Franchises</option>
+        </select>
+      </div>
+      <div class="res-table-wrap" id="resSoldTableWrap"></div>
+    </div>
+
+    <div id="resTabUnsold" style="display:none;">
+      <div class="res-filter-bar">
+        <input id="resUnsoldSearch" class="res-input" placeholder="Search unsold player name..." oninput="renderUnsoldPlayersTable()">
+        <select id="resUnsoldRoleFilter" class="res-select" onchange="renderUnsoldPlayersTable()">
+          <option value="">All Roles</option>
+          <option value="Batter">Batter</option>
+          <option value="Bowler">Bowler</option>
+          <option value="All-Rounder">All-Rounder</option>
+          <option value="WK-Batter">WK-Batter</option>
+        </select>
+      </div>
+      <div class="res-table-wrap" id="resUnsoldTableWrap"></div>
+    </div>
+
+    <div id="resTabTrades" style="display:none;">
+      <div class="res-table-wrap" id="resTradesTableWrap"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Trade Center Modal -->
+<div class="retained-modal" id="tradeCenterModal">
+  <div class="retained-modal-content res-modal-box">
+    <button class="retained-modal-close" onclick="closeTradeCenter()" aria-label="Close Trade Center">&times;</button>
+    <div class="retained-modal-title">🤝 IPL FRANCHISE TRADE CENTER</div>
+
+    <div id="tradeNotifBanner" class="trd-notif"></div>
+
+    <div class="res-tabs">
+      <button type="button" class="res-tab-btn active" onclick="switchTradeTab('create', this)">Create Offer</button>
+      <button type="button" class="res-tab-btn" id="trdTabIncomingBtn" onclick="switchTradeTab('incoming', this)">Incoming (0)</button>
+      <button type="button" class="res-tab-btn" id="trdTabPendingBtn" onclick="switchTradeTab('pending', this)">Outgoing &amp; Pending (0)</button>
+      <button type="button" class="res-tab-btn" id="trdTabHistoryBtn" onclick="switchTradeTab('history', this)">Trade History (0)</button>
+    </div>
+
+    <div id="trdPaneCreate">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;">
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Your Franchise</label>
+          <input id="trdFromTeam" class="res-input" style="width:100%;" readonly>
+        </div>
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Trade Partner Franchise</label>
+          <select id="trdToTeam" class="res-select" style="width:100%;" onchange="populateTradePlayerDropdowns()"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;">
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Player You Give</label>
+          <select id="trdGivePlayer" class="res-select" style="width:100%;"></select>
+        </div>
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Player You Receive</label>
+          <select id="trdReceivePlayer" class="res-select" style="width:100%;"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
+        <div>
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Cash Adjustment (Optional)</label>
+          <select id="trdCashDir" class="res-select" style="width:100%;" onchange="toggleTradeCashInput()">
+            <option value="none">No Cash Adjustment (Player Swap)</option>
+            <option value="from_to">Your Franchise Pays Cash</option>
+            <option value="to_from">Partner Franchise Pays Cash</option>
+          </select>
+        </div>
+        <div id="trdCashAmountWrap" style="display:none;">
+          <label style="font-size:12px;color:#94A3B8;display:block;margin-bottom:4px;">Cash Amount (₹ in Lakhs, e.g. 200 = ₹2 Cr)</label>
+          <input id="trdCashAmount" type="number" min="0" step="25" value="0" class="res-input" style="width:100%;">
+        </div>
+      </div>
+      <button type="button" class="res-dl-btn" style="width:100%;padding:11px;font-size:15px;" onclick="submitTradeOffer()">🤝 Send Trade Offer</button>
+    </div>
+
+    <div id="trdPaneIncoming" style="display:none;"></div>
+    <div id="trdPanePending" style="display:none;"></div>
+    <div id="trdPaneHistory" style="display:none;"></div>
+  </div>
+</div>
+
 <!-- ── MAIN AUCTION UI ── -->
 <div id="auctionUI">
 
@@ -1582,6 +1872,10 @@
       </div>
     </div>
     <div class="header-actions">
+      <button id="themeToggleBtn" class="btn-header-action" onclick="toggleTheme()" aria-label="Switch light or dark theme" title="Switch theme"><span class="hdr-ico" id="themeToggleIcon">🌙</span><span class="hdr-txt" id="themeToggleText"> DARK</span></button>
+      <button id="installAppBtn" class="btn-header-action" style="display:none" onclick="installApp()" aria-label="Install app" title="Install as an app"><span class="hdr-ico">📲</span><span class="hdr-txt"> INSTALL</span></button>
+      <button id="soundToggleBtn" class="btn-header-action" onclick="toggleAuctionSound()" aria-label="Toggle auction sound" aria-pressed="true" title="Auction Sound: ON"><span class="hdr-ico" id="soundToggleIcon">🔊</span><span class="hdr-txt" id="soundToggleText"> SOUND</span></button>
+      <button id="tradeCenterBtn" class="btn-header-action" onclick="openTradeCenter()" aria-label="Trade Center" title="Trade Center"><span class="hdr-ico">🤝</span><span class="hdr-txt"> TRADE</span><span id="tradePendingBadge" style="display:none;margin-left:4px;background:#EF4444;color:#fff;border-radius:999px;padding:0 5px;font-size:10px;">0</span></button>
       <button class="btn-header-action" onclick="showSetsView()" aria-label="View sets"><span class="hdr-ico">📋</span><span class="hdr-txt"> VIEW SETS</span></button>
       <button class="btn-header-action" onclick="showLiveLog()" aria-label="Live log"><span class="hdr-ico">📊</span><span class="hdr-txt"> LIVE LOG</span></button>
     </div>
@@ -1598,12 +1892,26 @@
     <button class="mobile-nav-btn" onclick="switchMobileTab('panel', this)">📊 SQUADS &amp; LOG</button>
   </div>
 
+  <!-- Mobile Current Purse Bar (hidden on desktop) -->
+  <div class="mobile-purse-bar" id="mobilePurseBar">
+    <div class="mobile-purse-info">
+      <span class="mobile-purse-team" id="mobPurseTeam">—</span>
+      <span class="mobile-purse-amount" id="mobPurseAmount">—</span>
+      <span class="mobile-purse-slots" id="mobPurseSlots"></span>
+    </div>
+    <button type="button" class="btn-toggle-purses" id="mobToggleAllPursesBtn" onclick="toggleAllPurses()" aria-pressed="false">View All Purses</button>
+  </div>
+  <div id="mobileAllPursesGrid"></div>
+
   <!-- Main Layout -->
   <div class="main-layout" data-mobile-tab="auction">
 
     <!-- LEFT: Teams -->
     <div class="left-panel">
-      <div class="left-panel-title">FRANCHISES</div>
+      <div class="left-panel-title">
+        <span>FRANCHISES</span>
+        <button type="button" class="btn-toggle-purses" id="toggleAllPursesBtn" onclick="toggleAllPurses()" aria-pressed="false">View All Purses</button>
+      </div>
       <div id="teamsList"></div>
     </div>
 
@@ -1665,6 +1973,10 @@
         </div>
 
         <!-- Timer -->
+        <div class="timer-header-row">
+          <span class="timer-mode-pill" id="timerModePill">⏱ 10s / BID</span>
+          <span class="timer-countdown-badge" id="timerNumBadge">10s</span>
+        </div>
         <div class="timer-track">
           <div class="timer-fill" id="timerFill" style="width:100%; background:#22C55E;"></div>
         </div>
@@ -1910,8 +2222,7 @@ async function startAsTeam() {
 
   // Solo play: choose the auction type first, then launch
   if (!(window.mpState && window.mpState.active)) {
-    openModeModal();
-    return;
+    return confirmSoloMode();      // type + timer are chosen on the home screen
   }
   return launchAuctionSetup();
 }
@@ -1944,6 +2255,55 @@ async function launchAuctionSetup() {
 }
 
 // ── SOLO: AUCTION TYPE PICKER ─────────────────────────────────────────────
+// ── HOME SCREEN: Single Player / Multiplayer switch ──
+function setHomeMode(mode) {
+  const multi = mode === 'multi';
+  const solo = document.getElementById('soloPanel'), mp = document.getElementById('mpHomePanel');
+  if (solo) solo.style.display = multi ? 'none' : '';
+  if (mp) mp.style.display = multi ? 'block' : 'none';
+  document.getElementById('hsSolo')?.classList.toggle('active', !multi);
+  document.getElementById('hsMulti')?.classList.toggle('active', multi);
+  if (multi) {
+    mountMpPanel();
+    mpTab(window._mpActiveTab || 'create');
+    if (typeof window.refreshPublicRooms === 'function') window.refreshPublicRooms();
+  }
+}
+function mpTab(name) {
+  window._mpActiveTab = name;
+  document.querySelectorAll('#mp-modal .mp-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('#mp-modal .mp-section').forEach(sec => { sec.style.display = sec.dataset.tab === name ? '' : 'none'; });
+  if (name === 'public' && typeof window.refreshPublicRooms === 'function') window.refreshPublicRooms();
+}
+const HOME_MODE_DESC = {
+  legacy: 'Real 2025 retained squads and remaining purses.',
+  mega: 'Empty squads, ₹120 Cr purse each, all players in the pool.',
+  mini: 'Retain up to 6 players first, then bid with ₹120 Cr.'
+};
+function mountMpPanel() {
+  const mount = document.getElementById('mpHomeMount'), modal = document.getElementById('mp-modal');
+  if (mount && modal && modal.parentElement !== mount) { mount.appendChild(modal); mpTab(window._mpActiveTab || 'create'); }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  mountMpPanel();
+  // Invite link (?room=ABC123): open the Join tab with the Room ID filled in
+  try {
+    const rid = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+    if (rid) {
+      setHomeMode('multi'); mpTab('join');
+      const idEl = document.getElementById('mp-join-id'); if (idEl) idEl.value = rid;
+      const sec = document.querySelector('#mp-modal .mp-section[data-tab="join"]');
+      if (sec && !sec.querySelector('.mp-join-note')) {
+        const n = document.createElement('div'); n.className = 'mp-join-note';
+        n.textContent = `You were invited to room ${rid}. Enter your name, pick a franchise and press Join Room.`;
+        sec.appendChild(n);
+      }
+      const nm = document.getElementById('mp-display-name'); if (nm) nm.focus({ preventScroll: true });
+    }
+  } catch (e) { /* ignore */ }
+  const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[soloMode] || HOME_MODE_DESC.legacy;
+});
+
 let soloMode = 'legacy';
 function openModeModal() {
   const line = document.getElementById('modeTeamLine');
@@ -1954,9 +2314,17 @@ function openModeModal() {
 function closeModeModal() {
   document.getElementById('modeModal').style.display = 'none';
 }
+let soloBidTimer = 10;
 function pickSoloMode(mode) {
   soloMode = mode;
   document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+  document.querySelectorAll('#homeModeChips .home-chip').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
+  const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[mode] || '';
+}
+function pickSoloTimer(secs) {
+  soloBidTimer = secs === 5 ? 5 : 10;
+  document.querySelectorAll('#modeModal .timer-pick-btn').forEach(b => b.classList.toggle('selected', Number(b.dataset.timer) === soloBidTimer));
+  document.querySelectorAll('#homeModeBox .home-chip[data-timer]').forEach(b => b.classList.toggle('selected', Number(b.dataset.timer) === soloBidTimer));
 }
 async function confirmSoloMode() {
   const mode = soloMode;
@@ -1967,10 +2335,10 @@ async function confirmSoloMode() {
       // Mini has a retention phase: run it in a private one-person room so the
       // existing retention screen + server-side AI retentions are reused.
       closeModeModal();
-      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam);
+      if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam, soloBidTimer);
       return;
     }
-    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode})});
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, bid_timer_seconds: (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || soloBidTimer) : soloBidTimer})});
     if (!r.ok) throw new Error('reset failed');
     const res = await fetch('/api/init');
     if (!res.ok) throw new Error('init failed');
@@ -2102,45 +2470,156 @@ function closeRetainedModal() {
 }
 
 // ── TEAM UI ───────────────────────────────────────────────────────────────
+const PURSE_PREF_KEY = 'ipl_auction_show_all_purses';
+let showAllPurses = (() => {
+  try { return localStorage.getItem(PURSE_PREF_KEY) === 'true'; } catch (e) { return false; }
+})();
+
+function getActivePurseTeam() {
+  if (window.mpState && window.mpState.active) {
+    return window.mpState.team || null;
+  }
+  return userTeam || null;
+}
+
+function syncPurseToggleButtons() {
+  const label = showAllPurses ? 'Hide Other Purses' : 'View All Purses';
+  const pressed = showAllPurses ? 'true' : 'false';
+  ['toggleAllPursesBtn', 'mobToggleAllPursesBtn'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', pressed);
+    }
+  });
+}
+
+function toggleAllPurses() {
+  showAllPurses = !showAllPurses;
+  try { localStorage.setItem(PURSE_PREF_KEY, showAllPurses ? 'true' : 'false'); } catch (e) {}
+  syncPurseToggleButtons();
+  if (teamsState) updateTeamsUI(teamsState);
+}
+
+// Who plays each franchise (multiplayer): player name, "away" while the seat is held, or AI
+function ownerLabelHtml(team) {
+  if (!(window.mpState && window.mpState.active)) return '';
+  const seats = window.mpState.seatInfo || {};
+  const si = seats[team];
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let txt, cls = '';
+  if (si && si.connected) { txt = '🎮 ' + esc(si.name); cls = ' human'; }
+  else if (si && (si.phase === 'hold' || si.phase === 'ai')) { txt = '🤖 AI · ' + esc(si.name) + ' away'; cls = ' away'; }
+  else { txt = '🤖 AI'; cls = ' ai'; }
+  return `<div class="team-owner${cls}">${txt}</div>`;
+}
+function refreshOwnerLabels() {
+  // franchise pick screen tiles
+  document.querySelectorAll('.team-select-card[data-team]').forEach(card => {
+    const html = ownerLabelHtml(card.dataset.team).replace('class="team-owner', 'class="team-select-owner team-owner');
+    let el = card.querySelector('.team-select-owner');
+    if (!html) { if (el) el.remove(); return; }
+    const tmp = document.createElement('div'); tmp.innerHTML = html;
+    if (el) el.replaceWith(tmp.firstChild); else card.appendChild(tmp.firstChild);
+  });
+  document.querySelectorAll('.team-card[id^="teamcard-"]').forEach(card => {
+    const t = card.id.replace('teamcard-', '');
+    const html = ownerLabelHtml(t);
+    let el = card.querySelector('.team-owner');
+    if (!html) { if (el) el.remove(); return; }
+    const tmp = document.createElement('div'); tmp.innerHTML = html;
+    if (el) el.replaceWith(tmp.firstChild);
+    else { const hdr = card.querySelector('.team-card-header'); if (hdr) hdr.after(tmp.firstChild); }
+  });
+}
+
 function updateTeamsUI(teams) {
   if (!teams) return;  // Guard: skip if teams data is missing
   teamsState = teams;
+  const activeTeam = getActivePurseTeam();
+  syncPurseToggleButtons();
+
   const list = document.getElementById('teamsList');
-  if (!list) return;
-  list.innerHTML = '';
-  TEAM_LIST.forEach(t => {
-    const data = teams[t] || {};
-    const colors = teamColors[t] || {};
-    const isUser = t === userTeam;
-    const budget = data.budget || 0;
-    const budgetClass = budget < 500 ? 'critical' : budget < 2000 ? 'low' : '';
-    const card = document.createElement('div');
-    card.className = `team-card${isUser ? ' user-team' : ''}`;
-    card.id = `teamcard-${t}`;
-    card.style.setProperty('color', colors.primary);
-    card.style.setProperty('--team-primary', colors.primary);
-    
-    // Squad bars (players filled)
-    const filled = data.total_players || 0;
-    let bars = '';
-    for (let i = 0; i < 15; i++) {
-      bars += `<div class="mini-bar${i < filled ? ' filled' : ''}" style="color:${colors.primary}"></div>`;
+  if (list) {
+    list.innerHTML = '';
+    const orderedTeams = activeTeam && TEAM_LIST.includes(activeTeam)
+      ? [activeTeam, ...TEAM_LIST.filter(t => t !== activeTeam)]
+      : TEAM_LIST;
+    orderedTeams.forEach(t => {
+      const data = teams[t] || {};
+      const colors = teamColors[t] || {};
+      const isUser = activeTeam ? (t === activeTeam) : false;
+      const shouldHide = !showAllPurses && activeTeam && !isUser;
+      const budget = data.budget || 0;
+      const budgetClass = budget < 500 ? 'critical' : budget < 2000 ? 'low' : '';
+      const card = document.createElement('div');
+      card.className = `team-card${isUser ? ' user-team' : ''}${shouldHide ? ' purse-hidden' : ''}`;
+      card.id = `teamcard-${t}`;
+      card.style.setProperty('color', colors.primary);
+      card.style.setProperty('--team-primary', colors.primary);
+      
+      // Squad bars (players filled)
+      const filled = data.total_players || 0;
+      let bars = '';
+      for (let i = 0; i < 15; i++) {
+        bars += `<div class="mini-bar${i < filled ? ' filled' : ''}" style="color:${colors.primary}"></div>`;
+      }
+      
+      card.innerHTML = `
+        <div class="team-card-header">
+          <div class="team-abbr-badge" style="color:${colors.primary}">${t}</div>
+          <div class="team-budget ${budgetClass}" style="${budgetClass ? '' : `color:${colors.primary}`}">${formatAuctionMoney(budget)}</div>
+        </div>
+        ${ownerLabelHtml(t)}
+        <div class="team-card-stats">
+          <span>👤 ${filled}/25</span>
+          <span>🌍 ${data.overseas_count || 0}/8</span>
+        </div>
+        <div class="team-mini-bars">${bars}</div>
+      `;
+      card.onclick = () => { switchTab('squads', document.querySelectorAll('.rpanel-tab')[2]); loadSquad(t); document.getElementById('squadTeamSelect').value = t; };
+      list.appendChild(card);
+    });
+  }
+
+  // Update compact mobile purse bar & collapsible all-purses grid
+  const mobTeamEl = document.getElementById('mobPurseTeam');
+  const mobAmtEl = document.getElementById('mobPurseAmount');
+  const mobSlotsEl = document.getElementById('mobPurseSlots');
+  if (mobTeamEl && mobAmtEl && mobSlotsEl) {
+    if (activeTeam && teams[activeTeam]) {
+      const td = teams[activeTeam];
+      const tc = teamColors[activeTeam] || {};
+      mobTeamEl.textContent = activeTeam;
+      mobTeamEl.style.color = tc.primary || 'var(--gold)';
+      mobTeamEl.style.borderColor = tc.primary || 'rgba(232,184,75,0.35)';
+      mobAmtEl.textContent = formatAuctionMoney(td.budget || 0);
+      mobSlotsEl.textContent = `👤 ${td.total_players || 0}/25`;
+    } else {
+      mobTeamEl.textContent = 'NO TEAM';
+      mobTeamEl.style.color = 'var(--text-secondary)';
+      mobAmtEl.textContent = '—';
+      mobSlotsEl.textContent = '';
     }
-    
-    card.innerHTML = `
-      <div class="team-card-header">
-        <div class="team-abbr-badge" style="color:${colors.primary}">${t}</div>
-        <div class="team-budget ${budgetClass}" style="${budgetClass ? '' : `color:${colors.primary}`}">${formatAuctionMoney(budget)}</div>
-      </div>
-      <div class="team-card-stats">
-        <span>👤 ${filled}/25</span>
-        <span>🌍 ${data.overseas_count || 0}/8</span>
-      </div>
-      <div class="team-mini-bars">${bars}</div>
-    `;
-    card.onclick = () => { switchTab('squads', document.querySelectorAll('.rpanel-tab')[2]); loadSquad(t); document.getElementById('squadTeamSelect').value = t; };
-    list.appendChild(card);
-  });
+  }
+
+  const mobGrid = document.getElementById('mobileAllPursesGrid');
+  if (mobGrid) {
+    mobGrid.classList.toggle('open', showAllPurses);
+    if (showAllPurses) {
+      mobGrid.innerHTML = TEAM_LIST.map(t => {
+        const td = teams[t] || {};
+        const tc = teamColors[t] || {};
+        const isUser = activeTeam && t === activeTeam;
+        return `<div class="mp-purse-mini${isUser ? ' is-user' : ''}" onclick="switchMobileTab('panel', document.querySelectorAll('.mobile-nav-btn')[2]); switchTab('squads', document.querySelectorAll('.rpanel-tab')[2]); loadSquad('${t}'); document.getElementById('squadTeamSelect').value='${t}';">
+          <span class="t-code" style="color:${tc.primary || '#fff'}">${t}</span>
+          <span class="t-bud" style="color:${(td.budget || 0) < 500 ? 'var(--red)' : (td.budget || 0) < 2000 ? 'var(--gold)' : tc.primary || '#fff'}">${formatAuctionMoney(td.budget || 0)}</span>
+        </div>`;
+      }).join('');
+    } else {
+      mobGrid.innerHTML = '';
+    }
+  }
 }
 
 // ── SQUAD ─────────────────────────────────────────────────────────────────
@@ -2449,7 +2928,7 @@ async function bringNextPlayer() {
   
   // Reset timer
   window._lastRenderedPlayerName = p.name;
-  timerValue = (window.mpState && window.mpState.active) ? 15 : 10;
+  timerValue = (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
   isRunning = true;
   updateTimerDisplay();
   bidLog = [];
@@ -2484,6 +2963,215 @@ function getIncrement(price) {
   return 200;
 }
 
+// ── THEME (light = ivory & navy, dark = midnight & gold) ──
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem('ipl_theme', t); } catch (e) {}
+  const dark = t === 'dark';
+  const m = document.getElementById('metaThemeColor'); if (m) m.setAttribute('content', dark ? '#0B1328' : '#F3EFE6');
+  const ic = dark ? '☀️' : '🌙';
+  ['themeToggleIcon'].forEach(id => { const e = document.getElementById(id); if (e) e.textContent = ic; });
+  const tx = document.getElementById('themeToggleText'); if (tx) tx.textContent = dark ? ' LIGHT' : ' DARK';
+  const fl = document.getElementById('themeToggleFloat'); if (fl) fl.textContent = ic;
+}
+function toggleTheme() { applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
+document.addEventListener('DOMContentLoaded', () => applyTheme(document.documentElement.getAttribute('data-theme') || 'light'));
+
+// ── HAPTICS (vibration) - follows the sound toggle; Android/Chrome only (iOS Safari has no vibrate API) ──
+const Haptics = {
+  buzz(pattern) {
+    try {
+      if (!navigator.vibrate) return;
+      if (typeof AuctionSound !== 'undefined' && !AuctionSound.isEnabled()) return;
+      navigator.vibrate(pattern);
+    } catch (e) {}
+  },
+  outbid() { this.buzz([90, 60, 90]); },
+  sold()   { this.buzz(220); },
+  won()    { this.buzz([120, 60, 120, 60, 260]); }
+};
+
+// ── INSTALL AS APP ──
+let _deferredInstall = null;
+const _isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const _isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+function _showInstallBtn() {
+  const b = document.getElementById('installAppBtn');
+  if (b && !_isStandalone()) b.style.display = '';
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _deferredInstall = e; _showInstallBtn(); });
+window.addEventListener('appinstalled', () => {
+  _deferredInstall = null;
+  const b = document.getElementById('installAppBtn'); if (b) b.style.display = 'none';
+});
+window.addEventListener('DOMContentLoaded', () => { if (_isIOS() && !_isStandalone()) _showInstallBtn(); });
+async function installApp() {
+  if (_deferredInstall) {
+    _deferredInstall.prompt();
+    try { await _deferredInstall.userChoice; } catch (e) {}
+    _deferredInstall = null;
+    const b = document.getElementById('installAppBtn'); if (b) b.style.display = 'none';
+  } else if (_isIOS()) {
+    alert('To install: tap the Share button in Safari, then "Add to Home Screen".');
+  }
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
+
+// ── AUCTION SOUND SYSTEM ──────────────────────────────────────────────────
+const AuctionSound = (() => {
+  const STORAGE_KEY = 'ipl_auction_sound_enabled';
+  const AUDIO_SOURCES = {
+    bid: '/static/assets/bid-tick.wav',
+    sold: '/static/assets/sold-hammer.wav'
+  };
+  const VOLUMES = { bid: 0.75, sold: 0.9 };
+  const sounds = {};
+  const failed = {};
+  const seenEventIds = new Set();
+  let unlocked = false;
+
+  function readPreference() {
+    try {
+      const val = localStorage.getItem(STORAGE_KEY);
+      return val === null ? true : val !== 'false';
+    } catch (e) {
+      return true;
+    }
+  }
+
+  let enabled = readPreference();
+
+  function savePreference(val) {
+    try {
+      localStorage.setItem(STORAGE_KEY, val ? 'true' : 'false');
+    } catch (e) {}
+  }
+
+  function initAudio() {
+    if (typeof Audio === 'undefined') return;
+    Object.keys(AUDIO_SOURCES).forEach((key) => {
+      if (sounds[key] || failed[key]) return;
+      try {
+        const audio = new Audio(AUDIO_SOURCES[key]);
+        audio.preload = 'auto';
+        audio.volume = VOLUMES[key] ?? 0.8;
+        audio.addEventListener('error', () => {
+          failed[key] = true;
+        }, { once: true });
+        sounds[key] = audio;
+      } catch (e) {
+        failed[key] = true;
+      }
+    });
+  }
+
+  function unlockAudio() {
+    if (unlocked) return;
+    unlocked = true;
+    initAudio();
+    Object.keys(sounds).forEach((key) => {
+      const audio = sounds[key];
+      if (!audio || failed[key]) return;
+      try {
+        const prevMuted = audio.muted;
+        audio.muted = true;
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            audio.pause();
+            audio.currentTime = 0;
+            audio.muted = prevMuted;
+          }).catch(() => {
+            audio.muted = prevMuted;
+          });
+        } else {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.muted = prevMuted;
+        }
+      } catch (e) {}
+    });
+    document.removeEventListener('pointerdown', unlockAudio);
+    document.removeEventListener('keydown', unlockAudio);
+    document.removeEventListener('touchstart', unlockAudio);
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    document.addEventListener('keydown', unlockAudio, { passive: true });
+    document.addEventListener('touchstart', unlockAudio, { passive: true });
+  }
+
+  function updateToggleUI() {
+    const btn = document.getElementById('soundToggleBtn');
+    const ico = document.getElementById('soundToggleIcon');
+    const txt = document.getElementById('soundToggleText');
+    if (!btn) return;
+    btn.classList.toggle('sound-off', !enabled);
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    btn.title = enabled ? 'Auction Sound: ON' : 'Auction Sound: OFF';
+    if (ico) ico.textContent = enabled ? '🔊' : '🔇';
+    if (txt) txt.textContent = enabled ? ' SOUND' : ' MUTED';
+  }
+
+  function play(type) {
+    if (!enabled) return;
+    initAudio();
+    const audio = sounds[type];
+    if (!audio || failed[type]) return;
+    try {
+      audio.muted = false;
+      audio.currentTime = 0;
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  function playFromEvent(type, eventId) {
+    if (eventId) {
+      if (seenEventIds.has(eventId)) return;
+      seenEventIds.add(eventId);
+      if (seenEventIds.size > 100) {
+        const first = seenEventIds.values().next().value;
+        seenEventIds.delete(first);
+      }
+    }
+    play(type);
+  }
+
+  function toggle() {
+    enabled = !enabled;
+    savePreference(enabled);
+    updateToggleUI();
+    if (enabled) unlockAudio();
+    return enabled;
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', updateToggleUI, { once: true });
+    } else {
+      updateToggleUI();
+    }
+  }
+
+  return {
+    play,
+    playFromEvent,
+    toggle,
+    isEnabled: () => enabled,
+    updateToggleUI
+  };
+})();
+
+function toggleAuctionSound() {
+  AuctionSound.toggle();
+}
+
 // ── GAME LOOP ─────────────────────────────────────────────────────────────
 async function gameLoop() {
   if (!isRunning) return;
@@ -2499,9 +3187,10 @@ async function gameLoop() {
   const data = await res.json();
   
   if (data.action === 'bid') {
-    timerValue = 10;
+    timerValue = soloBidTimer || 10;
     updateTimerDisplay();
-    updateBidUI(data.amount, data.team, data.team_color);
+    updateBidUI(data.amount, data.team, data.team_color, true);
+    AuctionSound.play('bid');
     
     // Flash team card
     const card = document.getElementById(`teamcard-${data.team}`);
@@ -2531,9 +3220,12 @@ async function userBid() {
   const data = await res.json();
   
   if (data.status === 'success') {
-    timerValue = (window.mpState && window.mpState.active) ? 15 : 10;
+    if (!(window.mpState && window.mpState.active)) {
+      AuctionSound.play('bid');
+    }
+    timerValue = (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
     updateTimerDisplay();
-    updateBidUI(data.bid, data.bidder, teamColors[data.bidder]?.primary || '#22C55E');
+    updateBidUI(data.bid, data.bidder, teamColors[data.bidder]?.primary || '#22C55E', false);
     
     bidLog.unshift({team: data.bidder, amount: data.bid, color: teamColors[data.bidder]?.primary});
     if (bidLog.length > 10) bidLog.pop();
@@ -2564,6 +3256,7 @@ async function finalizePlayer() {
   
   const res = await fetch('/api/finalize', {method: 'POST'});
   const data = await res.json();
+  if (data.status === 'error') return;
   
   // Handle RTM flow
   if (data.status === 'rtm_pending' || data.status === 'rtm_ai_pending') {
@@ -2600,6 +3293,9 @@ async function finalizePlayer() {
   const bidLabel = document.querySelector('.bid-label');
   
   if (data.result_status === 'sold') {
+    if (!(window.mpState && window.mpState.active)) {
+      AuctionSound.play('sold');
+    }
     // Show hammer + logo + price in bid display
     if (bidLabel) {
       bidLabel.textContent = 'SOLD!';
@@ -2643,7 +3339,7 @@ async function finalizePlayer() {
     } else {
       bringNextPlayer();
     }
-  }, 3000);
+  }, 3500);
 }
 
 function showRTMDecision(data) {
@@ -2690,7 +3386,7 @@ async function handleAIRTMFlow(data) {
           <span style="font-size:11px;letter-spacing:2px;color:#FF6B35;font-weight:700;text-transform:uppercase;">Right To Match</span>
           <span style="font-size:11px;color:#64748B;margin-left:auto;">${data.rtm_team || ''}</span>
         </div>
-        <div style="font-size:12px;color:#94A3B8;margin-bottom:8px;">Highest bid: <b style="color:#fff;">${formatAuctionMoney(data.highest_bid||0)}</b> by ${data.highest_bidder||'?'}</div>
+        <div style="font-size:12px;color:#94A3B8;margin-bottom:8px;">Highest bid: <b style="color:var(--text-primary);">${formatAuctionMoney(data.highest_bid||0)}</b> by ${data.highest_bidder||'?'}</div>
         <div id="rtmStepLog" style="display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto;"></div>
       </div>
     `;
@@ -2961,6 +3657,9 @@ function finalizeSale(data) {
   
   // Only count sold (not unsold/error)
   if (data.result_status === 'sold' || data.winner) {
+    if (!(window.mpState && window.mpState.active)) {
+      AuctionSound.play('sold');
+    }
     totalSold = (totalSold || 0) + 1;
     const hdrSoldEl = document.getElementById('hdrSold');
     if (hdrSoldEl) hdrSoldEl.textContent = totalSold;
@@ -3005,7 +3704,7 @@ function finalizeSale(data) {
   // Auto next after 3s
   setTimeout(() => {
     bringNextPlayer();
-  }, 3000);
+  }, 3500);
 }
 
 function endAuction() {
@@ -3019,9 +3718,522 @@ function endAuction() {
     waitScreen.innerHTML = `
       <div class="wait-title">AUCTION COMPLETE</div>
       <div class="wait-sub">ALL PLAYERS SOLD OR UNSOLD</div>
-      <div style="margin-top:20px; font-size:16px; color:#94A3B8;">Check Squads tab for full team rosters</div>
-      <button class="btn-bring-player" style="margin-top:16px" onclick="resetGame()">RESTART AUCTION</button>
+      <div style="margin-top:20px; font-size:16px; color:#94A3B8;">View complete franchise squads, sold/unsold lists, and CSV reports</div>
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
+        <button class="btn-bring-player" onclick="openResultsDashboard()">📊 VIEW AUCTION RESULTS</button>
+        <button class="btn-bring-player" style="background:rgba(34,197,94,0.14); color:#22C55E; border:1px solid #22C55E;" onclick="downloadTeamPdf(true)">📄 DOWNLOAD MY TEAM PDF</button>
+        <button class="btn-bring-player" style="background:rgba(232,184,75,0.16); color:var(--gold); border:1px solid var(--gold);" onclick="openTradeCenter()">🤝 TRADE CENTER</button>
+        <button class="btn-bring-player" style="background:#1E293B; color:#E2E8F0; border:1px solid rgba(255,255,255,0.2);" onclick="resetGame()">RESTART AUCTION</button>
+      </div>
     `;
+  }
+}
+
+// ── AUCTION RESULTS DASHBOARD ─────────────────────────────────────────────
+let _latestResultsData = null;
+let _selectedResultsTeam = null;
+
+async function openResultsDashboard() {
+  const modal = document.getElementById('resultsDashboardModal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  try {
+    const res = await fetch('/api/auction_results');
+    const data = await res.json();
+    _latestResultsData = data;
+    const activeTeam = (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || userTeam;
+    if (!_selectedResultsTeam || !data.franchises[_selectedResultsTeam]) {
+      _selectedResultsTeam = (activeTeam && data.franchises[activeTeam]) ? activeTeam : (TEAM_LIST[0] || 'CSK');
+    }
+    populateResultsTeamFilter(data);
+    renderResultsDashboard();
+  } catch (e) {
+    console.error('Failed to load auction results:', e);
+  }
+}
+
+function closeResultsDashboard() {
+  const modal = document.getElementById('resultsDashboardModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function switchResultsTab(tab, btn) {
+  document.querySelectorAll('#resultsDashboardModal .res-tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('resTabOverview').style.display = tab === 'overview' ? 'block' : 'none';
+  document.getElementById('resTabSold').style.display = tab === 'sold' ? 'block' : 'none';
+  document.getElementById('resTabUnsold').style.display = tab === 'unsold' ? 'block' : 'none';
+  document.getElementById('resTabTrades').style.display = tab === 'trades' ? 'block' : 'none';
+}
+
+function populateResultsTeamFilter(data) {
+  const sel = document.getElementById('resSoldTeamFilter');
+  if (!sel || !data || !data.franchises) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All Franchises</option>' +
+    TEAM_LIST.filter(t => data.franchises[t]).map(t => `<option value="${t}">${t}</option>`).join('');
+  if (cur) sel.value = cur;
+}
+
+function selectResultsFranchise(team) {
+  _selectedResultsTeam = team;
+  renderFranchiseResultsSection();
+}
+
+function renderResultsDashboard() {
+  const d = _latestResultsData;
+  if (!d) return;
+  const summaryEl = document.getElementById('resSummaryGrid');
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div class="res-stat-card"><div class="res-stat-val">${d.total_sold}</div><div class="res-stat-lbl">Players Sold</div></div>
+      <div class="res-stat-card"><div class="res-stat-val" style="color:#EF4444;">${d.total_unsold}</div><div class="res-stat-lbl">Players Unsold</div></div>
+      <div class="res-stat-card"><div class="res-stat-val" style="color:#22C55E;">${formatAuctionMoney(d.total_spent)}</div><div class="res-stat-lbl">Total Spent</div></div>
+      <div class="res-stat-card"><div class="res-stat-val">${formatAuctionMoney(d.total_remaining_purse)}</div><div class="res-stat-lbl">Remaining Purse</div></div>
+    `;
+  }
+  renderFranchiseResultsSection();
+  renderSoldPlayersTable();
+  renderUnsoldPlayersTable();
+  renderCompletedTradesTable();
+}
+
+function renderCompletedTradesTable() {
+  const d = _latestResultsData;
+  const wrap = document.getElementById('resTradesTableWrap');
+  if (!d || !wrap) return;
+  const rows = (d.trades || []).filter(t => t.status === 'accepted' && t.completed);
+  if (!rows.length) {
+    wrap.innerHTML = '<div style="padding:18px;text-align:center;color:#94A3B8;">No completed player trades yet.</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table class="res-table">
+      <thead><tr><th>Trade ID</th><th>Franchise A</th><th>Gave</th><th>Franchise B</th><th>Gave</th><th>Cash Adjustment</th><th>Phase</th><th>Time</th></tr></thead>
+      <tbody>
+        ${rows.map(t => {
+          const cashTxt = !t.cash_amount ? 'None' : (t.cash_direction === 'from_to'
+            ? `${t.from_team} paid ${formatAuctionMoney(t.cash_amount)}`
+            : `${t.to_team} paid ${formatAuctionMoney(t.cash_amount)}`);
+          return `<tr>
+            <td><strong>${t.trade_id}</strong></td>
+            <td style="font-weight:700;">${t.from_team}</td>
+            <td>${t.give_player?.name || ''}</td>
+            <td style="font-weight:700;">${t.to_team}</td>
+            <td>${t.receive_player?.name || ''}</td>
+            <td style="color:var(--gold);">${cashTxt}</td>
+            <td><span class="res-badge">${t.post_auction ? 'Post-Auction' : 'In-Auction'}</span></td>
+            <td>${t.updated_at || t.created_at || ''}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderFranchiseResultsSection() {
+  const d = _latestResultsData;
+  if (!d) return;
+  const grid = document.getElementById('resFranchiseGrid');
+  if (grid) {
+    grid.innerHTML = TEAM_LIST.filter(t => d.franchises[t]).map(t => {
+      const f = d.franchises[t];
+      const isSel = t === _selectedResultsTeam;
+      return `<button type="button" class="res-team-pill${isSel ? ' selected' : ''}" onclick="selectResultsFranchise('${t}')">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-family:'Bebas Neue',sans-serif;font-size:20px;color:${f.color};">${t}</span>
+          <span style="font-size:12px;color:#94A3B8;">${f.total_players} players</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-primary);">Left: <strong>${formatAuctionMoney(f.remaining_purse)}</strong></div>
+      </button>`;
+    }).join('');
+  }
+
+  const dlBtn = document.getElementById('resDlSquadBtn');
+  if (dlBtn && _selectedResultsTeam) {
+    dlBtn.textContent = `⬇ ${_selectedResultsTeam} Squad (CSV)`;
+  }
+  const pdfBtn = document.getElementById('resDlPdfBtn');
+  if (pdfBtn && _selectedResultsTeam) {
+    pdfBtn.textContent = `📄 ${_selectedResultsTeam} PDF (what it bought)`;
+  }
+
+  const f = d.franchises[_selectedResultsTeam];
+  const hdr = document.getElementById('resSelectedFranchiseHeader');
+  const wrap = document.getElementById('resFranchiseSquadWrap');
+  if (!f || !hdr || !wrap) return;
+
+  hdr.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--bg-card);border:1px solid ${f.color};border-radius:10px;padding:10px 14px;">
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:${f.color};">${f.team} — ${TEAM_FULL_NAMES[f.team] || f.team}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;">
+        <span>Squad: <strong>${f.total_players}/25</strong></span>
+        <span>Overseas: <strong>${f.overseas_count}/8</strong></span>
+        <span>Spent: <strong style="color:#22C55E;">${formatAuctionMoney(f.total_spent)}</strong></span>
+        <span>Remaining: <strong style="color:var(--gold);">${formatAuctionMoney(f.remaining_purse)}</strong></span>
+      </div>
+    </div>
+  `;
+
+  if (!f.squad.length) {
+    wrap.innerHTML = '<div style="padding:18px;text-align:center;color:#94A3B8;">No players in this franchise squad yet.</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table class="res-table">
+      <thead><tr><th>Player</th><th>Role</th><th>Country</th><th>Sold Price</th><th>Capped Status</th><th>Origin</th></tr></thead>
+      <tbody>
+        ${f.squad.map(p => `<tr>
+          <td><strong>${p.name}</strong></td>
+          <td>${p.role}</td>
+          <td>${p.country}</td>
+          <td style="color:var(--gold);font-weight:700;">${formatAuctionMoney(p.price)}</td>
+          <td><span class="res-badge">${p.is_capped ? 'Capped' : 'Uncapped'}</span></td>
+          <td><span class="res-badge">${p.is_overseas ? 'Overseas' : 'Indian'}</span></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderSoldPlayersTable() {
+  const d = _latestResultsData;
+  const wrap = document.getElementById('resSoldTableWrap');
+  if (!d || !wrap) return;
+  const q = (document.getElementById('resSoldSearch')?.value || '').trim().toLowerCase();
+  const role = document.getElementById('resSoldRoleFilter')?.value || '';
+  const team = document.getElementById('resSoldTeamFilter')?.value || '';
+  const rows = (d.sold_players || []).filter(p =>
+    (!q || p.name.toLowerCase().includes(q)) &&
+    (!role || p.role === role) &&
+    (!team || p.team === team)
+  );
+  if (!rows.length) {
+    wrap.innerHTML = '<div style="padding:18px;text-align:center;color:#94A3B8;">No matching sold players.</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table class="res-table">
+      <thead><tr><th>Player</th><th>Role</th><th>Franchise</th><th>Country</th><th>Sold Price</th></tr></thead>
+      <tbody>
+        ${rows.map(p => `<tr>
+          <td><strong>${p.name}</strong></td>
+          <td>${p.role}</td>
+          <td style="font-weight:700;color:${(teamColors[p.team]?.primary) || '#E8B84B'};">${p.team}</td>
+          <td>${p.country}</td>
+          <td style="color:var(--gold);font-weight:700;">${formatAuctionMoney(p.price)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderUnsoldPlayersTable() {
+  const d = _latestResultsData;
+  const wrap = document.getElementById('resUnsoldTableWrap');
+  if (!d || !wrap) return;
+  const q = (document.getElementById('resUnsoldSearch')?.value || '').trim().toLowerCase();
+  const role = document.getElementById('resUnsoldRoleFilter')?.value || '';
+  const rows = (d.unsold_players || []).filter(p =>
+    (!q || p.name.toLowerCase().includes(q)) &&
+    (!role || p.role === role)
+  );
+  if (!rows.length) {
+    wrap.innerHTML = '<div style="padding:18px;text-align:center;color:#94A3B8;">No matching unsold players.</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table class="res-table">
+      <thead><tr><th>Player</th><th>Role</th><th>Country</th><th>Status</th><th>Base Price</th></tr></thead>
+      <tbody>
+        ${rows.map(p => `<tr>
+          <td><strong>${p.name}</strong></td>
+          <td>${p.role}</td>
+          <td>${p.country}</td>
+          <td style="color:#EF4444;font-weight:700;">UNSOLD</td>
+          <td>${formatAuctionMoney(p.base_price || 0)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+async function downloadTeamPdf(ownTeam) {
+  // PDF of what ONE franchise bought: its players, price, role and the purse it has left.
+  try {
+    const mine = (window.mpState && window.mpState.active && window.mpState.team) || userTeam || null;
+    const team = ownTeam
+      ? mine
+      : (_selectedResultsTeam || (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || mine);
+    if (!team) { alert('Pick a franchise first.'); return; }
+    const res = await fetch(`/api/team_pdf?team=${encodeURIComponent(team)}`);
+    if (!res.ok) {
+      let msg = 'Failed to create the PDF.';
+      try { msg = (await res.json()).msg || msg; } catch (e) {}
+      alert(msg);
+      return;
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/i);
+    const a = document.createElement('a');
+    const objUrl = URL.createObjectURL(blob);
+    a.href = objUrl;
+    a.download = match ? match[1] : `ipl_auction_${team.toLowerCase()}_purchases.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+  } catch (e) {
+    console.error('PDF export error:', e);
+  }
+}
+
+async function downloadResultsCsv(type) {
+  try {
+    let url = `/api/export_results?type=${encodeURIComponent(type)}`;
+    if (type === 'squad') {
+      const team = _selectedResultsTeam || (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || userTeam || 'CSK';
+      url += `&team=${encodeURIComponent(team)}`;
+    }
+    const res = await fetch(url);
+    if (!res.ok) {
+      alert('Failed to export CSV report.');
+      return;
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/i);
+    const filename = match ? match[1] : `ipl_auction_${type}.csv`;
+    const a = document.createElement('a');
+    const objUrl = URL.createObjectURL(blob);
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+  } catch (e) {
+    console.error('CSV export error:', e);
+  }
+}
+
+// ── TRADE CENTER UI ───────────────────────────────────────────────────────
+let _tradeCenterState = { trades: [], teams: {}, actor_team: null, is_host: false };
+
+function showTradeNotif(msg, isOk) {
+  const el = document.getElementById('tradeNotifBanner');
+  if (!el) return;
+  if (!msg) { el.className = 'trd-notif'; el.textContent = ''; return; }
+  el.className = 'trd-notif ' + (isOk ? 'ok' : 'err');
+  el.textContent = msg;
+}
+
+async function openTradeCenter() {
+  const modal = document.getElementById('tradeCenterModal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  showTradeNotif('', true);
+  await refreshTradeCenter();
+}
+
+function closeTradeCenter() {
+  const modal = document.getElementById('tradeCenterModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function switchTradeTab(tab, btn) {
+  document.querySelectorAll('#tradeCenterModal .res-tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('trdPaneCreate').style.display = tab === 'create' ? 'block' : 'none';
+  document.getElementById('trdPaneIncoming').style.display = tab === 'incoming' ? 'block' : 'none';
+  document.getElementById('trdPanePending').style.display = tab === 'pending' ? 'block' : 'none';
+  document.getElementById('trdPaneHistory').style.display = tab === 'history' ? 'block' : 'none';
+}
+
+function toggleTradeCashInput() {
+  const dir = document.getElementById('trdCashDir')?.value || 'none';
+  const wrap = document.getElementById('trdCashAmountWrap');
+  if (wrap) wrap.style.display = dir === 'none' ? 'none' : 'block';
+}
+
+async function refreshTradeCenter() {
+  try {
+    const res = await fetch('/api/trades');
+    const data = await res.json();
+    if (data.status === 'ok') {
+      _tradeCenterState = data;
+      if (data.teams && typeof updateTeamsUI === 'function') updateTeamsUI(data.teams);
+      renderTradeCenter();
+    }
+  } catch (e) {
+    console.error('Failed to load trades:', e);
+  }
+}
+
+function populateTradePlayerDropdowns() {
+  const fromTeam = document.getElementById('trdFromTeam')?.value;
+  const toTeam = document.getElementById('trdToTeam')?.value;
+  const giveSel = document.getElementById('trdGivePlayer');
+  const recSel = document.getElementById('trdReceivePlayer');
+  const teams = _tradeCenterState.teams || teamsState || {};
+  if (giveSel) {
+    const sq = (teams[fromTeam]?.squad) || [];
+    giveSel.innerHTML = sq.length
+      ? sq.map(p => `<option value="${p.name}">${p.name} (${p.role}, ${formatAuctionMoney(p.price)}${p.is_overseas ? ', OS' : ''})</option>`).join('')
+      : '<option value="">No players in squad</option>';
+  }
+  if (recSel) {
+    const sq = (teams[toTeam]?.squad) || [];
+    recSel.innerHTML = sq.length
+      ? sq.map(p => `<option value="${p.name}">${p.name} (${p.role}, ${formatAuctionMoney(p.price)}${p.is_overseas ? ', OS' : ''})</option>`).join('')
+      : '<option value="">No players in squad</option>';
+  }
+}
+
+function _formatTradeCashLabel(t) {
+  if (!t.cash_amount) return 'No Cash Adjustment';
+  const amt = formatAuctionMoney(t.cash_amount);
+  return t.cash_direction === 'from_to'
+    ? `${t.from_team} pays ${t.to_team} ${amt}`
+    : `${t.to_team} pays ${t.from_team} ${amt}`;
+}
+
+function _renderTradeCardHtml(t, myTeam, mode) {
+  const g = t.give_player || {};
+  const r = t.receive_player || {};
+  let actionsHtml = '';
+  if (t.status === 'pending') {
+    if (mode === 'incoming' || (myTeam && t.to_team === myTeam)) {
+      actionsHtml += `<button type="button" class="trd-btn accept" onclick="respondTrade('${t.trade_id}','accept')">✓ Accept Trade</button>`;
+      actionsHtml += `<button type="button" class="trd-btn reject" onclick="respondTrade('${t.trade_id}','reject')">✗ Reject</button>`;
+    }
+    if (myTeam && t.from_team === myTeam) {
+      actionsHtml += `<button type="button" class="trd-btn cancel" onclick="cancelTrade('${t.trade_id}')">Cancel Offer</button>`;
+    }
+  }
+  return `
+    <div class="trd-card">
+      <div class="trd-card-top">
+        <div>
+          <strong style="color:var(--gold);">${t.trade_id}</strong>
+          <span style="font-size:12px;color:#94A3B8;margin-left:8px;">${t.created_at || ''}</span>
+          ${t.post_auction ? '<span class="res-badge" style="margin-left:6px;">Post-Auction</span>' : ''}
+        </div>
+        <span class="trd-status ${t.status}">${t.status}</span>
+      </div>
+      <div class="trd-swap-row">
+        <div class="trd-side">
+          <div style="font-size:11px;color:#94A3B8;">${t.from_team} gives</div>
+          <div style="font-weight:700;font-size:15px;">${g.name || ''}</div>
+          <div style="font-size:12px;color:#94A3B8;">${g.role || ''} • ${formatAuctionMoney(g.price || 0)}${g.is_overseas ? ' • 🌍 OS' : ''}</div>
+        </div>
+        <div style="text-align:center;font-size:18px;color:var(--gold);">⇄</div>
+        <div class="trd-side">
+          <div style="font-size:11px;color:#94A3B8;">${t.to_team} gives</div>
+          <div style="font-weight:700;font-size:15px;">${r.name || ''}</div>
+          <div style="font-size:12px;color:#94A3B8;">${r.role || ''} • ${formatAuctionMoney(r.price || 0)}${r.is_overseas ? ' • 🌍 OS' : ''}</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);">💰 Cash: <strong style="color:var(--gold);">${_formatTradeCashLabel(t)}</strong> • By: ${t.created_by || 'Owner'}</div>
+      ${actionsHtml ? `<div class="trd-actions">${actionsHtml}</div>` : ''}
+    </div>
+  `;
+}
+
+function updateTradeBadgeCount(trades, myTeam) {
+  const badge = document.getElementById('tradePendingBadge');
+  if (!badge) return;
+  const incomingCount = (trades || []).filter(t => t.status === 'pending' && myTeam && t.to_team === myTeam).length;
+  badge.textContent = incomingCount;
+  badge.style.display = incomingCount > 0 ? 'inline-block' : 'none';
+}
+
+function renderTradeCenter() {
+  const myTeam = _tradeCenterState.actor_team || (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || userTeam;
+  const trades = _tradeCenterState.trades || [];
+  updateTradeBadgeCount(trades, myTeam);
+
+  const fromEl = document.getElementById('trdFromTeam');
+  const toEl = document.getElementById('trdToTeam');
+  if (fromEl) fromEl.value = myTeam || 'NO FRANCHISE';
+  if (toEl) {
+    const cur = toEl.value;
+    const partners = TEAM_LIST.filter(t => t !== myTeam);
+    toEl.innerHTML = partners.map(t => `<option value="${t}">${t} — ${TEAM_FULL_NAMES[t] || t}</option>`).join('');
+    if (cur && partners.includes(cur)) toEl.value = cur;
+  }
+  populateTradePlayerDropdowns();
+
+  const incoming = trades.filter(t => t.status === 'pending' && myTeam && t.to_team === myTeam);
+  const pendingAll = trades.filter(t => t.status === 'pending');
+  const history = trades.filter(t => t.status !== 'pending');
+
+  const incBtn = document.getElementById('trdTabIncomingBtn');
+  const penBtn = document.getElementById('trdTabPendingBtn');
+  const hisBtn = document.getElementById('trdTabHistoryBtn');
+  if (incBtn) incBtn.textContent = `Incoming (${incoming.length})`;
+  if (penBtn) penBtn.textContent = `Outgoing & Pending (${pendingAll.length})`;
+  if (hisBtn) hisBtn.textContent = `Trade History (${history.length})`;
+
+  const incEl = document.getElementById('trdPaneIncoming');
+  const penEl = document.getElementById('trdPanePending');
+  const hisEl = document.getElementById('trdPaneHistory');
+  if (incEl) incEl.innerHTML = incoming.length ? incoming.map(t => _renderTradeCardHtml(t, myTeam, 'incoming')).join('') : '<div style="padding:18px;text-align:center;color:#94A3B8;">No incoming trade offers.</div>';
+  if (penEl) penEl.innerHTML = pendingAll.length ? pendingAll.map(t => _renderTradeCardHtml(t, myTeam, 'pending')).join('') : '<div style="padding:18px;text-align:center;color:#94A3B8;">No pending trade offers.</div>';
+  if (hisEl) hisEl.innerHTML = history.length ? history.map(t => _renderTradeCardHtml(t, myTeam, 'history')).join('') : '<div style="padding:18px;text-align:center;color:#94A3B8;">No completed or closed trades yet.</div>';
+}
+
+async function submitTradeOffer() {
+  const fromTeam = document.getElementById('trdFromTeam')?.value;
+  const toTeam = document.getElementById('trdToTeam')?.value;
+  const givePlayer = document.getElementById('trdGivePlayer')?.value;
+  const receivePlayer = document.getElementById('trdReceivePlayer')?.value;
+  const cashDir = document.getElementById('trdCashDir')?.value || 'none';
+  const cashAmount = cashDir === 'none' ? 0 : (parseInt(document.getElementById('trdCashAmount')?.value || '0', 10) || 0);
+  try {
+    const res = await fetch('/api/trades/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from_team: fromTeam, to_team: toTeam, give_player: givePlayer, receive_player: receivePlayer, cash_direction: cashDir, cash_amount: cashAmount })
+    });
+    const data = await res.json();
+    showTradeNotif(data.msg || (data.status === 'success' ? 'Trade offer sent.' : 'Trade failed.'), data.status === 'success');
+    await refreshTradeCenter();
+  } catch (e) {
+    showTradeNotif('Network error sending trade offer.', false);
+  }
+}
+
+async function respondTrade(tradeId, decision) {
+  try {
+    const res = await fetch('/api/trades/respond', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trade_id: tradeId, decision })
+    });
+    const data = await res.json();
+    showTradeNotif(data.msg || 'Trade updated.', data.status === 'success');
+    await refreshTradeCenter();
+    const resModal = document.getElementById('resultsDashboardModal');
+    if (resModal && resModal.style.display === 'flex') openResultsDashboard();
+  } catch (e) {
+    showTradeNotif('Network error responding to trade.', false);
+  }
+}
+
+async function cancelTrade(tradeId) {
+  try {
+    const res = await fetch('/api/trades/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trade_id: tradeId })
+    });
+    const data = await res.json();
+    showTradeNotif(data.msg || 'Trade cancelled.', data.status === 'success');
+    await refreshTradeCenter();
+  } catch (e) {
+    showTradeNotif('Network error cancelling trade.', false);
   }
 }
 
@@ -3049,13 +4261,23 @@ function updateMpTopOffset() {
 window.addEventListener('resize', updateMpTopOffset);
 
 // ── UI HELPERS ────────────────────────────────────────────────────────────
-function updateBidUI(price, team, color) {
+function updateBidUI(price, team, color, isAiBid) {
   const currPriceEl = document.getElementById('currPrice');
   if (currPriceEl) updateCurrentBidCurrency(price);
   
   const bidderText = document.getElementById('bidderText');
   const bidderTeamLogo = document.getElementById('bidderTeamLogo');
   const bidBtn = document.getElementById('bidBtn');
+  const bidDisplay = document.querySelector('.bid-display');
+  if (bidDisplay) {
+    bidDisplay.classList.remove('bid-pulse');
+    void bidDisplay.offsetWidth;
+    bidDisplay.classList.add('bid-pulse');
+  }
+  const bidLabel = document.querySelector('.bid-label');
+  if (bidLabel && team) {
+    bidLabel.innerHTML = isAiBid ? 'CURRENT BID <span class="ai-bid-pill">🤖 AI BID</span>' : 'CURRENT BID';
+  }
   
   // Reanimate
   if (currPriceEl && currPriceEl.parentElement) {
@@ -3091,28 +4313,41 @@ function updateBidUI(price, team, color) {
 function updateTimerDisplay() {
   const fill = document.getElementById('timerFill');
   const text = document.getElementById('timerText');
+  const badge = document.getElementById('timerNumBadge');
+  const pill = document.getElementById('timerModePill');
   if (!fill || !text) return;
   
-  const maxTimer = (window.mpState && window.mpState.active) ? 15 : 10;
-  const pct = Math.max(0, Math.min(100, (timerValue / maxTimer) * 100));
+  const inRoom = !!(window.mpState && window.mpState.active);
+  const settingTimer = inRoom ? (window.mpState.bidTimerSeconds || 10) : (soloBidTimer || 10);
+  // the host can change the setting mid-countdown: the bar keeps the length of the countdown that is running
+  const maxTimer = (inRoom && window.mpState.timerTotal) ? window.mpState.timerTotal : settingTimer;
+  const clamped = Math.max(0, timerValue);
+  const pct = Math.max(0, Math.min(100, (clamped / maxTimer) * 100));
   fill.style.width = pct + '%';
+
+  if (pill) pill.textContent = `⏱ ${settingTimer}s / BID`;
+  if (badge) {
+    badge.textContent = `${clamped}s`;
+    badge.classList.toggle('timer-warning', clamped > 0 && clamped <= 3);
+  }
   
   if (window.mpState && window.mpState.active && window.mpState.paused) {
     fill.style.background = '#F59E0B';
     text.style.color = '#F59E0B';
     text.textContent = 'AUCTION PAUSED BY HOST';
+    if (badge) badge.classList.remove('timer-warning');
     return;
   }
   
-  if (timerValue > (maxTimer * 0.6)) {
+  if (clamped > 3) {
     fill.style.background = '#22C55E';
     text.style.color = '#22C55E';
     text.textContent = 'BIDDING OPEN';
-  } else if (timerValue > (maxTimer * 0.3)) {
+  } else if (clamped > 1) {
     fill.style.background = '#F59E0B';
     text.style.color = '#F59E0B';
     text.textContent = 'GOING ONCE...';
-  } else if (timerValue > 0) {
+  } else if (clamped > 0) {
     fill.style.background = '#EF4444';
     text.style.color = '#EF4444';
     text.textContent = 'GOING TWICE...';
@@ -3463,6 +4698,31 @@ init();
   z-index: 20;
 }
 
+.site-about {
+  width: min(760px, 92vw);
+  margin: 26px auto 8px;
+  padding: 16px 20px;
+  border: 1px solid rgba(232,184,75,0.25);
+  border-radius: 12px;
+  background: rgba(255,255,255,0.03);
+  text-align: center;
+  font-family: 'Rajdhani', sans-serif;
+  color: #94A3B8;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.site-about-title {
+  color: #E2E8F0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.site-about p { margin: 0 0 6px; }
+.site-about strong { color: #E8B84B; }
+.site-about-note { font-size: 12px; opacity: .8; }
+
 .creator-footer .creator-name {
   color: #E8B84B;
   font-size: 17px;
@@ -3500,6 +4760,34 @@ init();
   fill: currentColor;
 }
 
+/* ── EMOJI REACTIONS (multiplayer) ── */
+#reactBar {
+  display: none; position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 9000;
+  gap: 4px; padding: 5px 8px; border-radius: 999px;
+  background: rgba(8,13,20,.88); border: 1px solid var(--border-bright);
+  backdrop-filter: blur(6px); max-width: calc(100vw - 16px);
+}
+#reactBar.active { display: flex; }
+#reactBar button {
+  background: transparent; border: 0; font-size: 22px; line-height: 1; padding: 6px;
+  border-radius: 50%; cursor: pointer; min-width: 38px; min-height: 38px;
+}
+#reactBar button:active { transform: scale(1.35); background: rgba(255,255,255,.08); }
+#reactLayer { position: fixed; inset: 0; pointer-events: none; z-index: 9500; overflow: hidden; }
+.react-float {
+  position: absolute; bottom: 70px; display: flex; flex-direction: column; align-items: center;
+  animation: reactRise 2.6s ease-out forwards;
+}
+.react-float .re { font-size: 40px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
+.react-float .rn { font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); padding: 1px 7px; border-radius: 8px; margin-top: 2px; white-space: nowrap; }
+@keyframes reactRise {
+  0% { transform: translateY(0) scale(.6); opacity: 0; }
+  12% { opacity: 1; transform: translateY(-20px) scale(1.15); }
+  100% { transform: translateY(-46vh) scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .react-float { animation-duration: 1.4s; } }
+
 /* ── LIVE CHAT (multiplayer) ── */
 #chatDock {
   display: none; width: 100%; max-width: 520px; flex-shrink: 0;
@@ -3535,6 +4823,62 @@ init();
 .chat-msg .chat-who { font-weight: 700; margin-right: 6px; }
 .chat-msg .chat-time { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
 .chat-msg.mine .chat-who { color: var(--gold); }
+/* ── Home screen: mode switch, auction-type chips, inline multiplayer panel ── */
+#soloPanel { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 100%; }
+.home-switch { display: flex; gap: 6px; padding: 5px; border-radius: 14px; background: rgba(255,255,255,0.05); border: 1px solid rgba(232,184,75,0.25); width: min(460px, 100%); margin: 0 auto; }
+.home-switch-btn { flex: 1; min-height: 48px; border: 0; border-radius: 10px; background: transparent; color: #94A3B8; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: .5px; cursor: pointer; transition: background .15s, color .15s; }
+.home-switch-btn.active { background: linear-gradient(135deg, #E8B84B, #b88928); color: #030508; box-shadow: 0 4px 14px rgba(232,184,75,.3); }
+.home-mode-box { width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; }
+.home-mode-label { font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #94A3B8; margin-top: 4px; }
+.home-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.home-chips.two { grid-template-columns: repeat(2, 1fr); }
+.home-chip { min-height: 46px; padding: 8px 6px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: #0f1722; color: #cbd5e1; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 16px; cursor: pointer; }
+.home-chip.selected { border-color: #E8B84B; background: rgba(232,184,75,0.14); color: #E8B84B; }
+.home-mode-desc { min-height: 20px; font-family: 'Rajdhani', sans-serif; font-size: 14px; color: #94A3B8; }
+#mpHomePanel { display: none; width: 100%; }
+#mpHomePanel #mp-modal { position: static; width: min(720px, 100%); max-width: 100%; max-height: none; margin: 0 auto; box-shadow: none; transform: none; }
+#mpHomePanel #mp-modal > div:first-child, #mpHomePanel #mp-modal > p { display: none !important; }      /* no heading / close X: the switch is enough */
+.mp-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 2px; }
+.mp-tab { min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: #0f1722; color: #cbd5e1; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; cursor: pointer; }
+.mp-tab.active { border-color: #E8B84B; background: rgba(232,184,75,0.14); color: #E8B84B; }
+.in-room .home-switch, .in-room #mpHomePanel, .in-room #homeModeBox { display: none !important; }
+.in-room #soloPanel { display: flex !important; }
+@media (max-width: 600px) {
+  .home-switch-btn { font-size: 16px; min-height: 52px; }
+  .home-chip { font-size: 15px; min-height: 48px; }
+  .mp-tab { font-size: 13px; padding: 4px 2px; min-height: 48px; }
+  #mpHomePanel #mp-modal { padding: 14px 12px; border-radius: 14px; }
+  #mpHomePanel .mp-row { flex-direction: column; align-items: stretch; }
+  #mpHomePanel .mp-row .mp-input, #mpHomePanel .mp-row .mp-select { min-width: 100% !important; max-width: 100% !important; width: 100%; font-size: 16px; min-height: 46px; box-sizing: border-box; }
+  #mpHomePanel .mp-row .mp-btn { width: 100%; min-height: 48px; font-size: 16px; }
+}
+#mp-conn { font-size: 12px; white-space: nowrap; }
+#mp-conn.conn-retry { color: #F59E0B; border-color: rgba(245,158,11,.5); background: rgba(245,158,11,.12); }
+#mp-conn.conn-lost { color: #EF4444; border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.12); }
+#pauseBanner { display: none; position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 9450; max-width: 94vw; text-align: center;
+  padding: 8px 16px; border-radius: 999px; background: rgba(245,158,11,.95); color: #1a1405; font-family: 'Rajdhani', sans-serif; font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+#pauseBanner.show { display: block; }
+.mp-join-note { color: #22C55E; font-weight: 600; font-size: 14px; margin: 6px 0 0; }
+.team-owner { font-size: 12px; font-weight: 700; margin: -2px 0 4px; padding: 0 2px; color: #94A3B8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-select-owner { margin: 6px 0 0; font-size: 13px; text-align: center; max-width: 100%; }
+.team-owner.human { color: #22C55E; }
+.team-owner.away { color: #F59E0B; }
+.chat-msg.sys { background: rgba(232,184,75,0.10); border-left: 3px solid var(--gold); padding: 3px 6px; border-radius: 4px; font-weight: 600; }
+.chat-msg.sys .chat-who { color: var(--gold); }
+#saleBanner {
+  position: fixed; left: 50%; top: 18%; transform: translate(-50%, -20px) scale(.96);
+  z-index: 9999; min-width: 260px; max-width: 92vw; padding: 16px 26px; border-radius: 16px; text-align: center;
+  background: rgba(8,13,20,0.96); border: 2px solid var(--gold); box-shadow: 0 12px 40px rgba(0,0,0,.6);
+  opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+}
+#saleBanner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#saleBanner.unsold { border-color: #EF4444; }
+#saleBanner .sb-tag { font-size: 13px; font-weight: 800; letter-spacing: 3px; color: #22C55E; }
+#saleBanner.unsold .sb-tag { color: #EF4444; }
+#saleBanner .sb-player { font-family: 'Bebas Neue', sans-serif; font-size: 34px; color: #fff; line-height: 1.1; margin: 4px 0; }
+#saleBanner .sb-line { font-size: 16px; color: #CBD5E1; }
+#saleBanner .sb-price { font-family: 'Bebas Neue', sans-serif; font-size: 44px; color: var(--gold); line-height: 1; margin-top: 4px; }
+#saleBanner img { height: 64px; width: auto; margin: 6px 0; filter: drop-shadow(0 4px 12px rgba(0,0,0,.5)); }
 #chatForm { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); }
 #chatInput {
   flex: 1; min-width: 0; background: var(--bg-deep); color: var(--text-primary);
@@ -3561,6 +4905,7 @@ init();
   }
 }
 
+  #mp-open-btn { display: none !important; }   /* replaced by the Single Player / Multiplayer switch on the home screen */
   #mp-open-btn {
     position: fixed; bottom: 18px; right: 18px; z-index: 9500;
     background: linear-gradient(135deg, #E8B84B, #b88928); color: #030508;
@@ -3579,7 +4924,7 @@ init();
   #mp-room-bar {
     display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 9400;
     background: rgba(8,13,20,0.96); border-bottom: 1px solid rgba(232,184,75,0.35);
-    padding: 8px 16px; font-family: 'Rajdhani', sans-serif; color: #f8fafc;
+    padding: 8px 16px; font-family: 'Rajdhani', sans-serif; color: var(--text-primary);
     align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     backdrop-filter: blur(8px);
   }
@@ -3593,6 +4938,15 @@ init();
     border-radius: 999px; padding: 2px 10px; font-size: 12px; display: flex; align-items: center; gap: 5px;
   }
   .mp-chip.is-host { border-color: #E8B84B; }
+  .mp-chip.seat-open { border-color: #22C55E; background: rgba(34,197,94,0.10); }
+  .mp-chip.seat-ai { border-color: #F59E0B; background: rgba(245,158,11,0.10); }
+  .mp-chip .seat-note { font-size: 11px; color: #94a3b8; }
+  .mp-open-seat { background: rgba(34,197,94,0.14); color: #22C55E; border: 1px solid #22C55E; border-radius: 999px;
+                  padding: 1px 8px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 4px; }
+  #mp-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 10050; display: none;
+              background: #0d1520; color: var(--text-primary); border: 1px solid #E8B84B; border-radius: 10px; padding: 10px 16px;
+              font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 15px; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+              max-width: 90vw; text-align: center; }
   #mp-modal-overlay {
     display: none; position: fixed; inset: 0; z-index: 9999;
     background: rgba(3,5,8,0.85); backdrop-filter: blur(6px);
@@ -3652,7 +5006,50 @@ init();
 
     /* 3 · Tabs */
     .mobile-nav-bar { padding: 5px 8px; gap: 6px; }
-    .mobile-nav-btn { padding: 7px 4px; font-size: 11px; letter-spacing: .3px; white-space: nowrap; border-radius: 8px; }
+    .mobile-nav-btn { padding: 7px 4px; font-size: 11px; letter-spacing: .3px; white-space: nowrap; border-radius: 8px; min-height: 36px; }
+
+    /* 3b · Mobile current-franchise purse bar */
+    html, body { overflow-x: hidden; max-width: 100vw; }
+    .mobile-purse-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 10px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .mobile-purse-info {
+      display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
+    }
+    .mobile-purse-team {
+      font-family: 'Bebas Neue', sans-serif; font-size: 18px; line-height: 1;
+      padding: 3px 8px; border-radius: 6px; background: rgba(232,184,75,0.12);
+      border: 1px solid rgba(232,184,75,0.35); flex-shrink: 0;
+    }
+    .mobile-purse-amount {
+      font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700;
+      color: var(--gold); white-space: nowrap;
+    }
+    .mobile-purse-slots {
+      font-size: 11px; color: var(--text-secondary); white-space: nowrap;
+    }
+    .mobile-purse-bar .btn-toggle-purses { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+    #mobileAllPursesGrid.open {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      padding: 8px 10px; background: var(--bg-deep); border-bottom: 1px solid var(--border);
+      max-height: 34dvh; overflow-y: auto; flex-shrink: 0;
+    }
+    .mp-purse-mini {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 8px; background: var(--bg-card);
+      border: 1px solid var(--border); font-size: 12px;
+    }
+    .mp-purse-mini.is-user {
+      border-color: var(--gold); background: rgba(232,184,75,0.1);
+    }
+    .mp-purse-mini .t-code { font-family: 'Bebas Neue', sans-serif; font-size: 16px; line-height: 1; }
+    .mp-purse-mini .t-bud { font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 700; }
+    .retained-modal-content { overflow-x: auto; }
+    .overview-table { display: block; overflow-x: auto; white-space: nowrap; }
+    .rpanel-tab { min-height: 40px; padding: 8px 4px; font-size: 11px; }
+    .mp-btn { min-height: 40px; }
 
     /* 4 · Auction stage: compact card so BID / PASS stay on screen */
     .center-stage { padding: 8px 10px 14px; gap: 8px; justify-content: flex-start; }
@@ -3706,6 +5103,217 @@ init();
     .bid-amount { font-size: 38px; }
     .mobile-nav-btn { font-size: 10px; }
   }
+  /* ═══ AUCTION RESULTS DASHBOARD ═══ */
+  .res-modal-box { max-width: 1050px !important; width: 96% !important; }
+  .res-summary-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px;
+  }
+  .res-stat-card {
+    background: var(--bg-card); border: 1px solid var(--border-bright); border-radius: 10px;
+    padding: 12px; text-align: center;
+  }
+  .res-stat-val {
+    font-family: 'Bebas Neue', sans-serif; font-size: 30px; color: var(--gold); line-height: 1.05;
+  }
+  .res-stat-lbl {
+    font-size: 11px; color: var(--text-secondary); letter-spacing: 1px; text-transform: uppercase; margin-top: 2px;
+  }
+  .res-downloads {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center;
+  }
+  .res-dl-btn {
+    background: rgba(232,184,75,0.14); border: 1px solid rgba(232,184,75,0.45); color: var(--gold);
+    padding: 8px 12px; border-radius: 8px; font-family: 'Rajdhani', sans-serif; font-weight: 700;
+    font-size: 13px; cursor: pointer; transition: all 0.15s;
+  }
+  .res-dl-btn:hover { background: rgba(232,184,75,0.26); border-color: var(--gold); }
+  .res-tabs {
+    display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border);
+    padding-bottom: 10px; margin-bottom: 14px;
+  }
+  .res-tab-btn {
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);
+    padding: 8px 14px; border-radius: 8px; font-family: 'Rajdhani', sans-serif; font-weight: 700;
+    font-size: 13px; cursor: pointer; letter-spacing: 0.5px;
+  }
+  .res-tab-btn.active {
+    background: rgba(232,184,75,0.18); border-color: var(--gold); color: var(--gold);
+  }
+  .res-franchise-grid {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px;
+  }
+  .res-team-pill {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; cursor: pointer; text-align: left; transition: all 0.15s; color: var(--text-primary);
+  }
+  .res-team-pill.selected {
+    border-color: var(--gold); background: rgba(232,184,75,0.12); box-shadow: 0 0 0 1px var(--gold);
+  }
+  .res-filter-bar {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .res-input, .res-select {
+    background: var(--bg-deep); border: 1px solid var(--border-bright); color: var(--text-primary);
+    padding: 8px 10px; border-radius: 8px; font-family: 'Rajdhani', sans-serif; font-size: 14px;
+  }
+  .res-input { flex: 1; min-width: 180px; }
+  .res-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  .res-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+  .res-table th {
+    background: var(--bg-elevated); color: var(--gold); padding: 10px; font-weight: 700;
+    letter-spacing: 0.5px; text-transform: uppercase; font-size: 11px; white-space: nowrap;
+  }
+  .res-table td { padding: 9px 10px; border-top: 1px solid var(--border); color: var(--text-primary); white-space: nowrap; }
+  .res-badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(255,255,255,0.08);
+  }
+  @media (max-width: 900px) {
+    .res-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .res-franchise-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .res-dl-btn, .res-tab-btn { flex: 1; text-align: center; min-height: 40px; }
+  }
+  /* ═══ TRADE CENTER ═══ */
+  .trd-card {
+    background: var(--bg-card); border: 1px solid var(--border-bright); border-radius: 10px;
+    padding: 12px; margin-bottom: 10px;
+  }
+  .trd-card-top {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+  }
+  .trd-swap-row {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin-bottom: 8px;
+  }
+  .trd-side {
+    background: var(--bg-deep); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  }
+  .trd-status {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+  }
+  .trd-status.pending { background: rgba(232,184,75,0.2); color: var(--gold); }
+  .trd-status.accepted { background: rgba(34,197,94,0.2); color: #22C55E; }
+  .trd-status.rejected, .trd-status.cancelled, .trd-status.expired { background: rgba(239,68,68,0.18); color: #EF4444; }
+  .trd-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .trd-btn {
+    border: none; border-radius: 8px; padding: 9px 14px; font-family: 'Rajdhani', sans-serif;
+    font-weight: 700; font-size: 13px; cursor: pointer; min-height: 40px;
+  }
+  .trd-btn.accept { background: #16A34A; color: #fff; }
+  .trd-btn.reject { background: #DC2626; color: #fff; }
+  .trd-btn.cancel { background: #334155; color: #F1F5F9; }
+  .trd-notif {
+    display: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; font-weight: 600;
+  }
+  .trd-notif.ok { display: block; background: rgba(34,197,94,0.16); border: 1px solid #22C55E; color: #86EFAC; }
+  .trd-notif.err { display: block; background: rgba(239,68,68,0.16); border: 1px solid #EF4444; color: #FCA5A5; }
+  @media (max-width: 900px) {
+    .trd-swap-row { grid-template-columns: 1fr; gap: 6px; }
+    .trd-actions .trd-btn { flex: 1; }
+  }
+  /* ═══ TIMER BADGE & BID PULSE ═══ */
+  .timer-header-row {
+    width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: -4px;
+  }
+  .timer-mode-pill {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--text-secondary);
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .timer-countdown-badge {
+    font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 800;
+    color: #22C55E; background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.4);
+    padding: 3px 12px; border-radius: 999px; transition: all 0.2s ease;
+  }
+  .timer-countdown-badge.timer-warning {
+    color: #EF4444; background: rgba(239,68,68,0.18); border-color: #EF4444;
+    animation: timerWarnPulse 0.6s ease-in-out infinite alternate;
+  }
+  @keyframes timerWarnPulse {
+    from { transform: scale(1); box-shadow: 0 0 0 rgba(239,68,68,0.2); }
+    to { transform: scale(1.06); box-shadow: 0 0 12px rgba(239,68,68,0.45); }
+  }
+  .bid-display.bid-pulse {
+    animation: bidBoxFlash 0.35s ease;
+  }
+  @keyframes bidBoxFlash {
+    0% { box-shadow: 0 0 0 rgba(232,184,75,0); }
+    40% { box-shadow: 0 0 22px rgba(232,184,75,0.45); }
+    100% { box-shadow: 0 0 0 rgba(232,184,75,0); }
+  }
+  .ai-bid-pill {
+    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    color: #E8B84B; background: rgba(232,184,75,0.15); border: 1px solid rgba(232,184,75,0.4);
+    padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle;
+  }
+  .timer-pick-row {
+    display: flex; gap: 8px; margin-top: 2px;
+  }
+  .timer-pick-btn {
+    flex: 1; padding: 8px 10px; border-radius: 8px; cursor: pointer;
+    background: var(--bg-deep); border: 1px solid var(--border-bright); color: var(--text-secondary);
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 13px;
+  }
+  .timer-pick-btn.selected {
+    background: rgba(232,184,75,0.16); border-color: var(--gold); color: var(--gold);
+  }
+
+/* ── Phone polish: header stats never collide with the icon buttons; Bid/Pass stay reachable ── */
+@media (max-width: 480px) {
+  .header { align-items: center; }
+  .header-info { flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; line-height: 1.25; min-width: 0; }
+  .header-stat { font-size: 10px; }
+  .header-actions { gap: 4px; }
+  .btn-header-action { width: 32px; height: 32px; }
+  .controls { position: sticky; bottom: 0; z-index: 4; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg-deep, #030508) 70%, rgba(3,5,8,0)); }
+}
+
+/* ══ THEME OVERRIDES for the home / multiplayer UI (follow the light/dark variables) ══ */
+.mobile-nav-bar, .creator-footer { background: var(--bg-panel); border-color: var(--border); }
+.mobile-nav-btn { background: var(--bg-card); border: 1px solid var(--border-bright); color: var(--text-secondary); }
+.site-about { background: var(--bg-card); color: var(--text-secondary); border-color: var(--border-bright); box-shadow: 0 1px 2px rgba(16,26,58,.05); }
+.site-about-title { color: var(--text-primary); }
+.site-about strong, .creator-footer .creator-name { color: var(--gold); }
+.creator-socials a { color: var(--text-primary); }
+.creator-socials a:hover { color: var(--gold); }
+.creator-socials svg { fill: currentColor; }
+.home-switch { background: var(--bg-card); border-color: var(--border-bright); box-shadow: 0 2px 10px rgba(16,26,58,.08); }
+.home-switch-btn { color: var(--text-secondary); }
+.home-switch-btn.active { background: linear-gradient(135deg, #F0C25A, #C99A30); color: var(--on-gold); }
+.home-mode-label, .home-mode-desc { color: var(--text-secondary); }
+.home-chip, .mp-tab { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-bright); box-shadow: 0 1px 2px rgba(16,26,58,.05); }
+.home-chip.selected, .mp-tab.active { border: 2px solid var(--gold); background: rgba(232,184,75,0.16); color: var(--text-primary); }
+.mp-chip { background: var(--bg-elevated); color: var(--text-primary); }
+#mp-modal { background: var(--bg-card); color: var(--text-primary); border-color: var(--border-bright); }
+.mp-input, .mp-select { background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border-bright); }
+.mp-input::placeholder { color: var(--text-dim); }
+.mp-btn.secondary { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-bright); }
+.mp-public-item { background: var(--bg-panel); border: 1px solid var(--border); }
+.res-badge, .timer-mode-pill { background: var(--bg-elevated); color: var(--text-primary); }
+.trd-btn.cancel { background: var(--bg-elevated); color: var(--text-primary); }
+:root[data-theme="light"] .trd-notif.ok { color: #166534; }
+:root[data-theme="light"] .trd-notif.err { color: #991B1B; }
+:root[data-theme="light"] .site-about-note { color: var(--text-dim); }
+
+/* header + contrast refinements */
+.user-team-badge { background: rgba(255,255,255,0.10); border: 1px solid rgba(240,194,90,0.45); }
+.user-team-badge .label { color: #C0CAE0; }
+.header-stat { white-space: nowrap; }
+.header-stat span { white-space: nowrap; }
+#themeToggleBtn .hdr-txt, #installAppBtn .hdr-txt { display: none; }
+.current-bidder-box { background: transparent !important; border: 0 !important; }
+:root[data-theme="light"] .overview-table td:first-child,
+:root[data-theme="light"] .team-card .team-name,
+:root[data-theme="light"] .team-card-header > :first-child,
+:root[data-theme="light"] .team-select-card .team-abbr { filter: brightness(0.72) saturate(1.25); }
+.bid-display { background: var(--bid-box-bg); border-radius: 16px; border-color: var(--border-bright); }
+/* light theme: darken inline pastel/gray accent text that was authored for a dark background */
+:root[data-theme="light"] [style*="color:#94a3b8" i], :root[data-theme="light"] [style*="color: #94a3b8" i] { color: var(--text-secondary) !important; }
+:root[data-theme="light"] [style*="color:#E8B84B" i], :root[data-theme="light"] [style*="color: #E8B84B" i] { color: var(--gold) !important; }
+:root[data-theme="light"] [style*="color:#22C55E" i], :root[data-theme="light"] [style*="color: #22C55E" i] { color: #15803D !important; }
+:root[data-theme="light"] [style*="color:#3B82F6" i], :root[data-theme="light"] [style*="color: #3B82F6" i] { color: #1D4ED8 !important; }
+:root[data-theme="light"] [style*="color:#EF4444" i], :root[data-theme="light"] [style*="color: #EF4444" i] { color: #C62828 !important; }
 </style>
 
 <button id="mp-open-btn" onclick="openMpModal()">🌐 Multiplayer</button>
@@ -3714,15 +5322,31 @@ init();
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
     <span class="mp-badge" onclick="copyRoomId()" style="cursor:pointer;">ROOM: <span id="mp-bar-room-id">------</span><span class="mp-copy-ico"> 📋</span></span>
     <button class="mp-btn secondary" style="padding:3px 8px;font-size:12px;" onclick="copyRoomId()">Copy ID</button>
+    <button id="mp-invite-btn" class="mp-btn" style="padding:3px 10px;font-size:12px;" title="Share a link that opens this room for your friends" onclick="inviteFriends()">🔗 Invite</button>
+    <span id="mp-conn" class="mp-badge conn-ok" title="Connection to the auction server">🟢 Live</span>
     <span id="mp-bar-role" style="font-size:13px;font-weight:700;color:#22C55E;"></span>
     <span id="mp-bar-timer" class="mp-badge" style="display:none;">⏱ <span id="mp-timer-val">15</span>s</span>
+    <select id="mp-bar-timer-select" class="mp-select" title="Host: bid timer (applies from the next bid)" style="display:none;padding:3px 6px;font-size:12px;" onchange="setMpBidTimer(this.value)">
+      <option value="10">⏱ 10s / bid</option>
+      <option value="5">⏱ 5s / bid</option>
+    </select>
   </div>
   <div id="mp-participants"></div>
   <div style="display:flex;gap:6px;align-items:center;">
+    <button id="mp-pdf-btn" class="mp-btn secondary" style="display:none;padding:4px 10px;font-size:12px;" title="Download a PDF of the players your franchise has bought so far" onclick="downloadTeamPdf(true)">📄 My Team PDF</button>
     <button id="mp-pause-btn" class="mp-btn secondary" style="display:none;padding:4px 10px;font-size:12px;" onclick="toggleMpPause()">⏸ Pause</button>
     <button class="mp-btn danger" style="padding:4px 10px;font-size:12px;" onclick="leaveMpRoom()">Leave</button>
   </div>
 </div>
+
+<div id="reactLayer" aria-hidden="true"></div>
+<div id="reactBar" role="group" aria-label="Send a reaction">
+  <button type="button" data-e="🔥" aria-label="Fire">🔥</button><button type="button" data-e="😂" aria-label="Laugh">😂</button><button type="button" data-e="👏" aria-label="Clap">👏</button><button type="button" data-e="😱" aria-label="Shock">😱</button><button type="button" data-e="💰" aria-label="Money">💰</button><button type="button" data-e="🏏" aria-label="Cricket">🏏</button><button type="button" data-e="😭" aria-label="Cry">😭</button><button type="button" data-e="🤝" aria-label="Deal">🤝</button>
+</div>
+<button id="themeToggleFloat" onclick="toggleTheme()" aria-label="Switch light or dark theme" title="Switch theme">🌙</button>
+<div id="mp-toast"></div>
+<div id="saleBanner" role="status" aria-live="polite"></div>
+<div id="pauseBanner" role="status" aria-live="polite"></div>
 
 <div id="mp-modal-overlay">
   <div id="mp-modal">
@@ -3743,15 +5367,27 @@ init();
       </select>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-tabs" id="mpTabs" role="tablist">
+      <button type="button" class="mp-tab active" data-tab="create" onclick="mpTab('create')">➕ Create</button>
+      <button type="button" class="mp-tab" data-tab="join" onclick="mpTab('join')">🔑 Join</button>
+      <button type="button" class="mp-tab" data-tab="rejoin" onclick="mpTab('rejoin')">🔄 Rejoin</button>
+      <button type="button" class="mp-tab" data-tab="public" onclick="mpTab('public')">🌍 Public</button>
+    </div>
+
+    <div class="mp-section" data-tab="create" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">Create Room</div>
       <div class="mp-row">
-        <input id="mp-room-name" class="mp-input" placeholder="Room Name (optional)" maxlength="36">
-        <input id="mp-custom-id" class="mp-input" placeholder="Custom ID (optional)" maxlength="12" style="max-width:150px;">
+        <input id="mp-room-name" class="mp-input" placeholder="Room name" title="Room name (optional)" maxlength="36">
+        <input id="mp-custom-id" class="mp-input" placeholder="Custom ID" title="Custom room ID (optional)" maxlength="12" style="max-width:150px;">
+        <input id="mp-room-pass" class="mp-input" type="text" autocomplete="off" placeholder="🔑 Password" title="Room password (optional)" maxlength="32" style="max-width:190px;">
         <select id="mp-mode-select" class="mp-select" style="min-width:170px;">
           <option value="legacy">Legacy Auction</option>
           <option value="mega">Mega Auction (₹120 Cr, 6 RTM)</option>
           <option value="mini">Mini Auction (Retention + 0 RTM)</option>
+        </select>
+        <select id="mp-timer-select" class="mp-select" style="min-width:150px;">
+          <option value="10">⏱️ 10 Seconds / Bid</option>
+          <option value="5">⏱️ 5 Seconds / Bid</option>
         </select>
       </div>
       <div class="mp-row">
@@ -3760,15 +5396,34 @@ init();
       </div>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-section" data-tab="join" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="font-weight:700;color:#E8B84B;margin-bottom:6px;">Join Private / Room by ID</div>
       <div class="mp-row">
         <input id="mp-join-id" class="mp-input" placeholder="Enter Room ID (e.g. A1B2C3)" maxlength="12">
+        <input id="mp-join-pass" class="mp-input" type="password" autocomplete="off" placeholder="🔑 Password (if any)" maxlength="32" style="max-width:190px;">
         <button class="mp-btn" onclick="joinMpRoomById()">Join Room</button>
       </div>
     </div>
 
-    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+    <div class="mp-section" data-tab="rejoin" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
+      <div style="font-weight:700;color:#E8B84B;margin-bottom:2px;">🔄 Rejoin Existing Auction</div>
+      <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Left a room? Enter its Room ID, your previous franchise and the player name you used. Private room: held for you for 10 minutes. Public room: AI plays your team while you are away; for 5 minutes only you can take it back, after that another player may take the seat - you can still return as long as nobody has.</div>
+      <div class="mp-row">
+        <input id="mp-rejoin-id" class="mp-input" placeholder="Existing Room ID (e.g. A1B2C3)" maxlength="12">
+        <input id="mp-rejoin-name" class="mp-input" placeholder="Your player name (as used before)" maxlength="24">
+        <select id="mp-rejoin-team" class="mp-select">
+          <option value="">Previous Franchise...</option>
+          <option value="CSK">CSK</option><option value="DC">DC</option><option value="GT">GT</option>
+          <option value="KKR">KKR</option><option value="LSG">LSG</option><option value="MI">MI</option>
+          <option value="PBKS">PBKS</option><option value="RCB">RCB</option><option value="RR">RR</option>
+          <option value="SRH">SRH</option>
+        </select>
+        <button class="mp-btn" onclick="rejoinMpRoom()">🔄 Rejoin Auction</button>
+        <button class="mp-btn secondary" title="Download what a franchise bought, even after the room has ended" onclick="downloadSavedTeamPdf()">📄 Team PDF</button>
+      </div>
+    </div>
+
+    <div class="mp-section" data-tab="public" style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span style="font-weight:700;color:#E8B84B;">Live Public Rooms</span>
         <button class="mp-btn secondary" style="padding:3px 10px;font-size:12px;" onclick="refreshPublicRooms()">↻ Refresh</button>
@@ -3782,10 +5437,25 @@ init();
 <script>
 (function() {
   const socket = io();
+  const MP_SESSION_KEY = 'ipl_auction_mp_session';
+  function readMpSession() {
+    try {
+      const raw = localStorage.getItem(MP_SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function saveMpSession(patch) {
+    try {
+      const prev = readMpSession() || {};
+      localStorage.setItem(MP_SESSION_KEY, JSON.stringify(Object.assign({}, prev, patch)));
+    } catch (e) {}
+  }
+
   window.mpState = {
     active: false,
     roomId: null,
     sid: null,
+    token: null,
     isHost: false,
     team: null,
     name: null,
@@ -3793,7 +5463,8 @@ init();
     phase: 'auction',
     paused: false,
     _lastSoldCount: -1,
-    _enteredAuction: false
+    _enteredAuction: false,
+    _autoRejoining: false
   };
 
   // Intercept /api/* fetch calls to attach multiplayer headers automatically
@@ -3803,6 +5474,7 @@ init();
       options.headers = Object.assign({}, options.headers || {}, {
         'X-Room-Id': window.mpState.roomId,
         'X-Participant-Id': window.mpState.sid || socket.id,
+        'X-Participant-Token': window.mpState.token || '',
         'X-Team': window.mpState.team || ''
       });
     }
@@ -3811,12 +5483,27 @@ init();
 
   socket.on('connect', () => {
     window.mpState.sid = socket.id;
-    // Auto-rejoin the same room/franchise after a refresh, sleep or network blip
+    // Auto-rejoin the same room/franchise after a refresh, browser reopen, sleep or network blip
     if (window.mpState.active && window.mpState.roomId && window.mpState.team) {
-      socket.emit('join_room_event', {
+      socket.emit('rejoin_room_event', {
         room_id: window.mpState.roomId,
-        name: window.mpState.name,
-        team: window.mpState.team
+        team: window.mpState.team,
+        token: window.mpState.token || '',
+        name: window.mpState.name || ''
+      });
+      return;
+    }
+    const saved = readMpSession();
+    if (saved && saved.autoRejoin && saved.roomId && saved.team && saved.token) {
+      window.mpState._autoRejoining = true;
+      window.mpState.name = saved.name || 'Player';
+      window.mpState.team = saved.team;
+      window.mpState.token = saved.token;
+      socket.emit('rejoin_room_event', {
+        room_id: saved.roomId,
+        team: saved.team,
+        token: saved.token,
+        name: saved.name || ''
       });
     }
   });
@@ -3833,12 +5520,19 @@ init();
   }
 
   window.openMpModal = function() {
-    document.getElementById('mp-modal-overlay').style.display = 'flex';
+    if (typeof setHomeMode === 'function') setHomeMode('multi');
     document.getElementById('mp-error-msg').textContent = '';
+    const saved = readMpSession();
+    const rejoinIdEl = document.getElementById('mp-rejoin-id');
+    const rejoinTeamEl = document.getElementById('mp-rejoin-team');
+    if (saved && rejoinIdEl && !rejoinIdEl.value && saved.roomId) rejoinIdEl.value = saved.roomId;
+    if (saved && rejoinTeamEl && !rejoinTeamEl.value && saved.team) rejoinTeamEl.value = saved.team;
+    const rejoinNameEl = document.getElementById('mp-rejoin-name');
+    if (saved && rejoinNameEl && !rejoinNameEl.value && saved.name) rejoinNameEl.value = saved.name;
     refreshPublicRooms();
   };
   window.closeMpModal = function() {
-    document.getElementById('mp-modal-overlay').style.display = 'none';
+    if (typeof setHomeMode === 'function') setHomeMode('solo');
   };
   window.refreshPublicRooms = function() {
     socket.emit('list_public_rooms');
@@ -3850,15 +5544,24 @@ init();
       el.innerHTML = '<div style="color:#64748b;">No public rooms live right now. Create one!</div>';
       return;
     }
-    el.innerHTML = data.rooms.map(r => `
+    el.innerHTML = data.rooms.map(r => {
+      const avail = typeof r.available_count === 'number' ? r.available_count : 10;
+      const isFull = avail <= 0;
+      const seatsHtml = (r.held_seats || []).map(o =>
+        `<span class="mp-open-seat" style="opacity:.7;cursor:default;" title="Reserved for its owner (AI playing) - opens to new players when the timer ends">${o.team} reserved for owner · opens in <span data-seat-exp="${Date.now() + o.seconds_left * 1000}">${fmtSeatClock(o.seconds_left)}</span></span>`
+      ).join('') + (r.open_seats || []).map(o =>
+        `<span class="mp-open-seat" title="Owner left - AI is playing it. Tap to take this seat" onclick="pickOpenSeat('${o.team}')">${o.team} seat open (AI playing) · tap to take</span>`
+      ).join('');
+      return `
       <div class="mp-public-item">
         <div>
-          <div style="font-weight:700;color:#fff;">${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
-          <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online</div>
+          <div style="font-weight:700;color:var(--text-primary);">${r.has_password ? '🔒 ' : ''}${r.room_name} <span style="color:#E8B84B;">(${r.room_id})</span></div>
+          <div style="font-size:12px;color:#94a3b8;">Host: ${r.host_name} • ${r.participants_count} online • ${avail}/10 franchises open${seatsHtml ? '<br>' + seatsHtml : ''}</div>
         </div>
-        <button class="mp-btn" style="padding:5px 12px;font-size:13px;" onclick="joinPublicRoom('${r.room_id}')">Join</button>
+        <button class="mp-btn" style="padding:5px 12px;font-size:13px;${isFull ? 'opacity:0.45;cursor:not-allowed;' : ''}" ${isFull ? 'disabled' : ''} onclick="joinPublicRoom('${r.room_id}', ${r.has_password ? 'true' : 'false'})">${isFull ? 'Full' : 'Join'}</button>
       </div>
-    `).join('');
+    `;
+    }).join('');
   });
 
   function getUserInputs() {
@@ -3878,23 +5581,31 @@ init();
     window.mpState.team = info.team;
     const modeEl = document.getElementById('mp-mode-select');
     const mode = modeEl ? modeEl.value : 'legacy';
+    const timerEl = document.getElementById('mp-timer-select');
+    const bidTimer = timerEl ? parseInt(timerEl.value, 10) : 10;
+    window.mpState.bidTimerSeconds = bidTimer;
     socket.emit('create_room', {
       name: info.name,
       team: info.team,
       is_public: isPublic,
       mode: mode,
+      bid_timer_seconds: bidTimer,
       room_name: document.getElementById('mp-room-name').value.trim(),
-      room_id: document.getElementById('mp-custom-id').value.trim()
+      room_id: document.getElementById('mp-custom-id').value.trim(),
+      password: (document.getElementById('mp-room-pass') || {}).value || ''
     });
   };
 
   // Solo Mini: private, one-person room (all other franchises stay AI-controlled)
-  window.startSoloMini = function(team) {
+  window.startSoloMini = function(team, bidTimer) {
     if (!team) return;
     window.mpState.name = 'You';
     window.mpState.team = team;
+    window.mpState.bidTimerSeconds = bidTimer === 5 ? 5 : 10;
     socket.emit('create_room', {
-      name: 'You', team: team, is_public: false, mode: 'mini', room_name: 'Solo Mini Auction'
+      name: 'You', team: team, is_public: false, mode: 'mini',
+      bid_timer_seconds: window.mpState.bidTimerSeconds,
+      room_name: 'Solo Mini Auction'
     });
   };
 
@@ -3908,16 +5619,129 @@ init();
     }
     window.mpState.name = info.name;
     window.mpState.team = info.team;
-    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team });
+    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team,
+      password: (document.getElementById('mp-join-pass') || {}).value || '' });
   };
 
-  window.joinPublicRoom = function(rid) {
+  window.joinPublicRoom = function(rid, hasPw) {
     const info = getUserInputs();
     if (!info) return;
     window.mpState.name = info.name;
     window.mpState.team = info.team;
-    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team });
+    let pw = '';
+    if (hasPw) { pw = window.prompt('This room is password protected. Enter the room password:') || ''; if (!pw) return; }
+    socket.emit('join_room_event', { room_id: rid, name: info.name, team: info.team, password: pw });
   };
+
+  window.rejoinMpRoom = function() {
+    const rid = (document.getElementById('mp-rejoin-id').value || '').trim().toUpperCase();
+    let team = (document.getElementById('mp-rejoin-team').value || '').trim().toUpperCase();
+    const errEl = document.getElementById('mp-error-msg');
+    if (!rid) {
+      errEl.textContent = 'Please enter your existing Room ID.';
+      return;
+    }
+    errEl.textContent = '';
+    const saved = readMpSession();
+    // Room ID is enough: this browser remembers the private token of its seat, the server finds the franchise from it.
+    let token = '';
+    if (saved && saved.roomId === rid && saved.token && (!team || saved.team === team)) {
+      token = saved.token;
+      if (!team) team = saved.team || '';
+    } else if (window.mpState.roomId === rid && window.mpState.token && (!team || window.mpState.team === team)) {
+      token = window.mpState.token;
+      if (!team) team = window.mpState.team || '';
+    }
+    const nameEl = document.getElementById('mp-rejoin-name');
+    const rname = ((nameEl && nameEl.value) || (saved && saved.name) || window.mpState.name || '').trim();
+    if (!token && !team) {
+      errEl.textContent = 'Select your previous franchise (and enter the player name you used before).';
+      return;
+    }
+    if (!token && !rname) {
+      errEl.textContent = 'Enter the same player name you used when you joined.';
+      return;
+    }
+    if (team) window.mpState.team = team;
+    if (rname) window.mpState.name = rname;
+    window.mpState.token = token;
+    socket.emit('rejoin_room_event', { room_id: rid, team: team, token: token, name: rname });
+  };
+
+  // Team PDF for a room by Room ID - also works after the room has ended (results are saved on the server)
+  window.downloadSavedTeamPdf = async function() {
+    const rid = (document.getElementById('mp-rejoin-id').value || '').trim().toUpperCase();
+    let team = (document.getElementById('mp-rejoin-team').value || '').trim().toUpperCase();
+    const errEl = document.getElementById('mp-error-msg');
+    const saved = readMpSession();
+    if (!team && saved && saved.roomId === rid) team = saved.team || '';
+    if (!rid || !team) {
+      errEl.textContent = 'Enter the Room ID and pick the franchise whose PDF you want.';
+      return;
+    }
+    errEl.textContent = '';
+    try {
+      const res = await fetch(`/api/saved_game/${encodeURIComponent(rid)}/pdf?team=${encodeURIComponent(team)}`);
+      if (!res.ok) {
+        let msg = 'Could not create the PDF.';
+        try { msg = (await res.json()).msg || msg; } catch (e) {}
+        errEl.textContent = msg;
+        return;
+      }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      const objUrl = URL.createObjectURL(blob);
+      a.href = objUrl;
+      a.download = `ipl_auction_${team.toLowerCase()}_purchases.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+    } catch (e) {
+      errEl.textContent = 'Download failed. Check your connection and try again.';
+    }
+  };
+
+  // Host: switch the per-bid timer (5s / 10s) at any time - before the start or mid-auction
+  window.setMpBidTimer = function(value) {
+    if (!window.mpState.active || !window.mpState.isHost) return;
+    socket.emit('set_bid_timer', { seconds: parseInt(value, 10) });
+  };
+
+  let _toastTimer = null;
+  function mpToast(msg) {
+    const el = document.getElementById('mp-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => { el.style.display = 'none'; }, 4500);
+  }
+  socket.on('bid_timer_changed', (d) => {
+    if (!d) return;
+    if (d.ok === false) { mpToast(d.msg || 'Could not change the bid timer.'); return; }
+    window.mpState.bidTimerSeconds = d.bid_timer_seconds;
+    if (typeof updateTimerDisplay === 'function') updateTimerDisplay();
+    mpToast(d.applies === 'next_bid'
+      ? `⏱ ${d.by || 'Host'} set the bid timer to ${d.bid_timer_seconds}s - applies from the next bid`
+      : `⏱ ${d.by || 'Host'} set the bid timer to ${d.bid_timer_seconds}s per bid`);
+  });
+
+  // Public lobby: tap an open seat to pre-select that franchise
+  window.pickOpenSeat = function(team) {
+    const sel = document.getElementById('mp-team-select');
+    if (sel) sel.value = team;
+  };
+
+  function fmtSeatClock(sec) {
+    sec = Math.max(0, Math.round(sec));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  setInterval(() => {
+    document.querySelectorAll('[data-seat-exp]').forEach(el => {
+      el.textContent = fmtSeatClock((parseInt(el.getAttribute('data-seat-exp'), 10) - Date.now()) / 1000);
+    });
+  }, 1000);
 
   window.copyRoomId = function() {
     if (window.mpState.roomId) {
@@ -3925,27 +5749,88 @@ init();
     }
   };
 
+  // Invite link: opens the site on the Join tab with the Room ID already filled in
+  window.inviteFriends = async function() {
+    const rid = window.mpState.roomId;
+    if (!rid) return;
+    const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(rid)}`;
+    const text = `Join my IPL auction! Room ID: ${rid}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'IPL Auction Multiplayer', text, url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(`${text}\n${url}`); mpToast('Invite link copied - paste it in WhatsApp or anywhere'); }
+    catch (e) { window.prompt('Copy this invite link:', url); }
+  };
+
+  // Connection badge
+  function setConn(state) {
+    const el = document.getElementById('mp-conn');
+    if (!el) return;
+    el.className = 'mp-badge conn-' + state;
+    el.textContent = state === 'ok' ? '🟢 Live' : state === 'retry' ? '🟡 Reconnecting…' : '🔴 Offline';
+  }
+  socket.on('connect', () => setConn('ok'));
+  socket.on('disconnect', () => setConn('retry'));
+  socket.on('connect_error', () => setConn('retry'));
+  socket.io.on('reconnect_attempt', () => setConn('retry'));
+  window.addEventListener('offline', () => setConn('lost'));
+  window.addEventListener('online', () => setConn(socket.connected ? 'ok' : 'retry'));
+
+  function updatePauseBanner(payload) {
+    const el = document.getElementById('pauseBanner');
+    if (!el) return;
+    if (!payload.paused) { el.classList.remove('show'); return; }
+    el.textContent = payload.auto_paused
+      ? '⏸ Auction paused - waiting for players to come back'
+      : '⏸ Auction paused by the host';
+    el.classList.add('show');
+  }
+  window._updatePauseBanner = updatePauseBanner;
+
   window.toggleMpPause = function() {
     socket.emit('toggle_pause');
   };
 
   window.leaveMpRoom = function() {
+    saveMpSession({ autoRejoin: false });
     location.reload();
   };
 
   socket.on('room_error', (data) => {
-    document.getElementById('mp-error-msg').textContent = data.msg || 'Error';
+    const msg = (data && data.msg) || 'Error';
+    if (window.mpState._autoRejoining) {
+      window.mpState._autoRejoining = false;
+      saveMpSession({ autoRejoin: false });
+      openMpModal();
+    }
+    document.getElementById('mp-error-msg').textContent = msg;
   });
 
   socket.on('room_joined', (payload) => {
+    window.mpState._autoRejoining = false;
     window.mpState.active = true;
     window.mpState.roomId = payload.room_id;
+    window.mpState.bidTimerSeconds = payload.bid_timer_seconds || 10;
     window.mpState.sid = socket.id;
+    if (payload.participant_token) {
+      window.mpState.token = payload.participant_token;
+    }
     window.mpState.isHost = (payload.host_sid === socket.id);
     const me = (payload.participants || []).find(p => p.sid === socket.id);
     if (me && me.team) {
       window.mpState.team = me.team;
     }
+    if (me && me.name) {
+      window.mpState.name = me.name;
+    }
+    saveMpSession({
+      roomId: window.mpState.roomId,
+      team: window.mpState.team,
+      name: window.mpState.name,
+      token: window.mpState.token,
+      autoRejoin: true
+    });
     closeMpModal();
     document.getElementById('mp-room-bar').style.display = 'flex';
     updateMpTopOffset();
@@ -3960,6 +5845,7 @@ init();
   socket.on('room_state_update', (payload) => {
     if (!window.mpState.active) return;
     window.mpState.isHost = (payload.host_sid === socket.id);
+    if (payload.bid_timer_seconds) window.mpState.bidTimerSeconds = payload.bid_timer_seconds;
     const me = (payload.participants || []).find(p => p.sid === (window.mpState.sid || socket.id));
     if (me && me.team) {
       window.mpState.team = me.team;
@@ -3971,6 +5857,8 @@ init();
   socket.on('timer_tick', (data) => {
     if (!window.mpState.active) return;
     window.mpState.paused = !!data.paused;
+    if (data.bid_timer_seconds) window.mpState.bidTimerSeconds = data.bid_timer_seconds;
+    if (data.timer_total_seconds) window.mpState.timerTotal = data.timer_total_seconds;
     const timerBadge = document.getElementById('mp-bar-timer');
     const timerVal = document.getElementById('mp-timer-val');
     timerBadge.style.display = 'inline-block';
@@ -4000,7 +5888,7 @@ init();
     const stick = chatNearBottom(list) || msg.sid === window.mpState.sid;
 
     const row = document.createElement('div');
-    row.className = 'chat-msg' + (msg.sid === window.mpState.sid ? ' mine' : '');
+    row.className = 'chat-msg' + (msg.sid === window.mpState.sid ? ' mine' : '') + (msg.system ? ' sys' : '');
     const who = document.createElement('span');
     who.className = 'chat-who';
     let colors = null;
@@ -4069,14 +5957,88 @@ init();
   socket.on('chat_message', (msg) => { if (window.mpState.active) chatAppend(msg); });
   socket.on('room_joined', chatActivate);
 
+  // ── EMOJI REACTIONS ──
+  socket.on('room_joined', () => { const b = document.getElementById('reactBar'); if (b) b.classList.add('active'); });
+  document.getElementById('reactBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-e]');
+    if (!btn || !window.mpState.active) return;
+    socket.emit('reaction', { emoji: btn.dataset.e });
+  });
+  socket.on('reaction', (d) => {
+    if (!window.mpState.active || !d || !d.emoji) return;
+    const layer = document.getElementById('reactLayer');
+    if (!layer || layer.childElementCount > 30) return;
+    const el = document.createElement('div');
+    el.className = 'react-float';
+    el.style.left = (8 + Math.random() * 80) + '%';
+    const e1 = document.createElement('span'); e1.className = 're'; e1.textContent = d.emoji;
+    const n1 = document.createElement('span'); n1.className = 'rn'; n1.textContent = (d.name || '') + (d.team ? ' · ' + d.team : '');
+    el.append(e1, n1);
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 2800);
+  });
+
   socket.on('timer_expired', () => {
     if (window.mpState.active && window.mpState.isHost && typeof finalizePlayer === 'function') {
       finalizePlayer();
     }
   });
 
+  // SOLD / UNSOLD card shown on every screen for 3-4 seconds
+  let _saleBannerTimer = null;
+  const _seenSaleEvents = new Set();
+  socket.on('sale_announcement', (d) => {
+    if (!window.mpState.active || !d || _seenSaleEvents.has(d.event_id)) return;
+    _seenSaleEvents.add(d.event_id);
+    if (d.sold) { (d.team && d.team === window.mpState.team) ? Haptics.won() : Haptics.sold(); }
+    const el = document.getElementById('saleBanner');
+    if (!el) return;
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    el.className = d.sold ? '' : 'unsold';
+    el.innerHTML = d.sold
+      ? `<div class="sb-tag">🔨 SOLD${d.rtm ? ' · RTM' : ''}</div>
+         <div class="sb-player">${esc(d.player)}</div>
+         ${TEAM_LOGOS[d.team] ? `<img src="${TEAM_LOGOS[d.team]}" alt="${esc(d.team)}">` : ''}
+         <div class="sb-line">sold to <strong>${esc(d.team)}</strong> for</div>
+         <div class="sb-price">${formatAuctionMoney(d.price)}</div>`
+      : `<div class="sb-tag">❌ UNSOLD</div><div class="sb-player">${esc(d.player)}</div><div class="sb-line">No team picked this player</div>`;
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(_saleBannerTimer);
+    _saleBannerTimer = setTimeout(() => el.classList.remove('show'), Math.min(4000, Math.max(3000, d.hold_ms || 3500)));
+  });
+
+  socket.on('auction_sound', (data) => {
+    if (!window.mpState || !window.mpState.active) return;
+    if (!data || !data.type) return;
+    AuctionSound.playFromEvent(data.type, data.event_id);
+  });
+
+  socket.on('trade_notification', (data) => {
+    if (!window.mpState || !window.mpState.active || !data) return;
+    if (typeof showTradeNotif === 'function') {
+      showTradeNotif(data.msg, data.kind !== 'rejected' && data.kind !== 'cancelled');
+    }
+    const modal = document.getElementById('tradeCenterModal');
+    if (modal && modal.style.display === 'flex' && typeof refreshTradeCenter === 'function') {
+      refreshTradeCenter();
+    }
+  });
+
   function renderMpRoomState(payload) {
+    try {
+      const a = payload.auction || {};
+      const cp = a.current_player;
+      const key = cp ? (cp.name || cp.id || JSON.stringify(cp)) : null;
+      const bidder = a.current_bidder || null;
+      const me = window.mpState.team;
+      if (key && key === window.mpState._hapKey && me && window.mpState._hapBidder === me && bidder && bidder !== me) {
+        Haptics.outbid();
+      }
+      window.mpState._hapKey = key; window.mpState._hapBidder = bidder;
+    } catch (e) {}
     window.mpState.paused = !!payload.paused;
+    updatePauseBanner(payload);
     if (window.mpState.team && typeof userTeam !== 'undefined' && userTeam !== window.mpState.team) {
       selectTeam(window.mpState.team);
     }
@@ -4095,12 +6057,44 @@ init();
       timerVal.textContent = payload.timer_seconds;
     }
 
+    document.body.classList.toggle('in-room', !!window.mpState.active);
+    window.mpState.seatInfo = {};
+    (payload.participants || []).forEach(p => {
+      if (p.team) window.mpState.seatInfo[p.team] = {
+        name: p.name || 'Player',
+        connected: p.connected !== false,
+        phase: p.seat_phase
+      };
+    });
+    if (typeof refreshOwnerLabels === 'function') refreshOwnerLabels();
+
     const pList = document.getElementById('mp-participants');
-    pList.innerHTML = (payload.participants || []).map(p => `
-      <span class="mp-chip ${p.is_host ? 'is-host' : ''}">
-        ${p.is_host ? '👑' : '•'} ${p.name} <strong style="color:#E8B84B;">${p.team || '?'}</strong>
-      </span>
-    `).join('');
+    pList.innerHTML = (payload.participants || []).map(p => {
+      const exp = Date.now() + (p.seat_seconds_left || 0) * 1000;
+      let note = '', cls = '';
+      if (p.seat_phase === 'hold') {
+        cls = 'seat-ai';
+        note = `<span class="seat-note">AI playing · reserved for owner · opens to others in <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
+      } else if (p.seat_phase === 'ai') {
+        cls = 'seat-open';
+        note = payload.is_public
+          ? `<span class="seat-note">AI playing · seat OPEN to new players · owner can still return until someone takes it</span>`
+          : `<span class="seat-note">AI playing · owner can return <span data-seat-exp="${exp}">${fmtSeatClock(p.seat_seconds_left)}</span></span>`;
+      }
+      return `
+      <span class="mp-chip ${p.is_host ? 'is-host' : ''} ${cls}">
+        ${p.is_host ? '👑' : '•'} ${p.name} <strong style="color:#E8B84B;">${p.team || '?'}</strong> ${note}
+      </span>`;
+    }).join('');
+
+    const timerSel = document.getElementById('mp-bar-timer-select');
+    if (timerSel) {
+      timerSel.style.display = window.mpState.isHost ? 'inline-block' : 'none';
+      if (payload.bid_timer_seconds && document.activeElement !== timerSel) {
+        timerSel.value = String(payload.bid_timer_seconds);
+      }
+    }
+    if (payload.timer_total_seconds) window.mpState.timerTotal = payload.timer_total_seconds;
     if (typeof updateMpTopOffset === 'function') updateMpTopOffset();
 
     // Host-only control enforcement in UI
@@ -4118,6 +6112,13 @@ init();
 
     const auction = payload.auction;
     if (!auction) return;
+    // "My Team PDF" appears once your franchise has bought 3 or more players (and stays for the rest of the auction)
+    const pdfBtn = document.getElementById('mp-pdf-btn');
+    if (pdfBtn) {
+      const bought = (auction.bought_counts || {})[window.mpState.team] || 0;
+      pdfBtn.style.display = bought >= 3 ? 'inline-block' : 'none';
+      pdfBtn.textContent = `📄 My Team PDF (${bought})`;
+    }
 
     window.mpState.mode = payload.auction_mode || auction.auction_mode || 'legacy';
     window.mpState.phase = payload.phase || auction.phase || 'auction';
@@ -4128,6 +6129,19 @@ init();
         updateTeamsUI(auction.teams);
         if (typeof updateOverviewTable === 'function') updateOverviewTable();
       } catch(e) {}
+    }
+    if (Array.isArray(auction.trades)) {
+      _tradeCenterState.trades = auction.trades;
+      _tradeCenterState.teams = auction.teams || _tradeCenterState.teams;
+      _tradeCenterState.actor_team = window.mpState.team || null;
+      _tradeCenterState.is_host = !!window.mpState.isHost;
+      if (typeof updateTradeBadgeCount === 'function') {
+        updateTradeBadgeCount(auction.trades, window.mpState.team);
+      }
+      const trdModal = document.getElementById('tradeCenterModal');
+      if (trdModal && trdModal.style.display === 'flex' && typeof renderTradeCenter === 'function') {
+        renderTradeCenter();
+      }
     }
 
     // Mini Auction: Retention Phase
@@ -4221,7 +6235,9 @@ init();
           timerValue = payload.timer_seconds;
           if (typeof updateTimerDisplay === 'function') updateTimerDisplay();
         }
-      } else if (auction.last_result && !window.mpState.isHost) {
+      } else if (auction.auction_completed && typeof endAuction === 'function') {
+        endAuction();
+      } else if (auction.last_result && (!window.mpState.isHost || !window._lastRenderedPlayerName)) {
         const lr = auction.last_result;
         const waitEl = document.getElementById('waitScreen');
         const wrapEl = document.getElementById('playerCardWrap');
@@ -4345,7 +6361,7 @@ init();
             <div onclick="${myData.confirmed ? '' : `toggleRetentionPlayer('${safeName}')`}"
                  style="cursor:${myData.confirmed ? 'default' : 'pointer'}; background:${isSel ? 'rgba(232,184,75,0.12)' : '#0d1520'}; border:1px solid ${isSel ? '#E8B84B' : 'rgba(255,255,255,0.1)'}; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <div>
-                <div style="font-weight:700; font-size:14px; color:#f8fafc;">${p.is_overseas ? '✈️ ' : ''}${p.name}</div>
+                <div style="font-weight:700; font-size:14px; color:var(--text-primary);">${p.is_overseas ? '✈️ ' : ''}${p.name}</div>
                 <div style="font-size:12px; color:#94a3b8;">${p.role} • ${formatAuctionMoney(p.price)}</div>
               </div>
               <input type="checkbox" ${isSel ? 'checked' : ''} ${myData.confirmed ? 'disabled' : ''} onclick="event.stopPropagation(); ${myData.confirmed ? '' : `toggleRetentionPlayer('${safeName}')`}" style="width:18px; height:18px; accent-color:#E8B84B; cursor:pointer;">
@@ -4372,7 +6388,7 @@ init();
         const playersHtml = (td.retained_players || []).length === 0
           ? `<div style="font-size:12px; color:#64748b;">0 retained</div>`
           : td.retained_players.map(rp => `
-              <div style="display:flex; justify-content:space-between; font-size:12px; color:#e2e8f0; padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
+              <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-primary); padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.04);">
                 <span>${rp.is_overseas ? '✈️ ' : ''}${rp.name}</span>
                 <span style="color:#E8B84B; font-weight:600;">${formatAuctionMoney(rp.price)}</span>
               </div>

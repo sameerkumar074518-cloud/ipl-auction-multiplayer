@@ -685,7 +685,7 @@ def order_pool_by_set(pool):
         ordered.extend(grp)
     return ordered
 
-def build_mega_player_pool():
+def _old_player_pool():
     """Full eligible pool for Mega: every CSV player (no retained-name filter) +
     validated supplementary players from previous_rosters.json, with safe deduplication."""
     csv_pool = load_players(skip_retained=False)
@@ -762,6 +762,52 @@ def build_mega_player_pool():
 
     pool = [p for p in pool if p["name"] not in ("Liam Livingstone", "Mitchell Marsh")]   # retired from the IPL
     return order_pool_by_set(pool)
+
+def _name_key(name):
+    key = re.sub(r'[^a-z]', '', str(name).lower())
+    return {"mitchsantner": "mitchellsantner", "vikalptiwary": "vikalptiwari", "abishekporel": "abhishekporel",
+            "mohdsiraj": "mohammedsiraj", "mohammadsiraj": "mohammedsiraj", "lungisaningidi": "lungingidi",
+            "auqibdar": "auqibnabi", "sdnvprasad": "sdvnprasad", "yudhvirsingh": "yudhvirsinghcharak",
+            "balipaudiyeswanth": "bailapudiyeswanth", "aryamansingh": "aryamansinghdhaliwal", "vyshakvijaykumar": "vijaykumarvyshak", "harnoorpannu": "harnoorsingh"}.get(key, key)
+
+
+def build_mega_player_pool():
+    """Only players in a 2027 squad or on the 2027 auction list. The old lists just supply stats."""
+    data = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    with open(os.path.join(data, "ipl2027_post_auction.json"), encoding="utf-8") as f:
+        squads = json.load(f)["teams"]
+    with open(os.path.join(data, "ipl2027_shortlist.json"), encoding="utf-8") as f:
+        register = json.load(f)["players"]
+    old = {_name_key(p["name"]): p for p in _old_player_pool()}
+    wanted = {}
+    for p in register:
+        wanted[_name_key(p["name"])] = dict(p, team="", base_price=p["base_price_lakh"],
+                                            is_capped=p.get("status") == "Capped")
+    for team, info in squads.items():
+        for p in info["retained"]:
+            key = _name_key(p["name"])
+            wanted[key] = dict(wanted.get(key, {}), **p, team=team)
+    pool = []
+    for i, (key, p) in enumerate(wanted.items()):
+        known = old.get(key, {})
+        capped = p.get("is_capped", known.get("is_capped", p["is_overseas"]))
+        set_name, set_no = _fallback_set_for(p["role"], capped)
+        player = {"set": known.get("set", set_name), "set_no": known.get("set_no", set_no),
+                  "base_price": p.get("base_price") or (200 if capped else 30),
+                  "bat_style": known.get("bat_style", "RHB"), "bowl_style": known.get("bowl_style", ""),
+                  "age": str(p.get("age") or known.get("age", ""))}
+        player.update(id=5000 + i, name=p["name"], country=p["country"], role=p["role"],
+                      is_overseas=p["is_overseas"], is_capped=bool(capped),
+                      stats=dict(known.get("stats") or {"ipl_matches": 0, "prev_teams": ""}, last_team=p["team"]))
+        pool.append(player)
+    return order_pool_by_set(pool)
+
+
+def current_only(pool):
+    """Drop anyone who is not in the 2027 data (used by the older auction modes)."""
+    keys = {_name_key(p["name"]) for p in build_mega_player_pool()}
+    return [p for p in pool if _name_key(p["name"]) in keys]
+
 
 def classify_rtm_player(player):
     """'capped', 'uncapped_indian', or None (not RTM-eligible / cannot be classified from existing data)."""
@@ -1275,7 +1321,7 @@ def build_mini_pool(gs):
         except Exception:
             pass
 
-    return order_pool_by_set(pool)
+    return order_pool_by_set(current_only(pool))
 
 
 def load_current_squads():
@@ -1373,7 +1419,7 @@ def create_fresh_game_state(mode="legacy"):
         raise ValueError(f"Unknown auction mode: {mode!r}")
     state = {
         "teams": build_initial_teams(),
-        "players_pool": list(PLAYERS_POOL_MASTER),
+        "players_pool": current_only(PLAYERS_POOL_MASTER) if mode == "legacy" else list(PLAYERS_POOL_MASTER),
         "current_player": None,
         "current_bid": 0,
         "current_bidder": None,

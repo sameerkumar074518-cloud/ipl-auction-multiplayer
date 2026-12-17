@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page_title }} | IPL Auction</title>
+  <meta name="description" content="{{ meta_description }}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page_title }} | IPL Auction">
+  <meta property="og:description" content="{{ meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:image" content="{{ og_image_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page_title }} | IPL Auction">
+  <meta name="twitter:description" content="{{ meta_description }}">
+  <meta name="twitter:image" content="{{ og_image_url }}">
+  {% if faq_json_ld %}
+  <script type="application/ld+json">{{ faq_json_ld | safe }}</script>
+  {% endif %}
+  <script>(function(){var t='light';try{var v=localStorage.getItem('ipl_theme');if(v==='dark'||v==='light')t=v;}catch(e){}document.documentElement.setAttribute('data-theme',t);})();</script>
+  <style>
+    :root, :root[data-theme="light"] { --bg:#f8fafc; --card:#ffffff; --text:#0f172a; --dim:#475569; --border:#e2e8f0; }
+    :root[data-theme="dark"] { --bg:#080d1a; --card:#0e1628; --text:#f8fafc; --dim:#94a3b8; --border:#1e293b; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+    .nav { background:#061a4d; color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+    .nav a { color:#fff; text-decoration:none; font-weight:700; font-size:14px; }
+    .nav-links { display:flex; gap:16px; flex-wrap:wrap; }
+    .wrap { max-width:820px; margin:0 auto; padding:24px 16px 56px; display:flex; flex-direction:column; gap:18px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; }
+    .cta { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 20px; border-radius:12px; background:#ea580c; color:#fff; text-decoration:none; font-weight:800; }
+    footer { text-align:center; font-size:13px; color:var(--dim); padding-top:16px; border-top:1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <a href="/">IPL <span style="color:#f59e0b;">AUCTION</span></a>
+    <div class="nav-links">
+      <a href="/how-to-play">How to play</a>
+      <a href="/ipl-auction-vs-ai">Vs AI</a>
+      <a href="/legends-league">Legends League</a>
+      <a href="/browse">Live rooms</a>
+    </div>
+  </nav>
+  <main class="wrap">
+    {% block content %}{% endblock %}
+    <footer>Fan-made IPL auction simulator. Not affiliated with the IPL, BCCI, or any franchise. No real money involved.</footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,1014 @@
+{
+ "meta": {
+  "status": "OFFICIALLY SOURCED",
+  "source": "https://www.iplt20.com/news/article/tata-ipl-2027-player-retentions-announced (BCCI media advisory, 18 Nov 2026)",
+  "retrieved": "2026-12-13",
+  "note": "Names, overseas (*) and traded (T) flags and team totals are from the official page. Role, country and salary per retained player are NOT on that page: they are in the official Retained Player List PDF linked from it. Add them from the PDF.",
+  "latest_changes_to_check_on_16_dec": [
+   "Mitchell Marsh is on LSG's official list but a news headline says he announced retirement from the IPL: check whether LSG's purse/slots changed.",
+   "PBKS: request to reinstate Marco Jansen's Rs 7 Cr salary (would make purse 25.60 Cr) - check."
+  ]
+ },
+ "teams": {
+  "CSK": {
+   "purse_cr": 28.05,
+   "spent_cr": 101.95,
+   "open_slots": 6,
+   "open_overseas_slots": 2,
+   "retained": [
+    {
+     "name": "Akeal Hosein",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Anshul Kamboj",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ayush Mhatre",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Dewald Brevis",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Gurjapneet Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Jack Edwards",
+     "is_overseas": true,
+     "traded_in": true
+    },
+    {
+     "name": "Jamie Overton",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Kartik Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Liam Livingstone",
+     "is_overseas": true,
+     "traded_in": true
+    },
+    {
+     "name": "Mukesh Choudhary",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Noor Ahmad",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Rahul Chahar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ramakrishna Ghosh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ruturaj Gaikwad",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sanju Samson",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sarfaraz Khan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shivam Dube",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shreyas Gopal",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Urvil Patel",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "DC": {
+   "purse_cr": 39.5,
+   "spent_cr": 90.5,
+   "open_slots": 9,
+   "open_overseas_slots": 4,
+   "retained": [
+    {
+     "name": "Ashutosh Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Auqib Dar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Axar Patel",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "David Miller",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "KL Rahul",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Kyle Jamieson",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Lungisani Ngidi",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Madhav Tiwari",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Mukesh Kumar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Prithvi Shaw",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rishabh Pant",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Sameer Rizvi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Tripurana Vijay",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Tristan Stubbs",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Vipraj Nigam",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Zeeshan Ansari",
+     "is_overseas": false,
+     "traded_in": true
+    }
+   ]
+  },
+  "GT": {
+   "purse_cr": 8.75,
+   "spent_cr": 121.25,
+   "open_slots": 3,
+   "open_overseas_slots": 2,
+   "retained": [
+    {
+     "name": "Anuj Rawat",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ashok Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Glenn Phillips",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Gurnoor Singh Brar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Harshal Patel",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Jason Holder",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Jayant Yadav",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Jos Buttler",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Kagiso Rabada",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Kumar Kushagra",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Manav Suthar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Mohammad Siraj",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Mohd. Arshad Khan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Nishant Sindhu",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Prasidh Krishna",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "R. Sai Kishore",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rahul Tewatia",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rashid Khan",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Sai Sudharsan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shubman Gill",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Tom Banton",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Washington Sundar",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "KKR": {
+   "purse_cr": 41.65,
+   "spent_cr": 88.35,
+   "open_slots": 8,
+   "open_overseas_slots": 3,
+   "retained": [
+    {
+     "name": "Angkrish Raghuvanshi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Anukul Roy",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Cameron Green",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Finn Allen",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Harshit Rana",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Kartik Tyagi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Manish Pandey",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Prashant Solanki",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ramandeep Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rinku Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rovman Powell",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Sarthak Ranjan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Saurabh Dubey",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sunil Narine",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Tim Seifert",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Vaibhav Arora",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Varun Chakaravarthy",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "LSG": {
+   "purse_cr": 47.45,
+   "spent_cr": 82.55,
+   "open_slots": 7,
+   "open_overseas_slots": 3,
+   "retained": [
+    {
+     "name": "Abdul Samad",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Aiden Markram",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Akash Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Akshat Raghuwanshi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Arjun Tendulkar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Arshin Kulkarni",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ayush Badoni",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Digvesh Rathi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Josh Inglis",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Kuldeep Yadav",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Mayank Yadav",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Mitchell Marsh",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Mohsin Khan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Mukul Choudhary",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Nicholas Pooran",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Prince Yadav",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sam Curran",
+     "is_overseas": true,
+     "traded_in": true
+    },
+    {
+     "name": "Shahbaz Ahmed",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "MI": {
+   "purse_cr": 32.6,
+   "spent_cr": 97.4,
+   "open_slots": 9,
+   "open_overseas_slots": 2,
+   "retained": [
+    {
+     "name": "Arshdeep Singh",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Ashwani Kumar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Corbin Bosch",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Jasprit Bumrah",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Mitchell Santner",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Naman Dhir",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Quinton de Kock",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Raghu Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Raj Angad Bawa",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rohit Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ryan Rickelton",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Shardul Thakur",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sherfane Rutherford",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Suryakumar Yadav",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Tilak Varma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Will Jacks",
+     "is_overseas": true,
+     "traded_in": false
+    }
+   ]
+  },
+  "PBKS": {
+   "purse_cr": 18.6,
+   "spent_cr": 111.4,
+   "open_slots": 6,
+   "open_overseas_slots": 2,
+   "retained": [
+    {
+     "name": "Azmatullah Omarzai",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Ben Dwarshuis",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Cooper Connolly",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Hardik Pandya",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Harnoor Pannu",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Harpreet Brar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Marco Jansen",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Marcus Stoinis",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Musheer Khan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Prabhsimran Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Priyansh Arya",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shashank Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shreyas Iyer",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Suryansh Shedge",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Vishnu Vinod",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Vyshak Vijaykumar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Xavier Bartlett",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Yash Thakur",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Yuzvendra Chahal",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "RCB": {
+   "purse_cr": 14.15,
+   "spent_cr": 115.85,
+   "open_slots": 5,
+   "open_overseas_slots": 1,
+   "retained": [
+    {
+     "name": "Abhinandan Singh",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Bhuvneshwar Kumar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Devdutt Padikkal",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Jacob Duffy",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Jitesh Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Jordan Cox",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Josh Hazlewood",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Kanishk Chouhan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Krunal Pandya",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Nuwan Thushara",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Phil Salt",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Rajat Patidar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Rasikh Dar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Romario Shepherd",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Suyash Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Tim David",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Venkatesh Iyer",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Vicky Ostwal",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Virat Kohli",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Yash Dayal",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "RR": {
+   "purse_cr": 27.05,
+   "spent_cr": 102.95,
+   "open_slots": 6,
+   "open_overseas_slots": 3,
+   "retained": [
+    {
+     "name": "Aman Rao Perala",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Brijesh Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Dasun Shanaka",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Dhruv Jurel",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Donovan Ferreira",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Jofra Archer",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Lhuan-dre Pretorius",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Manimaran Siddharth",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Mohammed Shami",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Nandre Burger",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Ravi Bishnoi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Ravindra Jadeja",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Riyan Parag",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sandeep Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shubham Dubey",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sushant Mishra",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Vaibhav Sooryavanshi",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Yash Raj Punja",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Yashasvi Jaiswal",
+     "is_overseas": false,
+     "traded_in": false
+    }
+   ]
+  },
+  "SRH": {
+   "purse_cr": 40.15,
+   "spent_cr": 89.85,
+   "open_slots": 7,
+   "open_overseas_slots": 3,
+   "retained": [
+    {
+     "name": "Abhishek Sharma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Aniket Verma",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Brydon Carse",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Eshan Malinga",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Harsh Dubey",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Heinrich Klaasen",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Ishan Kishan",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Khaleel Ahmed",
+     "is_overseas": false,
+     "traded_in": true
+    },
+    {
+     "name": "Krains Fuletra",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Nathan Ellis",
+     "is_overseas": true,
+     "traded_in": true
+    },
+    {
+     "name": "Nitish Kumar Reddy",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Pat Cummins",
+     "is_overseas": true,
+     "traded_in": false
+    },
+    {
+     "name": "Praful Hinge",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Sakib Hussain",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Salil Arora",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Shivang Kumar",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "Smaran Ravichandran",
+     "is_overseas": false,
+     "traded_in": false
+    },
+    {
+     "name": "T. Natarajan",
+     "is_overseas": false,
+     "traded_in": true
+    }
+   ]
+  }
+ }
+}
