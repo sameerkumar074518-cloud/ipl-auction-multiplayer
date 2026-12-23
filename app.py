@@ -5559,12 +5559,19 @@ def _best_xi(squad):
 def api_league_sim():
     """Simulate a season from the final squads: double round robin, then Q1 / Eliminator / Q2 / Final."""
     import random
+    import match_sim
     gs = game_state
-    strength, xis = {}, {}
+    strength, xis, squads, sheets = {}, {}, {}, {}
     for code, t in gs['teams'].items():
-        xi = _best_xi(t.get('squad', []))
+        sq = t.get('squad', [])
+        squads[code] = sq
+        xi = _best_xi(sq)
         xis[code] = [x['p']['name'] for x in xi]
         strength[code] = sum(x['v'] for x in xi) + (0 if len(xi) >= 11 else -(11 - len(xi)) * 150)
+        sheets[code] = {
+            "bat": match_sim.auto_sheet(sq, "bat"),
+            "bowl": match_sim.auto_sheet(sq, "bowl"),
+        }
     codes = list(strength)
     mean = sum(strength.values()) / max(1, len(codes))
     scale = max(50.0, mean * 0.18)
@@ -5574,69 +5581,103 @@ def api_league_sim():
         seed = None
     rng = random.Random(seed if seed is not None else random.randrange(1 << 30))
 
-    def win_p(a, b):
-        return 1.0 / (1.0 + math.exp(-(strength[a] - strength[b]) / scale))
+    bat_totals = {}
+    bowl_totals = {}
+    nrr_acc = {c: {"rf": 0, "of": 0.0, "ra": 0, "oa": 0.0} for c in codes}
 
-    def play(a, b):
-        return a if rng.random() < win_p(a, b) else b
-    pts = {c: {"team": c, "played": 0, "won": 0, "lost": 0, "points": 0} for c in codes}
+    def _record_stats(res):
+        for t_code, pmap in res.get("bat_stats", {}).items():
+            for pname, st in pmap.items():
+                cur = bat_totals.setdefault((t_code, pname), {"runs": 0, "balls": 0})
+                cur["runs"] += st["runs"]
+                cur["balls"] += st["balls"]
+        for t_code, pmap in res.get("bowl_stats", {}).items():
+            for pname, st in pmap.items():
+                cur = bowl_totals.setdefault((t_code, pname), {"wkts": 0, "runs": 0, "balls": 0})
+                cur["wkts"] += st["wkts"]
+                cur["runs"] += st["runs"]
+                cur["balls"] += st["balls"]
+
+    def play_match(a, b, record_nrr=False):
+        if len(squads.get(a, [])) >= 2 and len(squads.get(b, [])) >= 2:
+            res = match_sim.play_detailed(a, b, squads, sheets, rng=rng)
+            _record_stats(res)
+            if record_nrr:
+                f, s = res["first"], res["second"]
+                ov1 = 20.0 if res["w1"] >= 10 else max(1, res["b1"]) / 6.0
+                ov2 = 20.0 if res["w2"] >= 10 else max(1, res["b2"]) / 6.0
+                nrr_acc[f]["rf"] += res["r1"]; nrr_acc[f]["of"] += ov1
+                nrr_acc[f]["ra"] += res["r2"]; nrr_acc[f]["oa"] += ov2
+                nrr_acc[s]["rf"] += res["r2"]; nrr_acc[s]["of"] += ov2
+                nrr_acc[s]["ra"] += res["r1"]; nrr_acc[s]["oa"] += ov1
+            return res["winner"], res["summary"]
+        win_p = 1.0 / (1.0 + math.exp(-(strength[a] - strength[b]) / scale))
+        w = a if rng.random() < win_p else b
+        if record_nrr:
+            l = b if w == a else a
+            nrr_acc[w]["rf"] += 165; nrr_acc[w]["of"] += 20.0; nrr_acc[w]["ra"] += 150; nrr_acc[w]["oa"] += 20.0
+            nrr_acc[l]["rf"] += 150; nrr_acc[l]["of"] += 20.0; nrr_acc[l]["ra"] += 165; nrr_acc[l]["oa"] += 20.0
+        return w, f"{w} won"
+
+    pts = {c: {"team": c, "played": 0, "won": 0, "lost": 0, "points": 0, "nrr": 0.0} for c in codes}
     for i, a in enumerate(codes):
         for b in codes[i + 1:]:
             for home, away in ((a, b), (b, a)):
-                w = play(home, away); l = away if w == home else home
-                pts[w]['won'] += 1; pts[w]['points'] += 2; pts[w]['played'] += 1; pts[l]['lost'] += 1; pts[l]['played'] += 1
-    table = sorted(pts.values(), key=lambda r: (-r['points'], -strength[r['team']]))
+                w, _ = play_match(home, away, record_nrr=True)
+                l = away if w == home else home
+                pts[w]['won'] += 1; pts[w]['points'] += 2; pts[w]['played'] += 1
+                pts[l]['lost'] += 1; pts[l]['played'] += 1
+    for c, acc in nrr_acc.items():
+        rf_rate = acc["rf"] / acc["of"] if acc["of"] > 0 else 0.0
+        ra_rate = acc["ra"] / acc["oa"] if acc["oa"] > 0 else 0.0
+        pts[c]["nrr"] = round(rf_rate - ra_rate, 3)
+
+    table = sorted(pts.values(), key=lambda r: (-r['points'], -r['nrr'], -r['won'], -strength[r['team']]))
     for i, r in enumerate(table, 1):
         r['pos'] = i; r['strength'] = int(strength[r['team']])
     top = [r['team'] for r in table[:4]]
     po = []
     if len(top) == 4:
-        q1w = play(top[0], top[1]); q1l = top[1] if q1w == top[0] else top[0]
-        elw = play(top[2], top[3]); ell = top[3] if elw == top[2] else top[2]
-        q2w = play(q1l, elw)
-        champ = play(q1w, q2w)
-        po = [{"match": "Qualifier 1", "a": top[0], "b": top[1], "winner": q1w},
-              {"match": "Eliminator", "a": top[2], "b": top[3], "winner": elw},
-              {"match": "Qualifier 2", "a": q1l, "b": elw, "winner": q2w},
-              {"match": "Final", "a": q1w, "b": q2w, "winner": champ}]
+        q1w, q1s = play_match(top[0], top[1]); q1l = top[1] if q1w == top[0] else top[0]
+        elw, els = play_match(top[2], top[3])
+        q2w, q2s = play_match(q1l, elw)
+        champ, fs = play_match(q1w, q2w)
+        po = [{"match": "Qualifier 1", "a": top[0], "b": top[1], "winner": q1w, "summary": q1s},
+              {"match": "Eliminator", "a": top[2], "b": top[3], "winner": elw, "summary": els},
+              {"match": "Qualifier 2", "a": q1l, "b": elw, "winner": q2w, "summary": q2s},
+              {"match": "Final", "a": q1w, "b": q2w, "winner": champ, "summary": fs}]
     else:
         champ = table[0]['team'] if table else None
 
-    # Season awards (Orange Cap, Purple Cap, MVP) from drafted Best XIs
-    wins_map = {r['team']: r['won'] for r in table}
-    bat_cands, bowl_cands, mvp_cands = [], [], []
-    for code, t in gs['teams'].items():
-        xi_items = _best_xi(t.get('squad', []))
-        w_bonus = 1.0 + 0.03 * wins_map.get(code, 0) + (0.12 if code == champ else 0.0)
-        for item in xi_items:
-            p = item['p']
-            v = max(50.0, float(item.get('v') or 50.0))
-            role_l = str(p.get('role') or '').lower()
-            score = v * w_bonus * rng.uniform(0.82, 1.22)
-            entry = {"name": p.get('name', ''), "team": code, "score": score}
-            if 'bowl' in role_l:
-                bowl_cands.append(entry)
-            elif 'all' in role_l:
-                bat_cands.append({**entry, "score": score * 0.92})
-                bowl_cands.append({**entry, "score": score * 0.94})
-            else:
-                bat_cands.append(entry)
-            mvp_cands.append(entry)
-
+    # Season awards (Orange Cap, Purple Cap, MVP) from actual ball-by-ball simulated innings
     awards = {}
-    if bat_cands:
-        oc = max(bat_cands, key=lambda x: x['score'])
-        runs = int(min(890, max(480, 460 + (oc['score'] / max(1.0, max(c['score'] for c in bat_cands))) * rng.randint(210, 320))))
-        awards['orange_cap'] = {"name": oc['name'], "team": oc['team'], "stat": f"{runs} runs"}
-    if bowl_cands:
-        pc = max(bowl_cands, key=lambda x: x['score'])
-        wkts = int(min(32, max(17, 17 + (pc['score'] / max(1.0, max(c['score'] for c in bowl_cands))) * rng.randint(6, 12))))
-        awards['purple_cap'] = {"name": pc['name'], "team": pc['team'], "stat": f"{wkts} wkts"}
-    if mvp_cands:
-        top_set = set(top) if top else set(codes)
-        mvp_pool = [c for c in mvp_cands if c['team'] in top_set] or mvp_cands
-        mv = max(mvp_pool, key=lambda x: x['score'])
-        awards['mvp'] = {"name": mv['name'], "team": mv['team'], "stat": "MVP"}
+    if bat_totals:
+        (oc_team, oc_name), oc_st = max(
+            bat_totals.items(),
+            key=lambda kv: (kv[1]["runs"], kv[1]["runs"] / max(1, kv[1]["balls"]))
+        )
+        awards['orange_cap'] = {"name": oc_name, "team": oc_team, "stat": f"{oc_st['runs']} runs"}
+    if bowl_totals:
+        (pc_team, pc_name), pc_st = max(
+            bowl_totals.items(),
+            key=lambda kv: (kv[1]["wkts"], -kv[1]["runs"] / max(1, kv[1]["balls"]))
+        )
+        awards['purple_cap'] = {"name": pc_name, "team": pc_team, "stat": f"{pc_st['wkts']} wkts"}
+
+    mvp_scores = {}
+    top_set = set(top) if top else set(codes)
+    for (t_code, pname), st in bat_totals.items():
+        sr_bonus = max(0.0, (st["runs"] * 100.0 / max(1, st["balls"]) - 125.0) * 0.4) if st["balls"] >= 30 else 0.0
+        mvp_scores[(t_code, pname)] = mvp_scores.get((t_code, pname), 0.0) + st["runs"] + sr_bonus
+    for (t_code, pname), st in bowl_totals.items():
+        econ_bonus = max(0.0, (8.5 - st["runs"] * 6.0 / max(1, st["balls"])) * 8.0) if st["balls"] >= 24 else 0.0
+        mvp_scores[(t_code, pname)] = mvp_scores.get((t_code, pname), 0.0) + st["wkts"] * 25.0 + econ_bonus
+    if mvp_scores:
+        (mv_team, mv_name), mv_pts = max(
+            mvp_scores.items(),
+            key=lambda kv: kv[1] * (1.15 if kv[0][0] == champ else 1.06 if kv[0][0] in top_set else 1.0)
+        )
+        awards['mvp'] = {"name": mv_name, "team": mv_team, "stat": f"{int(round(mv_pts))} pts"}
 
     return jsonify({"status": "ok", "table": table, "playoffs": po, "champion": champ,
                     "xi": {c: xis[c] for c in codes}, "awards": awards})

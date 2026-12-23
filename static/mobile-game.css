@@ -33,9 +33,9 @@ body.mg #bw .bw-team .meta, body.mg #bw .bw-team::after { display: none; }
 body.mg #bw .bw-team.me { outline-offset: -3px; }
 body.mg #bw .bw-team .lead-tag { top: 4px; right: 4px; font-size: 7px; padding: 1px 4px; }
 
-/* game area: auction on top, chat fills the rest */
-body.mg #bw .bw-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 0 8px 6px; }
-body.mg #bw .bw-main { flex: 0 1 auto; min-height: 150px; overflow-y: auto; gap: 0; }
+/* game area: auction on top, compact chat below */
+body.mg #bw .bw-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0 8px 6px; }
+body.mg #bw .bw-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; gap: 0; }
 body.mg #bw .bw-side { display: contents; }
 body.mg #bw .bw-stage { flex: none; border-radius: 14px; }
 body.mg #bw .bw-stage-top { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
@@ -78,12 +78,13 @@ body.mg #bw .bw-foot, body.mg #bwSoloNote { display: none !important; }
 body.mg #bwMobileBidBar { display: none !important; }
 
 /* chat */
-body.mg #bw .bw-chat-slot { flex: 1 1 200px; min-height: 150px; display: flex; }
+body.mg #bw .bw-chat-slot { flex: 0 0 128px; min-height: 110px; max-height: 136px; display: flex; }
 body.mg #bw .bw-chat-slot #chatDock.active { flex: 1; min-height: 0; border-radius: 14px; }
 body.mg #bw .bw-chat-slot #chatHead { display: none; }
 body.mg #bw .bw-chat-slot #chatBody { flex: 1; min-height: 0; }
-body.mg #bw .bw-chat-slot #chatList { flex: 1; height: auto; min-height: 0; padding: 6px 10px; }
-body.mg #bw .bw-chat-slot #chatForm { padding: 6px; gap: 6px; }
+body.mg #bw .bw-chat-slot #chatList { flex: 1; height: auto; min-height: 0; padding: 4px 10px; gap: 4px; }
+body.mg #bw .bw-chat-slot .chat-msg { padding: 4px 8px; font-size: 12px; line-height: 1.25; }
+body.mg #bw .bw-chat-slot #chatForm { padding: 5px 6px; gap: 6px; }
 body.mg #bw .bw-chat-slot #chatInput { font-size: 16px; padding: 8px 10px; }
 body.mg #bw .bw-chat-slot #chatSend { min-height: 40px; padding: 0 12px; }
 body.mg #mgReact { flex: none; width: 40px; justify-content: center; align-items: center; background: transparent; border: 1px solid var(--bw-line2); border-radius: 12px; font-size: 20px; }
@@ -104,23 +105,19 @@ body.mg.mg-roomopen #mp-room-bar > div:first-child > button, body.mg.mg-roomopen
 body.mg.mg-roomopen #mp-room-bar > div:last-child { margin: 0; justify-content: flex-end; flex-wrap: wrap; }
 body.mg.mg-roomopen #mp-room-bar .mp-btn { min-height: 38px; }
 
-/* typing: keep lot, price, timer, Bid and Pass above the keyboard */
+/* typing: keep lot, price, timer, Bid and Pass visible above a compact chat bar (never full-screen) */
 body.mg.mg-kb #auctionUI.visible #bw { padding-bottom: 0; }
-body.mg.mg-kb #bw .bw-top, body.mg.mg-kb #bw .bw-set, body.mg.mg-kb #bw .bw-teams, body.mg.mg-kb #bw .bw-tabs, body.mg.mg-kb #bw .bw-bids { display: none; }
-body.mg.mg-kb #bw .bw-grid { padding-top: 6px; }
-body.mg.mg-kb.mg-lot #bw .bw-main { flex: none; min-height: 0; }
-body.mg.mg-kb.mg-lot #bw .bw-stage-top { padding: 4px 10px; }
-body.mg.mg-kb.mg-lot #bw .bw-stage-top > .bw-bidcard, body.mg.mg-kb #bw .bw-lot > :not(.bw-name) { display: none; }
-body.mg.mg-kb #bw .bw-name { font-size: 22px; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.mg.mg-kb #bwMobileBidBar.show { display: flex !important; position: static; order: -1; padding: 6px 8px; }
-body.mg.mg-kb #bw .bw-chat-slot { min-height: 80px; flex-basis: 80px; }
+body.mg.mg-kb #bw .bw-set, body.mg.mg-kb #bw .bw-teams, body.mg.mg-kb #bw .bw-tabs, body.mg.mg-kb #bw .bw-bids,
+body.mg.mg-kb #bw .bw-tiles, body.mg.mg-kb #bw .bw-coach, body.mg.mg-kb #bw .bw-call { display: none; }
+body.mg.mg-kb #bw .bw-grid { padding-top: 4px; gap: 6px; }
+body.mg.mg-kb #bw .bw-main,
+body.mg.mg-kb.mg-lot #bw .bw-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+body.mg.mg-kb.mg-lot #bw .bw-stage-top { padding: 6px 10px; }
+body.mg.mg-kb #bw .bw-lot > :not(.bw-name) { display: none; }
+body.mg.mg-kb #bw .bw-name { font-size: 20px; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mg.mg-kb #bw .bw-photo { display: none; }
+body.mg.mg-kb #bw .bw-chat-slot { flex: 0 0 116px; max-height: 38%; min-height: 92px; margin-top: 0; }
+body.mg.mg-kb #bw .bw-chat-slot #chatDock.active { box-shadow: 0 -6px 20px rgba(0,0,0,.35); }
+body.mg.mg-kb #bw .bw-chat-slot #chatList { overscroll-behavior: contain; }
 body.mg #bw .bw-tile:nth-child(3) .v { font-size: 13px; white-space: nowrap; }
 body.mg #bw .bw-team .owner { font-size: 9px; padding: 0 5px; }
-
-/* Typing on a phone: chat becomes a half-height sheet at the bottom instead of taking the whole page.
-   The lot name + Bid / Pass bar stay visible in the top half. Phones only (every rule needs body.mg). */
-body.mg.mg-kb #bw .bw-main,
-body.mg.mg-kb.mg-lot #bw .bw-main { flex: 1 1 auto; min-height: 0; overflow: hidden; }
-body.mg.mg-kb #bw .bw-chat-slot { flex: 0 0 50%; max-height: 50%; min-height: 0; margin-top: auto; }
-body.mg.mg-kb #bw .bw-chat-slot #chatDock.active { box-shadow: 0 -10px 30px rgba(0,0,0,.45); }
-body.mg.mg-kb #bw .bw-chat-slot #chatList { overscroll-behavior: contain; }

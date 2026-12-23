@@ -60,8 +60,9 @@
         if (aw.mvp) h += '<div class="rp-award" style="--ac:#fbbf24"><div class="k">⭐ Season MVP</div><div class="n">' + esc(aw.mvp.name) + '</div><div class="m">' + esc(aw.mvp.team) + ' · Most Valuable</div></div>';
         h += '</div>';
       }
-      h += '<div class="rp-tab-wrap"><table class="rp-tab"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>L</th><th>PTS</th></tr></thead><tbody>' + d.table.map(function (r) {
-        return '<tr class="' + (r.pos <= 4 ? 'q ' : '') + (r.team === mine ? 'me' : '') + '"><td>' + r.pos + '</td><td><b>' + esc(r.team) + '</b></td><td>' + r.played + '</td><td>' + r.won + '</td><td>' + r.lost + '</td><td><b>' + r.points + '</b></td></tr>';
+      h += '<div class="rp-tab-wrap"><table class="rp-tab"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>L</th><th>NRR</th><th>PTS</th></tr></thead><tbody>' + d.table.map(function (r) {
+        var nrrVal = typeof r.nrr === 'number' ? (r.nrr >= 0 ? '+' : '') + r.nrr.toFixed(3) : '0.000';
+        return '<tr class="' + (r.pos <= 4 ? 'q ' : '') + (r.team === mine ? 'me' : '') + '"><td>' + r.pos + '</td><td><b>' + esc(r.team) + '</b></td><td>' + r.played + '</td><td>' + r.won + '</td><td>' + r.lost + '</td><td>' + nrrVal + '</td><td><b>' + r.points + '</b></td></tr>';
       }).join('') + '</tbody></table></div>';
       if (d.playoffs && d.playoffs.length) h += '<div class="rp-po">' + d.playoffs.map(function (m) {
         return '<div><span>' + esc(m.match) + '</span>' + esc(m.a) + ' v ' + esc(m.b) + ' \u2192 <b>' + esc(m.winner) + '</b></div>'; }).join('') + '</div>';
