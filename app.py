@@ -19,6 +19,15 @@ from flask_socketio import SocketIO, emit, join_room, leave_room
 from werkzeug.local import LocalProxy
 from openai import OpenAI
 
+# --- CONFIGURATION ---
+if os.path.exists('.env'):
+    with open('.env', 'r', encoding='utf-8') as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if _line and not _line.startswith('#') and '=' in _line:
+                _k, _v = _line.split('=', 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 _DEFAULT_SECRET_KEY = 'ipl-auction-multiplayer-secret'
 _secret_key = os.getenv('SECRET_KEY') or _DEFAULT_SECRET_KEY
 if _secret_key == _DEFAULT_SECRET_KEY:
@@ -28,19 +37,20 @@ if _secret_key == _DEFAULT_SECRET_KEY:
 
 _cors_raw = os.getenv('CORS_ALLOWED_ORIGINS', '*').strip()
 _cors_origins = '*' if _cors_raw == '*' else [o.strip() for o in _cors_raw.split(',') if o.strip()]
+if _cors_origins == '*' and os.getenv('FLASK_ENV') == 'production':
+    logging.warning("CORS_ALLOWED_ORIGINS is '*' in production; restrict it to trusted origins.")
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.config['SECRET_KEY'] = _secret_key
 socketio = SocketIO(app, cors_allowed_origins=_cors_origins, async_mode='threading')
 
-# --- CONFIGURATION ---
-if os.path.exists('.env'):
-    with open('.env', 'r', encoding='utf-8') as _f:
-        for _line in _f:
-            _line = _line.strip()
-            if _line and not _line.startswith('#') and '=' in _line:
-                _k, _v = _line.split('=', 1)
-                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+from routes.pages import pages_bp
+from routes.post_auction import create_post_auction_bp
+app.register_blueprint(pages_bp)
+class _AppProxy:
+    def __getattr__(self, name):
+        return globals()[name]
+app.register_blueprint(create_post_auction_bp(_AppProxy()))
 
 API_KEY = os.getenv('API_KEY')
 client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=API_KEY) if API_KEY else None
@@ -416,7 +426,7 @@ def load_players(skip_retained=True):
     if not os.path.exists(csv_path):
         return []
     
-    df = pd.read_csv(csv_path).fillna('')
+    df = pd.read_csv(csv_path, keep_default_na=False)
     
     # Build full-name set of all retained players for exact matching
     retained_full_names = set()
@@ -3220,7 +3230,7 @@ def validate_bid_rules(gs, team, player, new_bid):
                 f"You need {fmt_cr(min_reserve)} reserved for {slots_left} more slots.")
     if t['total_players'] >= max_squad:
         return f"Squad is full! ({max_squad} players max)"
-    if player['is_overseas'] and t['overseas_count'] >= max_os:
+    if player.get('is_overseas') and t['overseas_count'] >= max_os:
         return f"Overseas slots full! ({max_os} max)"
     marquee = marquee_error(gs, team, new_bid)
     if marquee:
@@ -4116,6 +4126,54 @@ def finalize_player():
         return resp
 
 
+def _complete_rtm_sale(gs, winner, price, status_type):
+    """Finalize an RTM or RTM-counter sale: update team, total_sold, card, history, and reset lot state."""
+    player = gs['current_player']
+    gs['rtm_in_progress'] = False
+    gs['rtm_eligible_team'] = None
+
+    t = gs['teams'][winner]
+    t['budget'] -= price
+    t['total_players'] += 1
+    if player.get('is_overseas'):
+        t['overseas_count'] += 1
+    t['squad'].append({
+        "name": player['name'],
+        "price": price,
+        "role": player.get('role', 'Batter'),
+        "is_overseas": bool(player.get('is_overseas')),
+        "country": player.get('country', 'India'),
+        "bat_style": player.get('bat_style', ''),
+        "bowl_style": player.get('bowl_style', ''),
+    })
+    gs['total_sold'] += 1
+
+    create_player_card(player, winner, price, status_type)
+    gs['sold_history'].insert(0, {
+        "name": player['name'],
+        "role": player.get('role', 'Batter'),
+        "team": winner,
+        "price": price,
+        "is_overseas": bool(player.get('is_overseas')),
+        "country": player.get('country', 'India'),
+        "status": status_type,
+        "color": ALL_TEAM_COLORS.get(winner, {}).get("primary", "#666"),
+        "player": player,
+    })
+    gs['last_result'] = {
+        "result_status": status_type,
+        "winner": winner,
+        "price": price,
+        "player_name": player['name'],
+        "round_num": gs.get('round_num', 0),
+    }
+
+    gs['current_player'] = None
+    gs['current_bidder'] = None
+    gs['current_bid'] = 0
+    gs['user_passed'] = False
+
+
 def _finalize_core():
     winner = game_state['current_bidder']
     price  = game_state['current_bid']
@@ -4151,8 +4209,8 @@ def _finalize_core():
             game_state['rtm_highest_bidder'] = winner
             game_state['rtm_highest_bid'] = price
             
-            # Check if RTM team is user or AI
-            is_rtm_user_team = (rtm_eligible_team == game_state.get('user_team'))
+            # Check if RTM team is human or AI (supports all human owners in multiplayer)
+            is_rtm_user_team = is_human_team(game_state, rtm_eligible_team)
             
             if is_rtm_user_team:
                 # User is RTM team - show UI for user to decide match/raise/pass
@@ -4192,14 +4250,14 @@ def _finalize_core():
         t = game_state['teams'][winner]
         t['budget']       -= price
         t['total_players'] += 1
-        if player['is_overseas']:
+        if player.get('is_overseas'):
             t['overseas_count'] += 1
         t['squad'].append({
             "name":        player['name'],
             "price":       price,
-            "role":        player['role'],
-            "is_overseas": player['is_overseas'],
-            "country":     player['country'],
+            "role":        player.get('role', 'Batter'),
+            "is_overseas": bool(player.get('is_overseas')),
+            "country":     player.get('country', 'India'),
             "bat_style":   player.get('bat_style',''),
             "bowl_style":  player.get('bowl_style',''),
         })
@@ -4232,11 +4290,11 @@ def _finalize_core():
     
     history_entry = {
         "name":        player['name'],
-        "role":        player['role'],
+        "role":        player.get('role', 'Batter'),
         "team":        winner or "UNSOLD",
         "price":       price if winner else 0,
-        "is_overseas": player['is_overseas'],
-        "country":     player['country'],
+        "is_overseas": bool(player.get('is_overseas')),
+        "country":     player.get('country', 'India'),
         "status":      status,
         "color":       ALL_TEAM_COLORS.get(winner, {}).get("primary", "#666") if winner else "#666",
         "player":      player,
@@ -4280,209 +4338,187 @@ def rtm_exercise():
     """RTM team decides whether to use RTM card or pass"""
     data = request.get_json() or {}
     use_rtm = data.get('use_rtm', False)
-    
-    rtm_team = game_state.get('rtm_eligible_team')
-    if not rtm_team or not game_state.get('rtm_in_progress'):
-        return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
-    
-    # Only allow if user is RTM team
-    if rtm_team != game_state.get('user_team'):
-        return jsonify({"status": "error", "msg": "Only RTM team can exercise RTM"}), 400
-    
-    player = game_state['current_player']
-    highest_bidder = game_state.get('rtm_highest_bidder')
-    highest_bid = game_state.get('rtm_highest_bid', 0)
-    
-    if use_rtm:
-        # RTM team uses the card (legacy: consumed now; mega: consumed only when RTM completes)
-        _rtm_cards_left = begin_rtm_use(game_state, rtm_team)
-        
-        # RTM team can decide to raise or just match
-        rtm_raise_price = data.get('rtm_raise_price', highest_bid)  # Default: match current price
-        if rtm_raise_price < highest_bid:
-            rtm_raise_price = highest_bid  # Can't lower the price
-        
-        t_rtm = game_state['teams'][rtm_team]
-        if rtm_raise_price > t_rtm['budget']:
-            return jsonify({"status": "error", "msg": f"RTM raise price ₹{rtm_raise_price}L exceeds your budget ₹{t_rtm['budget']}L"}), 400
-        
-        blocked = marquee_error(game_state, game_state.get('rtm_eligible_team'), rtm_raise_price)
-        if blocked:
-            return jsonify({"status": "error", "msg": blocked}), 400
+    room_id = request.headers.get('X-Room-Id') or request.args.get('room_id')
+    sid = request.headers.get('X-Participant-Id')
 
-        # Check budget reserve
-        slots_to_18 = max(0, squad_limits()[0] - t_rtm['total_players'])
-        _reserve_mult = 30
-        min_reserve = slots_to_18 * _reserve_mult
-        if t_rtm['budget'] - rtm_raise_price < min_reserve:
-            return jsonify({"status": "error", "msg": f"RTM raise would compromise squad completion. Need ₹{min_reserve}L reserved."}), 400
-        
-        # Update the bid to RTM team's raise price
-        game_state['rtm_highest_bid'] = rtm_raise_price
-        
-        return jsonify({
-            "status": "rtm_used",
-            "rtm_team": rtm_team,
-            "msg": f"{rtm_team} used RTM card and {'raised to' if rtm_raise_price > highest_bid else 'matched'} ₹{rtm_raise_price}L!",
-            "highest_bidder": highest_bidder,
-            "current_price": rtm_raise_price,
-            "rtm_cards_left": _rtm_cards_left,
-            "awaiting_counter": True,  # Highest bidder now decides if they counter-raise
-            "teams": {k: {
-                "budget": v["budget"],
-                "overseas_count": v["overseas_count"],
-                "total_players": v["total_players"],
-                "squad": v["squad"],
-                "colors": v["colors"],
-            } for k, v in game_state['teams'].items()},
-        })
-    else:
-        # RTM team passes - player goes to highest bidder
-        game_state['rtm_in_progress'] = False
-        game_state['rtm_eligible_team'] = None
-        
-        # Finalize to highest bidder
-        t = game_state['teams'][highest_bidder]
-        t['budget'] -= highest_bid
-        t['total_players'] += 1
-        if player['is_overseas']:
-            t['overseas_count'] += 1
-        t['squad'].append({
-            "name": player['name'],
-            "price": highest_bid,
-            "role": player['role'],
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "bat_style": player.get('bat_style',''),
-            "bowl_style": player.get('bowl_style',''),
-        })
-        
-        # Create player card
-        create_player_card(player, highest_bidder, highest_bid, "sold")
-        
-        game_state['sold_history'].insert(0, {
-            "name": player['name'],
-            "role": player['role'],
-            "team": highest_bidder,
-            "price": highest_bid,
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "status": "sold",
-            "color": ALL_TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
-            "player": player,
-        })
-        
-        # Reset state
-        game_state['current_player'] = None
-        game_state['current_bidder'] = None
-        game_state['current_bid'] = 0
-        game_state['user_passed'] = False
-        
-        return jsonify({
-            "status": "rtm_passed",
-            "msg": f"{rtm_team} passed on RTM",
-            "winner": highest_bidder,
-            "price": highest_bid,
-            "teams": {k: {
-                "budget": v["budget"],
-                "overseas_count": v["overseas_count"],
-                "total_players": v["total_players"],
-                "squad": v["squad"],
-                "colors": v["colors"],
-            } for k, v in game_state['teams'].items()},
-            "history": game_state['sold_history'][:20],
-            "players_remaining": len(game_state['players_pool']),
-        })
+    with _Crit():
+        rtm_team = game_state.get('rtm_eligible_team')
+        if not rtm_team or not game_state.get('rtm_in_progress'):
+            return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
+
+        # Only allow if caller controls the RTM team
+        if room_id:
+            room = rooms.get(room_id)
+            actor_team = room['participants'].get(sid, {}).get('team') if room and sid else None
+            if not actor_team or actor_team != rtm_team or not is_human_team(game_state, rtm_team):
+                return jsonify({"status": "error", "msg": "Only RTM team can exercise RTM"}), 403
+        elif not is_human_team(game_state, rtm_team):
+            return jsonify({"status": "error", "msg": "Only RTM team can exercise RTM"}), 400
+
+        highest_bidder = game_state.get('rtm_highest_bidder')
+        highest_bid = game_state.get('rtm_highest_bid', 0)
+
+        if use_rtm:
+            # RTM team uses the card (legacy: consumed now; mega: consumed only when RTM completes)
+            _rtm_cards_left = begin_rtm_use(game_state, rtm_team)
+
+            # RTM team can decide to raise or just match
+            rtm_raise_price = data.get('rtm_raise_price', highest_bid)  # Default: match current price
+            if rtm_raise_price < highest_bid:
+                rtm_raise_price = highest_bid  # Can't lower the price
+
+            t_rtm = game_state['teams'][rtm_team]
+            if rtm_raise_price > t_rtm['budget']:
+                return jsonify({"status": "error", "msg": f"RTM raise price ₹{rtm_raise_price}L exceeds your budget ₹{t_rtm['budget']}L"}), 400
+
+            blocked = marquee_error(game_state, game_state.get('rtm_eligible_team'), rtm_raise_price)
+            if blocked:
+                return jsonify({"status": "error", "msg": blocked}), 400
+
+            # Check budget reserve
+            slots_to_18 = max(0, squad_limits()[0] - t_rtm['total_players'])
+            _reserve_mult = 30
+            min_reserve = slots_to_18 * _reserve_mult
+            if t_rtm['budget'] - rtm_raise_price < min_reserve:
+                return jsonify({"status": "error", "msg": f"RTM raise would compromise squad completion. Need ₹{min_reserve}L reserved."}), 400
+
+            # Update the bid to RTM team's raise price
+            game_state['rtm_highest_bid'] = rtm_raise_price
+
+            return jsonify({
+                "status": "rtm_used",
+                "rtm_team": rtm_team,
+                "msg": f"{rtm_team} used RTM card and {'raised to' if rtm_raise_price > highest_bid else 'matched'} ₹{rtm_raise_price}L!",
+                "highest_bidder": highest_bidder,
+                "current_price": rtm_raise_price,
+                "rtm_cards_left": _rtm_cards_left,
+                "awaiting_counter": True,  # Highest bidder now decides if they counter-raise
+                "teams": {k: {
+                    "budget": v["budget"],
+                    "overseas_count": v["overseas_count"],
+                    "total_players": v["total_players"],
+                    "squad": v["squad"],
+                    "colors": v["colors"],
+                } for k, v in game_state['teams'].items()},
+            })
+        else:
+            # RTM team passes - player goes to highest bidder
+            _complete_rtm_sale(game_state, highest_bidder, highest_bid, "sold")
+            return jsonify({
+                "status": "rtm_passed",
+                "msg": f"{rtm_team} passed on RTM",
+                "winner": highest_bidder,
+                "price": highest_bid,
+                "teams": {k: {
+                    "budget": v["budget"],
+                    "overseas_count": v["overseas_count"],
+                    "total_players": v["total_players"],
+                    "squad": v["squad"],
+                    "colors": v["colors"],
+                } for k, v in game_state['teams'].items()},
+                "history": game_state['sold_history'][:20],
+                "players_remaining": len(game_state['players_pool']),
+            })
 
 @app.route('/api/rtm_increment', methods=['POST'])
 def rtm_increment():
     """Highest bidder decides whether to raise bid after RTM is used"""
     data = request.get_json() or {}
     raise_bid = data.get('raise_bid', False)
-    new_price = data.get('new_price', 0)
-    
-    if not game_state.get('rtm_in_progress'):
-        return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
-    
-    player = game_state['current_player']
-    rtm_team = game_state.get('rtm_eligible_team')
-    highest_bidder = game_state.get('rtm_highest_bidder')
-    current_price = game_state.get('rtm_highest_bid', 0)
-    
-    if raise_bid and new_price > current_price:
-        blocked = marquee_error(game_state, highest_bidder, new_price)
-        if blocked:
-            return jsonify({"status": "error", "msg": blocked}), 400
-        # Bidder raises - RTM team gets final chance to match
-        game_state['rtm_highest_bid'] = new_price
-        game_state['current_bid'] = new_price
-        
-        # Check if RTM team can afford the new price
-        t_rtm = game_state['teams'][rtm_team]
-        can_afford = t_rtm['budget'] >= new_price
-        
+    try:
+        new_price = int(data.get('new_price', 0) or 0)
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "msg": "Invalid counter-bid price"}), 400
+
+    with _Crit():
+        if not game_state.get('rtm_in_progress'):
+            return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
+
+        rtm_team = game_state.get('rtm_eligible_team')
+        highest_bidder = game_state.get('rtm_highest_bidder')
+        current_price = game_state.get('rtm_highest_bid', 0)
+
+        if raise_bid and new_price > current_price:
+            t_bidder = game_state['teams'][highest_bidder]
+            if new_price > t_bidder['budget']:
+                return jsonify({"status": "error", "msg": f"Counter-bid exceeds {highest_bidder} budget"}), 400
+            if not keeps_squad_viable(game_state, highest_bidder, new_price):
+                return jsonify({"status": "error", "msg": "Counter-bid would compromise squad completion reserve"}), 400
+            blocked = marquee_error(game_state, highest_bidder, new_price)
+            if blocked:
+                return jsonify({"status": "error", "msg": blocked}), 400
+            # Bidder raises - RTM team gets final chance to match
+            game_state['rtm_highest_bid'] = new_price
+            game_state['current_bid'] = new_price
+
+            # Check if RTM team can afford the new price
+            t_rtm = game_state['teams'][rtm_team]
+            can_afford = t_rtm['budget'] >= new_price
+
+            return jsonify({
+                "status": "bid_raised",
+                "msg": f"{highest_bidder} raised bid to ₹{new_price}L",
+                "new_price": new_price,
+                "rtm_team": rtm_team,
+                "highest_bidder": highest_bidder,
+                "can_rtm_afford": can_afford,
+                "awaiting_final_rtm": True,
+                "teams": {k: {
+                    "budget": v["budget"],
+                    "overseas_count": v["overseas_count"],
+                    "total_players": v["total_players"],
+                    "squad": v["squad"],
+                    "colors": v["colors"],
+                } for k, v in game_state['teams'].items()},
+            })
+        else:
+            # Bidder doesn't raise - player goes to RTM team at original price
+            _complete_rtm_sale(game_state, rtm_team, current_price, "sold_rtm")
+            return jsonify({
+                "status": "rtm_success",
+                "msg": f"{rtm_team} retained via RTM for ₹{current_price}L",
+                "winner": rtm_team,
+                "price": current_price,
+                "teams": {k: {
+                    "budget": v["budget"],
+                    "overseas_count": v["overseas_count"],
+                    "total_players": v["total_players"],
+                    "squad": v["squad"],
+                    "colors": v["colors"],
+                } for k, v in game_state['teams'].items()},
+                "history": game_state['sold_history'][:20],
+                "players_remaining": len(game_state['players_pool']),
+            })
+
+@app.route('/api/rtm_final_match', methods=['POST'])
+def rtm_final_match():
+    """RTM team's final decision to match raised bid or pass"""
+    data = request.get_json() or {}
+    match_bid = data.get('match_bid', False)
+
+    with _Crit():
+        if not game_state.get('rtm_in_progress'):
+            return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
+
+        rtm_team = game_state.get('rtm_eligible_team')
+        highest_bidder = game_state.get('rtm_highest_bidder')
+        final_price = game_state.get('rtm_highest_bid', 0)
+
+        if match_bid:
+            winner = rtm_team
+            status_type = "sold_rtm"
+            msg = f"{rtm_team} matched RTM for ₹{final_price}L!"
+        else:
+            winner = highest_bidder
+            status_type = "sold"
+            msg = f"{rtm_team} couldn't match - {highest_bidder} wins for ₹{final_price}L"
+
+        _complete_rtm_sale(game_state, winner, final_price, status_type)
         return jsonify({
-            "status": "bid_raised",
-            "msg": f"{highest_bidder} raised bid to ₹{new_price}L",
-            "new_price": new_price,
-            "rtm_team": rtm_team,
-            "highest_bidder": highest_bidder,
-            "can_rtm_afford": can_afford,
-            "awaiting_final_rtm": True,
-            "teams": {k: {
-                "budget": v["budget"],
-                "overseas_count": v["overseas_count"],
-                "total_players": v["total_players"],
-                "squad": v["squad"],
-                "colors": v["colors"],
-            } for k, v in game_state['teams'].items()},
-        })
-    else:
-        # Bidder doesn't raise - player goes to RTM team at original price
-        game_state['rtm_in_progress'] = False
-        game_state['rtm_eligible_team'] = None
-        
-        t_rtm = game_state['teams'][rtm_team]
-        t_rtm['budget'] -= current_price
-        t_rtm['total_players'] += 1
-        if player['is_overseas']:
-            t_rtm['overseas_count'] += 1
-        t_rtm['squad'].append({
-            "name": player['name'],
-            "price": current_price,
-            "role": player['role'],
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "bat_style": player.get('bat_style',''),
-            "bowl_style": player.get('bowl_style',''),
-        })
-        
-        # Create player card
-        create_player_card(player, rtm_team, current_price, "sold_rtm")
-        
-        game_state['sold_history'].insert(0, {
-            "name": player['name'],
-            "role": player['role'],
-            "team": rtm_team,
-            "price": current_price,
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "status": "sold_rtm",
-            "color": ALL_TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
-            "player": player,
-        })
-        
-        # Reset state
-        game_state['current_player'] = None
-        game_state['current_bidder'] = None
-        game_state['current_bid'] = 0
-        game_state['user_passed'] = False
-        
-        return jsonify({
-            "status": "rtm_success",
-            "msg": f"{rtm_team} retained via RTM for ₹{current_price}L",
-            "winner": rtm_team,
-            "price": current_price,
+            "status": "completed",
+            "msg": msg,
+            "winner": winner,
+            "price": final_price,
             "teams": {k: {
                 "budget": v["budget"],
                 "overseas_count": v["overseas_count"],
@@ -4493,110 +4529,6 @@ def rtm_increment():
             "history": game_state['sold_history'][:20],
             "players_remaining": len(game_state['players_pool']),
         })
-
-@app.route('/api/rtm_final_match', methods=['POST'])
-def rtm_final_match():
-    """RTM team's final decision to match raised bid or pass"""
-    data = request.get_json() or {}
-    match_bid = data.get('match_bid', False)
-    
-    if not game_state.get('rtm_in_progress'):
-        return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
-    
-    player = game_state['current_player']
-    rtm_team = game_state.get('rtm_eligible_team')
-    highest_bidder = game_state.get('rtm_highest_bidder')
-    final_price = game_state.get('rtm_highest_bid', 0)
-    
-    game_state['rtm_in_progress'] = False
-    game_state['rtm_eligible_team'] = None
-    
-    if match_bid:
-        # RTM team matches the raised bid
-        t_rtm = game_state['teams'][rtm_team]
-        t_rtm['budget'] -= final_price
-        t_rtm['total_players'] += 1
-        if player['is_overseas']:
-            t_rtm['overseas_count'] += 1
-        t_rtm['squad'].append({
-            "name": player['name'],
-            "price": final_price,
-            "role": player['role'],
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "bat_style": player.get('bat_style',''),
-            "bowl_style": player.get('bowl_style',''),
-        })
-        
-        create_player_card(player, rtm_team, final_price, "sold_rtm")
-        game_state['sold_history'].insert(0, {
-            "name": player['name'],
-            "role": player['role'],
-            "team": rtm_team,
-            "price": final_price,
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "status": "sold_rtm",
-            "color": ALL_TEAM_COLORS.get(rtm_team, {}).get("primary", "#666"),
-            "player": player,
-        })
-        
-        winner = rtm_team
-        msg = f"{rtm_team} matched RTM for ₹{final_price}L!"
-    else:
-        # RTM team passes - player goes to highest bidder
-        t = game_state['teams'][highest_bidder]
-        t['budget'] -= final_price
-        t['total_players'] += 1
-        if player['is_overseas']:
-            t['overseas_count'] += 1
-        t['squad'].append({
-            "name": player['name'],
-            "price": final_price,
-            "role": player['role'],
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "bat_style": player.get('bat_style',''),
-            "bowl_style": player.get('bowl_style',''),
-        })
-        
-        create_player_card(player, highest_bidder, final_price, "sold")
-        game_state['sold_history'].insert(0, {
-            "name": player['name'],
-            "role": player['role'],
-            "team": highest_bidder,
-            "price": final_price,
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "status": "sold",
-            "color": ALL_TEAM_COLORS.get(highest_bidder, {}).get("primary", "#666"),
-            "player": player,
-        })
-        
-        winner = highest_bidder
-        msg = f"{rtm_team} couldn't match - {highest_bidder} wins for ₹{final_price}L"
-    
-    # Reset state
-    game_state['current_player'] = None
-    game_state['current_bidder'] = None
-    game_state['current_bid'] = 0
-    game_state['user_passed'] = False
-    
-    return jsonify({
-        "status": "completed",
-        "msg": msg,
-        "winner": winner,
-        "price": final_price,
-        "teams": {k: {
-            "budget": v["budget"],
-            "overseas_count": v["overseas_count"],
-            "total_players": v["total_players"],
-            "squad": v["squad"],
-            "colors": v["colors"],
-        } for k, v in game_state['teams'].items()},
-        "history": game_state['sold_history'][:20],
-        "players_remaining": len(game_state['players_pool']),
-    })
 
 @app.route('/api/rtm_ai_decide', methods=['POST'])
 def rtm_ai_decide():
@@ -4633,8 +4565,8 @@ def rtm_ai_decide():
     
     rtm_used = use_rtm
     
-    # Check if highest bidder is user
-    is_user_bidder = (highest_bidder == game_state.get('user_team'))
+    # Check if highest bidder is human (supports all human owners in multiplayer)
+    is_user_bidder = is_human_team(game_state, highest_bidder)
     
     if use_rtm:
         # RTM team deducts card
@@ -4917,96 +4849,43 @@ def rtm_ai_counter():
 @app.route('/api/rtm_ai_final', methods=['POST'])
 def rtm_ai_final():
     """AI RTM team makes final decision after counter-raise"""
-    if not game_state.get('rtm_in_progress'):
-        return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
-    
-    player = game_state['current_player']
-    rtm_team = game_state.get('rtm_eligible_team')
-    highest_bidder = game_state.get('rtm_highest_bidder')
-    final_price = game_state.get('rtm_highest_bid', 0)
-    
-    t_rtm = game_state['teams'][rtm_team]
-    sa_rtm = analyse_squad(rtm_team)
-    
-    # AI decision: Match if affordable and within reasonable limit
-    match_bid = False
-    if t_rtm['budget'] >= final_price and keeps_squad_viable(game_state, rtm_team, final_price):
-        if final_price <= sa_rtm.get('budget_per_slot', 0) * 2.5:
-            match_bid = True
-    
-    game_state['rtm_in_progress'] = False
-    game_state['rtm_eligible_team'] = None
-    
-    if match_bid:
-        winner = rtm_team
-        t_rtm['budget'] -= final_price
-        t_rtm['total_players'] += 1
-        if player['is_overseas']:
-            t_rtm['overseas_count'] += 1
-        t_rtm['squad'].append({
-            "name": player['name'],
+    with _Crit():
+        if not game_state.get('rtm_in_progress'):
+            return jsonify({"status": "error", "msg": "No RTM in progress"}), 400
+
+        rtm_team = game_state.get('rtm_eligible_team')
+        highest_bidder = game_state.get('rtm_highest_bidder')
+        final_price = game_state.get('rtm_highest_bid', 0)
+
+        t_rtm = game_state['teams'][rtm_team]
+        sa_rtm = analyse_squad(rtm_team)
+
+        # AI decision: Match if affordable and within reasonable limit
+        match_bid = False
+        if t_rtm['budget'] >= final_price and keeps_squad_viable(game_state, rtm_team, final_price):
+            if final_price <= sa_rtm.get('budget_per_slot', 0) * 2.5:
+                match_bid = True
+
+        winner = rtm_team if match_bid else highest_bidder
+        status_type = "sold_rtm" if match_bid else "sold"
+        msg = (f"{rtm_team} matched RTM for ₹{final_price}L!" if match_bid
+               else f"{rtm_team} couldn't match - {highest_bidder} wins for ₹{final_price}L")
+        _complete_rtm_sale(game_state, winner, final_price, status_type)
+        return jsonify({
+            "status": "completed",
+            "msg": msg,
+            "winner": winner,
             "price": final_price,
-            "role": player['role'],
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "bat_style": player.get('bat_style',''),
-            "bowl_style": player.get('bowl_style',''),
+            "teams": {k: {
+                "budget": v["budget"],
+                "overseas_count": v["overseas_count"],
+                "total_players": v["total_players"],
+                "squad": v["squad"],
+                "colors": v["colors"],
+            } for k, v in game_state['teams'].items()},
+            "history": game_state['sold_history'][:20],
+            "players_remaining": len(game_state['players_pool']),
         })
-        status_type = "sold_rtm"
-    else:
-        winner = highest_bidder
-        t_bidder = game_state['teams'][highest_bidder]
-        t_bidder['budget'] -= final_price
-        t_bidder['total_players'] += 1
-        if player['is_overseas']:
-            t_bidder['overseas_count'] += 1
-        t_bidder['squad'].append({
-            "name": player['name'],
-            "price": final_price,
-            "role": player['role'],
-            "is_overseas": player['is_overseas'],
-            "country": player['country'],
-            "bat_style": player.get('bat_style',''),
-            "bowl_style": player.get('bowl_style',''),
-        })
-        status_type = "sold"
-    
-    # Create player card
-    create_player_card(player, winner, final_price, status_type)
-    
-    game_state['sold_history'].insert(0, {
-        "name": player['name'],
-        "role": player['role'],
-        "team": winner,
-        "price": final_price,
-        "is_overseas": player['is_overseas'],
-        "country": player['country'],
-        "status": status_type,
-        "color": ALL_TEAM_COLORS.get(winner, {}).get("primary", "#666"),
-        "player": player,
-    })
-    
-    # Reset state
-    game_state['current_player'] = None
-    game_state['current_bidder'] = None
-    game_state['current_bid'] = 0
-    game_state['user_passed'] = False
-    
-    return jsonify({
-        "status": "completed",
-        "msg": f"{winner} wins for ₹{final_price}L",
-        "winner": winner,
-        "price": final_price,
-        "teams": {k: {
-            "budget": v["budget"],
-            "overseas_count": v["overseas_count"],
-            "total_players": v["total_players"],
-            "squad": v["squad"],
-            "colors": v["colors"],
-        } for k, v in game_state['teams'].items()},
-        "history": game_state['sold_history'][:20],
-        "players_remaining": len(game_state['players_pool']),
-    })
 
 @app.route('/api/team_squad/<team_name>', methods=['GET'])
 def get_team_squad(team_name):
@@ -5119,10 +4998,15 @@ def _resolve_retention_actor(gs):
             if not room:
                 return False, None, (jsonify({"status": "fail", "msg": "Room not found"}), 404)
             sid = request.headers.get('X-Participant-Id')
-            if not sid or sid not in room['participants']:
+            tok = (request.headers.get('X-Participant-Token') or '').strip()
+            part = room['participants'].get(sid) if sid else None
+            if not sid or not part:
                 return False, None, (jsonify({"status": "fail", "msg": "Unauthorized participant"}), 403)
+            expected_tok = part.get('participant_token')
+            if expected_tok and (request.method != 'GET' or tok) and tok != expected_tok:
+                return False, None, (jsonify({"status": "fail", "msg": "Participant authentication failed"}), 403)
             is_host = (sid == room['host_sid'])
-            actor_team = room['participants'][sid].get('team')
+            actor_team = part.get('team')
             return is_host, actor_team, None
     actor_team = request.headers.get('X-Team') or gs.get('user_team')
     return True, actor_team, None
@@ -7186,73 +7070,6 @@ def api_lot_info():
     return jsonify(out)
 
 
-@app.route('/browse')
-def browse_rooms_page():
-    return render_template('browse.html')
-
-
-def _seo_ctx(title, desc, path, faq=None):
-    base = request.url_root.rstrip('/')
-    return {
-        "page_title": title,
-        "meta_description": desc,
-        "canonical_url": f"{base}{path}",
-        "og_image_url": f"{base}/og-image.png",
-        "faq_json_ld": json.dumps(faq) if faq else None,
-    }
-
-
-@app.route('/how-to-play')
-def how_to_play_page():
-    faq = {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
-            {"@type": "Question", "name": "Is this IPL auction simulator free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, 100% free with no real money."}},
-            {"@type": "Question", "name": "Can I play solo vs AI or with friends?", "acceptedAnswer": {"@type": "Answer", "text": "Both! Play solo against 9 AI teams or host a public/private room."}},
-        ],
-    }
-    return render_template('how_to_play.html', **_seo_ctx("How to Play IPL Auction Simulator", "Step-by-step guide to bidding, retentions, RTM cards, squads, and knockout ratings.", "/how-to-play", faq=faq))
-
-
-@app.route('/ipl-auction-vs-ai')
-def vs_ai_page():
-    return render_template('vs_ai.html', **_seo_ctx("IPL Auction vs AI", "Draft your IPL squad solo against 9 smart AI franchise personalities.", "/ipl-auction-vs-ai"))
-
-
-@app.route('/legends-league')
-def legends_league_page():
-    return render_template('legends_league.html', **_seo_ctx("Legends League Auction", "Bid for IPL greats from 2008 to 2026 with 15 current and past franchises.", "/legends-league"))
-
-
-@app.route('/og-image.png')
-def og_image_png():
-    from PIL import Image, ImageDraw
-    img = Image.new('RGB', (1200, 630), color=(6, 26, 77))
-    draw = ImageDraw.Draw(img)
-    draw.rectangle([48, 48, 1152, 582], outline=(245, 158, 11), width=4)
-    draw.text((90, 220), "IPL Auction — Cricket Auction Simulator", fill=(255, 255, 255))
-    draw.text((90, 290), "Mini 2027 · Mega Retain · Mega Fresh · Live Multiplayer & AI", fill=(251, 191, 36))
-    buf = io.BytesIO()
-    img.save(buf, format='PNG')
-    buf.seek(0)
-    return Response(buf.getvalue(), mimetype='image/png')
-
-
-@app.route('/robots.txt')
-def robots_txt():
-    base = request.url_root.rstrip('/')
-    return Response(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n", mimetype='text/plain')
-
-
-@app.route('/sitemap.xml')
-def sitemap_xml():
-    base = request.url_root.rstrip('/')
-    urls = ['/', '/browse', '/how-to-play', '/ipl-auction-vs-ai', '/legends-league']
-    body = "".join(f"<url><loc>{base}{u}</loc></url>" for u in urls)
-    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>', mimetype='application/xml')
-
-
 @app.route('/api/quick_match', methods=['POST'])
 def api_quick_match():
     data = request.get_json(silent=True) or {}
@@ -7426,44 +7243,6 @@ def _waiting_teams():
     return sorted(t for t in humans if t in game_state["teams"] and not table.get(t, {}).get("chosen"))
 
 
-@app.route('/api/post_auction/state', methods=['GET'])
-def api_post_auction_state():
-    _, team, err = _post_auction_actor()
-    if err:
-        return err
-    if not game_state.get("players_pool") and not game_state.get("current_player"):
-        _fill_squads()
-    votes = game_state.get("knockout_votes", {})
-    room = bool(request.headers.get('X-Room-Id') or request.args.get('room_id'))
-    return jsonify({
-        "status": "ok", "team": team, "is_room": room, "is_host": _post_auction_actor()[0],
-        "os_limit": get_mode_rules(game_state.get("auction_mode")).get("max_xi_overseas", 4),
-        "squad": game_state["teams"].get(team, {}).get("squad", []),
-        "teams": _xi_table(), "waiting": _waiting_teams(), "bracket": game_state.get("bracket"),
-        "my_votes": {i: v[team] for i, v in votes.items() if team in v},
-        "vote_counts": {i: len(v) for i, v in votes.items()},
-    })
-
-
-@app.route('/api/post_auction/xi', methods=['POST'])
-def api_post_auction_xi():
-    data = request.get_json(silent=True) or {}
-    _, actor, err = _post_auction_actor()
-    if err:
-        return err
-    team = data.get("team") or actor or "CSK"
-    if request.headers.get('X-Room-Id') and team != actor:
-        return jsonify({"status": "fail", "msg": "You can only pick your own XI"}), 403
-    if team not in game_state.get("teams", {}):
-        return jsonify({"status": "fail", "msg": "Unknown team"}), 400
-    sheets = {k: data.get(k) for k in ("bat", "bowl")}
-    error = _sheet_ok(team, sheets)
-    if error:
-        return jsonify({"status": "fail", "msg": error}), 400
-    game_state.setdefault("post_auction_xi", {})[team] = sheets
-    return jsonify({"status": "ok", "team": team})
-
-
 def _seed_order(size):
     """Slot order for a knockout of `size` (a power of two): 1 v last, and the top two only meet in the final."""
     order = [1]
@@ -7533,70 +7312,6 @@ def play_round(bracket, table, method):
                                   for a, b in zip(winners[::2], winners[1::2])])
 
 
-@app.route('/api/post_auction/vote', methods=['POST'])
-def api_post_auction_vote():
-    _, actor, err = _post_auction_actor()
-    if err:
-        return err
-    data = request.get_json(silent=True) or {}
-    pick = data.get("team")
-    if not request.headers.get('X-Room-Id'):
-        return jsonify({"status": "fail", "msg": "Voting needs a room with other players"}), 400
-    if actor not in get_human_teams(game_state):
-        return jsonify({"status": "fail", "msg": "Only franchise owners can vote"}), 403
-    with retention_lock:
-        bracket = game_state.get("bracket")
-        if not bracket or bracket["champion"]:
-            return jsonify({"status": "fail", "msg": "There is no open knockout round"}), 400
-        for i, m in enumerate(bracket["rounds"][-1]):
-            if pick in (m["a"], m["b"]) and m["b"] and not m["winner"]:
-                if actor in (m["a"], m["b"]):
-                    return jsonify({"status": "fail", "msg": "You cannot vote in your own match"}), 400
-                game_state.setdefault("knockout_votes", {}).setdefault(str(i), {})[actor] = pick
-                return jsonify({"status": "ok", "match": i, "pick": pick})
-    return jsonify({"status": "fail", "msg": "That team is not playing this round"}), 400
-
-
-@app.route('/api/post_auction/knockout', methods=['POST'])
-def api_post_auction_knockout():
-    """action "draw" makes the bracket, "round" plays one round; no action plays it all by analysis."""
-    is_host, _, err = _post_auction_actor()
-    if err:
-        return err
-    if not is_host:
-        return jsonify({"status": "fail", "msg": "Only the host can run the knockout"}), 403
-    data = request.get_json(silent=True) or {}
-    action, method = data.get("action"), data.get("method", "analysis")
-    if _waiting_teams():
-        return jsonify({"status": "fail", "msg": "Waiting for XI from: " + ", ".join(_waiting_teams())}), 400
-    table = _xi_table()
-    with retention_lock:
-        if action in (None, "draw"):
-            if len(table) < 2:                      # nothing to draw yet: name the deepest squad
-                squads = {t: len(d.get("squad", [])) for t, d in game_state.get("teams", {}).items()}
-                winner = max(squads, key=squads.get) if squads else "CSK"
-                if action == "draw":
-                    return jsonify({"status": "fail", "msg": "Two teams need a full XI first"}), 400
-                return jsonify({"status": "ok", "winner": winner, "why_won": f"{winner} has the deepest squad.",
-                                "scores": squads})
-            game_state["bracket"] = draw_bracket(table)
-            game_state["knockout_votes"] = {}
-            game_state.pop("knockout_result", None)
-            while action is None and not game_state["bracket"]["champion"]:
-                play_round(game_state["bracket"], table, "analysis")
-        elif action == "round":
-            bracket = game_state.get("bracket")
-            if not bracket or bracket["champion"]:
-                return jsonify({"status": "fail", "msg": "Draw a new knockout first"}), 400
-            if data.get("round") != len(bracket["rounds"]):
-                return jsonify({"status": "fail", "msg": "That round has already been played"}), 409
-            play_round(bracket, table, method)
-        else:
-            return jsonify({"status": "fail", "msg": "Unknown knockout action"}), 400
-        return jsonify({"status": "ok", "bracket": game_state["bracket"],
-                        **game_state.get("knockout_result", {})})
-
-
 @app.before_request
 def bind_room_context():
     if request.path == '/health' or request.path.startswith('/static/'):
@@ -7608,7 +7323,13 @@ def bind_room_context():
             if not room:
                 return jsonify({"status": "fail", "msg": "Room not found"}), 404
             sid = request.headers.get('X-Participant-Id')
-            if request.path in HOST_ONLY_PATHS and sid != room['host_sid']:
+            tok = (request.headers.get('X-Participant-Token') or '').strip()
+            part = room['participants'].get(sid) if sid else None
+            if sid and part:
+                expected_tok = part.get('participant_token')
+                if expected_tok and (request.method != 'GET' or tok) and tok != expected_tok:
+                    return jsonify({"status": "fail", "msg": "Participant authentication failed"}), 403
+            if request.path in HOST_ONLY_PATHS and (not part or sid != room['host_sid']):
                 return jsonify({"status": "fail", "msg": "Only the host can control the auction"}), 403
             if room.get('paused'):
                 if request.path in ('/api/place_bid', '/api/start_player', '/api/user_pass'):
@@ -7785,13 +7506,19 @@ def _room_password_ok(room, supplied):
     return check_password_hash(h, (supplied or '').strip()[:32])
 
 
+def _clean_label(raw, fallback, max_len):
+    """Strip HTML-unsafe and control characters from user-supplied labels."""
+    cleaned = re.sub(r'[<>&"\'`\x00-\x1f]', '', str(raw or '')).strip()
+    return (cleaned or fallback)[:max_len]
+
+
 @socketio.on('create_room')
 def on_create_room(data):
     ensure_timer_thread()
     data = data or {}
 
-    display_name = (data.get('name') or 'Host').strip()[:24]
-    room_name = (data.get('room_name') or f"{display_name}'s Auction").strip()[:36]
+    display_name = _clean_label(data.get('name'), 'Host', 24)
+    room_name = _clean_label(data.get('room_name'), f"{display_name}'s Auction", 36)
     is_public = bool(data.get('is_public', False))
     custom_id = (data.get('room_id') or '').strip().upper()[:12]
     team = data.get('team')
@@ -7935,7 +7662,7 @@ def on_join_room(data):
     ensure_timer_thread()
     data = data or {}
     room_id = (data.get('room_id') or '').strip().upper()
-    display_name = (data.get('name') or 'Player').strip()[:24]
+    display_name = _clean_label(data.get('name'), 'Player', 24)
     team = (data.get('team') or '').strip().upper() or None
     token = (data.get('token') or data.get('participant_token') or '').strip()
 
@@ -8144,13 +7871,14 @@ def on_set_bid_timer(data):
             previous = int(room.get('bid_timer_seconds', 10))
             apply_bid_timer_setting(room, seconds)
             running = bool(room.get('timer_running'))
+            by_name = (room['participants'].get(request.sid) or {}).get('name', 'Host')
             payload = serialize_room_state(room)
     socketio.emit('room_state_update', payload, to=room_id)
     if seconds != previous:
         socketio.emit('bid_timer_changed', {
             "ok": True, "bid_timer_seconds": seconds, "previous": previous,
             "applies": "next_bid" if running else "now",
-            "by": (room['participants'].get(request.sid) or {}).get('name', 'Host'),
+            "by": by_name,
         }, to=room_id)
 
 @socketio.on('kick_player')

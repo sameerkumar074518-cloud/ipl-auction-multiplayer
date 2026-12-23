@@ -52,8 +52,6 @@
     if (!sq.length) return '<div class="tr-empty">No players yet.</div>';
     return sq.map(function (p) {
       var on = !!sel[p.name];
-      var icon = roleKey(p.role) === 'ar' || roleKey(p.role) === 'wk' ? '' : '';
-      var star = (p.retained || p.traded) ? '' : '';
       return '<label class="tr-row' + (on ? ' on' : '') + '"><input type="checkbox" data-k="' + kind + '" data-n="' + esc(p.name) + '"' + (on ? ' checked' : '') + '>' +
         '<span class="nm">' + (p.retained ? '<i class="st">⭐</i>' : '') + esc(p.name) + (p.is_overseas ? ' <i class="os">✈</i>' : '') +
         '<em>' + esc(roleName(p.role)) + '</em>' + (p.traded ? '<b class="tag tg">Traded</b>' : '') + '</span>' +

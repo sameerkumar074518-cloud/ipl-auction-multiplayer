@@ -29,7 +29,7 @@ def audit_rosters(roster_path="previous_rosters.json", csv_path="ipl_auction.csv
     if set(raw.keys()) != set(TEAM_COLORS.keys()):
         errors.append(f"Team mismatch: expected {sorted(TEAM_COLORS)}, got {sorted(raw)}")
 
-    df = pd.read_csv(csv_path).fillna("")
+    df = pd.read_csv(csv_path, keep_default_na=False)
     csv_ids = {int(r["List Sr.No."]) for _, r in df.iterrows()}
     csv_names = {
         (str(r.get("First Name", "")).strip() + " " + str(r.get("Surname", "")).strip()).strip().lower()
