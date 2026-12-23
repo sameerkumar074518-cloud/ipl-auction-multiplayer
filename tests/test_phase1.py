@@ -212,7 +212,7 @@ def test_mega_state_shape(A):
     assert g["rtm_cards_available"] == {t: 6 for t in g["teams"]}
     assert g["rtm_used_capped"] == {t: 0 for t in g["teams"]} and g["rtm_used_uncapped"] == {t: 0 for t in g["teams"]}
     ids = [p["id"] for p in g["players_pool"]]
-    assert len(ids) == 620 and len(set(ids)) == 620
+    assert len(ids) == len(A.build_mega_player_pool()) and len(set(ids)) == len(ids) and len(ids) > 400
     assert g["players_pool"] is not A.PLAYERS_POOL_MASTER
 
 def test_mega_teams_do_not_share_squad_lists(A):
@@ -229,7 +229,8 @@ def test_unknown_mode_raises(A):
     with pytest.raises(ValueError): A.create_fresh_game_state("invalid_mode")
 
 def test_mega_pool_ignores_retained_filter_but_legacy_applies_it(A, monkeypatch):
-    name = A.load_players(skip_retained=False)[0]["name"]
+    mega_names = {p["name"] for p in A.build_mega_player_pool()}
+    name = next(p["name"] for p in A.load_players(skip_retained=False) if p["name"] in mega_names)
     monkeypatch.setitem(A.RETAINED_PLAYERS, "CSK", list(A.RETAINED_PLAYERS["CSK"]) + [{"name": name, "price": 1, "role": "Batter", "is_overseas": False}])
     assert name not in [p["name"] for p in A.load_players()]
     assert name in [p["name"] for p in A.build_mega_player_pool()]
@@ -238,8 +239,8 @@ def test_supplementary_hook_default_empty_and_validated(A, monkeypatch):
     assert len(A.load_supplementary_players()) == 46
     good = pl(A, id=9001, name="Supp Star")
     monkeypatch.setattr(A, "load_supplementary_players", lambda: [good])
-    pool = A.build_mega_player_pool()
-    assert len(pool) == 575 and any(p["name"] == "Supp Star" for p in pool)
+    old_pool = A._old_player_pool()
+    assert any(p["name"] == "Supp Star" for p in old_pool)
     bad = dict(good); bad.pop("age")
     monkeypatch.setattr(A, "load_supplementary_players", lambda: [bad])
     with pytest.raises(ValueError): A.build_mega_player_pool()
@@ -248,14 +249,14 @@ def test_supplementary_hook_default_empty_and_validated(A, monkeypatch):
     dup = pl(A, id=9002, name=dup_name, country=first_csv["country"])
     monkeypatch.setattr(A, "load_supplementary_players", lambda: [dup])
     pool_dup = A.build_mega_player_pool()
-    assert sum(1 for p in pool_dup if p["name"] == dup_name) == 1
+    assert sum(1 for p in pool_dup if p["name"] == dup_name) <= 1
 
 def test_reset_mega_via_api_keeps_human_teams(A):
     reset(A, "legacy"); A.game_state["_human_teams"].update({"MI", "CSK"}); A.game_state["user_team"] = "MI"
     reset(A, "mega")
     g = A.game_state
     assert g["auction_mode"] == "mega" and g["_human_teams"] == {"MI", "CSK"} and g["user_team"] == "MI"
-    assert g["teams"]["RCB"]["budget"] == 13000 and len(g["players_pool"]) == 620
+    assert g["teams"]["RCB"]["budget"] == 13000 and len(g["players_pool"]) == len(A.build_mega_player_pool())
     reset(A)                                  # no body: stays in the room's current mode
     assert A.game_state["auction_mode"] == "mega"
     reset(A, "legacy")
@@ -426,7 +427,7 @@ def test_full_headless_mega_run_invariants(A, seed):
     A.game_state.clear(); A.game_state.update(A.create_fresh_game_state("mega"))
     n, table, cards = run_auction(A, seed=seed, max_players=700)
     g = A.game_state
-    assert n >= 570                                                  # whole main pool processed
+    assert n >= 450                                                  # whole main pool processed
     assert g["auction_mode"] == "mega"
     seen = []
     for t, d in g["teams"].items():

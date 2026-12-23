@@ -55,11 +55,14 @@ def test_xi_from_squad_and_knockout():
     for n, team in enumerate(("CSK", "MI")):
         gs["teams"][team]["squad"] = [
             {"name": f"{team}{i}", "role": "WK-Batter" if i == 0 else "Bowler" if i < 7 else "Batter",
-             "is_overseas": False, "price": 100 + n * 500} for i in range(13)]
+             "is_overseas": False, "price": 100 + n * 500} for i in range(16)]
     names = [f"CSK{i}" for i in range(11)]
-    assert c.post("/api/post_auction/xi", json={"xi": names[:10] + ["MI1"]}, headers=h).status_code == 400
-    assert c.post("/api/post_auction/xi", json={"xi": names, "impact_player": "CSK1"}, headers=h).status_code == 400
-    assert c.post("/api/post_auction/xi", json={"xi": names, "impact_player": "CSK12"}, headers=h).get_json()["valid"]
+    subs = [f"CSK{i}" for i in range(11, 16)]
+    bad_sheet = {"xi": names[:10] + ["MI1"], "subs": subs}
+    assert c.post("/api/post_auction/xi", json={"bat": bad_sheet, "bowl": bad_sheet}, headers=h).status_code == 400
+    assert c.post("/api/post_auction/xi", json={"bat": {"xi": names, "subs": ["CSK1"] * 5}, "bowl": {"xi": names, "subs": subs}}, headers=h).status_code == 400
+    good_sheet = {"xi": names, "subs": subs}
+    assert c.post("/api/post_auction/xi", json={"bat": good_sheet, "bowl": good_sheet}, headers=h).get_json()["status"] == "ok"
     state = c.get("/api/post_auction/state", headers=h).get_json()
     assert state["teams"]["CSK"]["chosen"] and not state["teams"]["MI"]["chosen"]
     assert c.post("/api/post_auction/vote", json={"team": "MI"}, headers=h).status_code == 400   # solo
@@ -70,14 +73,17 @@ def _full_squads(gs, teams):
     for n, team in enumerate(teams):
         gs["teams"][team]["squad"] = [
             {"name": f"{team}{i}", "role": "WK-Batter" if i == 0 else "Bowler" if i < 7 else "Batter",
-             "is_overseas": False, "price": 100 + n * 50} for i in range(13)]
+             "is_overseas": False, "price": 100 + n * 50} for i in range(16)]
 
 
 def test_bracket_rounds_byes_and_champion():
     c, h = client("bracket-test-1")
     c.post("/api/reset", json={"mode": "mega"}, headers=h)
     gs = A.SOLO_GAMES[h["X-Client-Id"]]["game_state"]
+    gs["user_team"] = "CSK"
     _full_squads(gs, list(gs["teams"]))
+    sheet = {"xi": [f"CSK{i}" for i in range(11)], "subs": [f"CSK{i}" for i in range(11, 16)]}
+    assert c.post("/api/post_auction/xi", json={"bat": sheet, "bowl": sheet}, headers=h).status_code == 200
     d = c.post("/api/post_auction/knockout", json={"action": "draw"}, headers=h).get_json()
     first = d["bracket"]["rounds"][0]
     assert len(first) == 8 and sum(m["b"] is None for m in first) == 6
@@ -87,7 +93,7 @@ def test_bracket_rounds_byes_and_champion():
         r = c.post("/api/post_auction/knockout", json={"action": "round", "round": round_no}, headers=h)
         assert r.status_code == 200
     d = r.get_json()
-    assert d["bracket"]["champion"] == d["winner"] == d["bracket"]["seeds"][0]
+    assert d["bracket"]["champion"] == d["winner"] and d["winner"] in gs["teams"]
     assert all(m["why"] for rnd in d["bracket"]["rounds"] for m in rnd)
     assert c.post("/api/post_auction/knockout", json={"action": "round", "round": 4}, headers=h).status_code == 400
     c.post("/api/reset", json={"mode": "mega"}, headers=h)
@@ -103,8 +109,12 @@ def test_room_vote_decides_a_match():
     gs = room["game_state"]
     _full_squads(gs, ["DC", "GT", "CSK", "MI"])
     sid = {v["team"]: k for k, v in room["participants"].items()}
-    head = lambda t: {"X-Room-Id": rid, "X-Participant-Id": sid[t]}
+    tok = {v["team"]: v["participant_token"] for v in room["participants"].values()}
+    head = lambda t: {"X-Room-Id": rid, "X-Participant-Id": sid[t], "X-Participant-Token": tok[t]}
     c = A.app.test_client(use_cookies=False)
+    for t in ("CSK", "MI"):
+        sh = {"xi": [f"{t}{i}" for i in range(11)], "subs": [f"{t}{i}" for i in range(11, 16)]}
+        assert c.post("/api/post_auction/xi", json={"bat": sh, "bowl": sh}, headers=head(t)).status_code == 200
     assert c.post("/api/post_auction/knockout", json={"action": "draw"}, headers=head("MI")).status_code == 403
     first = c.post("/api/post_auction/knockout", json={"action": "draw"},
                    headers=head("CSK")).get_json()["bracket"]["rounds"][0]

@@ -408,7 +408,12 @@ def test_sale_card_event_and_next_player_waits(A):
     c = A.app.test_client()
     t0 = time.monotonic()
     gs["auction_started"] = True
-    c.post("/api/start_player", headers={"X-Room-Id": rid, "X-Participant-Id": A.rooms[rid]["host_sid"]})
+    host_sid = A.rooms[rid]["host_sid"]
+    host_tok = A.rooms[rid]["participants"][host_sid]["participant_token"]
+    # Spoofing without token is rejected
+    assert c.post("/api/start_player", headers={"X-Room-Id": rid, "X-Participant-Id": host_sid}).status_code == 403
+    r = c.post("/api/start_player", headers={"X-Room-Id": rid, "X-Participant-Id": host_sid, "X-Participant-Token": host_tok})
+    assert r.status_code == 200
     assert time.monotonic() - t0 >= 3.0
 
 

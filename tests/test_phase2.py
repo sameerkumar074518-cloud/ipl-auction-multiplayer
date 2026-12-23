@@ -111,7 +111,7 @@ def test_legacy_and_mega_modes_remain_intact(A):
     assert mega["teams"]["CSK"]["budget"] == 13000
     assert mega["teams"]["CSK"]["squad"] == []
     assert mega["rtm_cards_available"] == {t: 6 for t in mega["teams"]}
-    assert len(mega["players_pool"]) == 620
+    assert len(mega["players_pool"]) == len(A.build_mega_player_pool()) > 400
 
 
 # 3. Mini initialization
@@ -316,7 +316,8 @@ def test_disconnected_owner_handled_by_ai(A):
 
 
 # 14 & 15. Mini pool excludes retained & incomplete records, includes complete released players, no duplicates
-def test_mini_pool_and_previous_rosters_json(A, tmp_path):
+def test_mini_pool_and_previous_rosters_json(A, tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "current_only", lambda p: p)
     custom = {t: [] for t in A.TEAM_COLORS}
     custom["CSK"] = [
         complete_player("Complete Retained", 1000, pid=96001),

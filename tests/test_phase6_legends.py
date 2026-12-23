@@ -20,7 +20,11 @@ def test_legends_league_15_franchises_and_rules():
     assert rules["max_squad"] == 20
     assert rules["max_xi_overseas"] == 6
 
-    # 6 overseas in XI allowed in legends mode
+    # 6 overseas in XI allowed in legends mode (_rate_xi)
     xi = [{"name": f"P{i}", "role": "WK-Batter" if i == 0 else ("Bowler" if i >= 6 else "Batter"), "is_overseas": i < 6} for i in range(11)]
-    rx = c.post("/api/post_auction/xi", json={"team": "CSK", "xi": xi}, headers=h).get_json()
+    tok = A._current_game_state.set(gs)
+    try:
+        rx = A._rate_xi(xi)
+    finally:
+        A._current_game_state.reset(tok)
     assert rx["valid"] is True
