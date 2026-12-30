@@ -12,6 +12,7 @@ def skill(p, kind):
     st = p.get("stats") or {}
     matches = float(st.get("ipl_matches") or 0)
     rating = float(st.get("rating") or 0)
+    exp_boost = min(6.0, (matches ** 0.5) * 0.45) + (2.5 if p.get("is_capped") else 0.0)
     rate_boost = min(8.0, max(0.0, (rating - 60.0) * 0.2)) if rating > 0 else 0.0
     if kind == "bat":
         runs = float(st.get("runs") or 0)
@@ -19,10 +20,16 @@ def skill(p, kind):
     else:
         wkts = float(st.get("wickets") or 0)
         stat_boost = min(12.0, (wkts / max(1.0, matches, 10.0)) * 4.5 + (wkts ** 0.5) * 0.45) if wkts > 0 else 0.0
-    return base + price_boost + rate_boost + stat_boost
+    return base + price_boost + exp_boost + rate_boost + stat_boost
+
+
+def _is_spinner(p):
+    bs = str(p.get("bowl_style") or "").lower()
+    return any(k in bs for k in ("spin", "slow", "orthodox", "unorthodox", "googly"))
+
 
 def auto_sheet(squad, first):
-    """Balanced XI (keeper, 5-6 bowling options, max 4 overseas) plus 5 impact options."""
+    """Balanced XI (keeper, pace+spin 5-6 bowling options, max 4 overseas) plus 5 impact options."""
     main = "bat" if first == "bat" else "bowl"
     ranked = sorted(squad, key=lambda p: -skill(p, main))
     xi = []
@@ -31,7 +38,12 @@ def auto_sheet(squad, first):
             if n <= 0 or len(xi) >= 11: return
             if p not in xi and ok(p) and not (p.get("is_overseas") and sum(bool(q.get("is_overseas")) for q in xi) >= 4):
                 xi.append(p); n -= 1
-    take(keeps, 1); take(bowls, 5 if first == "bat" else 6); take(lambda p: not bowls(p), 5); take(lambda p: True, 11)
+    take(keeps, 1)
+    take(lambda p: bowls(p) and _is_spinner(p), 1)
+    take(lambda p: bowls(p) and not _is_spinner(p), 2)
+    take(bowls, 5 if first == "bat" else 6)
+    take(lambda p: not bowls(p), 5)
+    take(lambda p: True, 11)
     other = "bowl" if first == "bat" else "bat"
     subs = sorted((p for p in squad if p not in xi), key=lambda p: -skill(p, other))[:5]
     return {"xi": [p["name"] for p in xi], "subs": [p["name"] for p in subs]}

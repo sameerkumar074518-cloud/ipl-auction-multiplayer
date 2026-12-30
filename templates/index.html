@@ -27,16 +27,20 @@
 <div id="setupScreen">
   <div class="p1-shell">
     <header class="p1-header">
-      <div class="p1-brand">
+      <a href="/" class="p1-brand" style="text-decoration:none;color:inherit;" onclick="if(window.mpState&&window.mpState.active){return true;}showHomeSetupScreen();return false;">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M14 4l6 6-2 2-6-6 2-2zm-3 3l6 6-7 7H4v-6l7-7z" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round"/>
         </svg>
         <span id="p1BrandText">CRIC<span class="p1-brand-accent">AUCTION</span></span>
-      </div>
-      <div class="p1-badges">
+      </a>
+      <nav class="p1-badges" aria-label="Site navigation" style="gap:10px;">
+        <a href="/browse" class="p1-pill" style="text-decoration:none;color:inherit;">Live Rooms</a>
+        <a href="/how-to-play" class="p1-pill" style="text-decoration:none;color:inherit;">How to Play</a>
+        <a href="/ipl-auction-vs-ai" class="p1-pill" style="text-decoration:none;color:inherit;">Vs AI</a>
+        <a href="/legends-league" class="p1-pill" style="text-decoration:none;color:inherit;">Legends</a>
         <span class="p1-pill">IPL 2027 · Updated 16 Dec 2026</span>
         <button type="button" class="p1-theme-btn" onclick="toggleTheme()" aria-label="Toggle light or dark theme" title="Toggle theme">☀️</button>
-      </div>
+      </nav>
     </header>
 
     <section class="p1-hero">
@@ -1100,11 +1104,157 @@ function updateCurrentBidCurrency(lakhs) {
   if (symbol && symbol.nodeType === Node.TEXT_NODE) symbol.textContent = '₹';
 }
 
+const SOLO_SESSION_KEY = 'ipl_solo_active';
+function readSoloSession() {
+  try { return JSON.parse(localStorage.getItem(SOLO_SESSION_KEY) || 'null'); } catch (e) { return null; }
+}
+function saveSoloSession(data) {
+  try { localStorage.setItem(SOLO_SESSION_KEY, JSON.stringify(data)); } catch (e) {}
+}
+function clearSoloSession() {
+  try { localStorage.removeItem(SOLO_SESSION_KEY); } catch (e) {}
+}
+function pushAppRoute(view, queryStr) {
+  try {
+    const target = queryStr ? (location.pathname + '?' + queryStr) : location.pathname;
+    if (location.pathname + location.search !== target) {
+      history.pushState({ view: view }, '', target);
+    }
+  } catch (e) {}
+}
+function showHomeSetupScreen() {
+  isRunning = false;
+  if (typeof auctionInterval !== 'undefined' && auctionInterval) {
+    clearInterval(auctionInterval);
+    auctionInterval = null;
+  }
+  const setupEl = document.getElementById('setupScreen');
+  const auctionEl = document.getElementById('auctionUI');
+  const retEl = document.getElementById('retentionScreen');
+  const rulesEl = document.getElementById('rulesModal');
+  const resModal = document.getElementById('resultsDashboardModal');
+  const xiModal = document.getElementById('xiModal');
+  const koModal = document.getElementById('koModal');
+  if (resModal) resModal.style.display = 'none';
+  if (xiModal) xiModal.style.display = 'none';
+  if (koModal) koModal.style.display = 'none';
+  if (rulesEl) rulesEl.style.display = 'none';
+  if (retEl) retEl.style.display = 'none';
+  if (auctionEl) auctionEl.classList.remove('visible');
+  if (setupEl) setupEl.classList.remove('hidden');
+  const mpBtn = document.getElementById('mp-open-btn');
+  if (mpBtn) mpBtn.style.display = '';
+}
+
+window.addEventListener('popstate', function(ev) {
+  const resModal = document.getElementById('resultsDashboardModal');
+  if (resModal && resModal.style.display === 'flex') {
+    resModal.style.display = 'none';
+    return;
+  }
+  const koModal = document.getElementById('koModal');
+  if (koModal && koModal.style.display === 'flex') {
+    koModal.style.display = 'none';
+    return;
+  }
+  const xiModal = document.getElementById('xiModal');
+  if (xiModal && xiModal.style.display === 'flex') {
+    xiModal.style.display = 'none';
+    return;
+  }
+  const st = (ev && ev.state) || {};
+  if (!st.view || st.view === 'home') {
+    if (window.mpState && window.mpState.active) {
+      if (confirm('Return to the homepage? You can rejoin your room from My Rooms.')) {
+        window.leaveMpRoom();
+      } else {
+        pushAppRoute('room', 'room=' + encodeURIComponent(window.mpState.roomId || ''));
+      }
+      return;
+    }
+    const auctionEl = document.getElementById('auctionUI');
+    if (auctionEl && auctionEl.classList.contains('visible')) {
+      showHomeSetupScreen();
+    }
+  }
+});
+
 // ── INIT ──────────────────────────────────────────────────────────────────
 async function init() {
   console.log('Initializing application...');
   try {
-    // Reset game state on every page load (handles server restart + manual refresh)
+    const urlParams = new URLSearchParams(location.search);
+    const hasRoomParam = urlParams.has('room');
+    const savedMp = (() => {
+      try { return JSON.parse(localStorage.getItem('ipl_auction_mp_session') || 'null'); } catch (e) { return null; }
+    })();
+    const willMpRejoin = !!(savedMp && savedMp.autoRejoin && savedMp.roomId && savedMp.team && savedMp.token);
+    const savedSolo = readSoloSession();
+    const hasSoloParam = urlParams.has('solo');
+
+    let restoredSolo = false;
+    if (!hasRoomParam && !willMpRejoin && (savedSolo || hasSoloParam)) {
+      try {
+        const stRes = await fetch('/api/get_state');
+        if (stRes.ok) {
+          const stData = await stRes.json();
+          const hasActivity = stData && (stData.auction_started || stData.total_sold > 0 || stData.auction_completed || stData.current_player);
+          if (hasActivity) {
+            const initRes = await fetch('/api/init');
+            const initData = await initRes.json();
+            teamsState = stData.teams || initData.teams;
+            teamColors = initData.team_colors;
+            userTeam = (savedSolo && savedSolo.userTeam) || urlParams.get('solo') || 'RCB';
+            if (savedSolo && savedSolo.mode) soloMode = savedSolo.mode;
+            buildSetupGrid();
+            populateSquadSelect();
+
+            document.getElementById('setupScreen').classList.add('hidden');
+            document.getElementById('auctionUI').classList.add('visible');
+            const mpBtn = document.getElementById('mp-open-btn');
+            if (mpBtn) mpBtn.style.display = 'none';
+            const hdrEl = document.getElementById('hdrUserTeam');
+            if (hdrEl) {
+              hdrEl.textContent = userTeam;
+              hdrEl.style.color = teamColors[userTeam]?.primary || '#E8B84B';
+            }
+            if (typeof totalSold !== 'undefined') totalSold = stData.total_sold || 0;
+            const hdrRound = document.getElementById('hdrRound');
+            const hdrRem = document.getElementById('hdrRemaining');
+            const hdrSold = document.getElementById('hdrSold');
+            if (hdrRound) hdrRound.textContent = stData.round_num || 0;
+            if (hdrRem) hdrRem.textContent = stData.players_remaining ?? 0;
+            if (hdrSold) hdrSold.textContent = stData.total_sold || 0;
+            updateTeamsUI(teamsState);
+            updateOverviewTable();
+            if (Array.isArray(stData.sold_history) && typeof updateHistoryUI === 'function') {
+              updateHistoryUI(stData.sold_history);
+            }
+            if (stData.auction_completed) {
+              endAuction();
+            } else if (stData.current_player && typeof renderPlayerCardFromState === 'function') {
+              renderPlayerCardFromState(stData.current_player, {
+                current_bid: stData.current_bid,
+                current_bidder: stData.current_bidder,
+                rtm_eligible_team: stData.rtm_eligible_team,
+                rtm_cards_available: stData.rtm_cards_available
+              });
+              if (typeof startTimer === 'function') startTimer();
+            } else if ((stData.players_remaining || 0) === 0) {
+              endAuction();
+            } else {
+              setTimeout(bringNextPlayer, 400);
+            }
+            restoredSolo = true;
+          }
+        }
+      } catch (e) { console.warn('Solo restore skipped:', e); }
+    }
+
+    if (restoredSolo) return;
+
+    clearSoloSession();
+    // Reset game state when starting fresh on homepage
     await fetch('/api/reset', {method: 'POST'});
     console.log('Game state reset complete');
     
@@ -1127,6 +1277,9 @@ async function init() {
     
     buildSetupGrid();
     populateSquadSelect();
+    if (!hasRoomParam && !willMpRejoin) {
+      try { history.replaceState({ view: 'home' }, '', location.pathname); } catch (e) {}
+    }
     console.log('Initialization complete');
   } catch (error) {
     console.error('Initialization error:', error);
@@ -1389,6 +1542,10 @@ async function proceedToAuction() {
   
   // Move to auction screen
   console.log('Proceeding to auction...');
+  if (!(window.mpState && window.mpState.active)) {
+    saveSoloSession({ userTeam, mode: soloMode, started: true });
+    pushAppRoute('solo', 'solo=' + encodeURIComponent(userTeam));
+  }
   document.getElementById('setupScreen').classList.add('hidden');
   document.getElementById('auctionUI').classList.add('visible');
   document.getElementById('hdrUserTeam').textContent = userTeam;
@@ -2864,6 +3021,23 @@ function finalizeSale(data) {
   }, 3500);
 }
 
+function shareCurrentTeamCard() {
+  const activeTeam = (typeof getActivePurseTeam === 'function' ? getActivePurseTeam() : null) || userTeam || 'CSK';
+  const f = (_latestResultsData && _latestResultsData.franchises && _latestResultsData.franchises[activeTeam]) || null;
+  const td = (teamsState && teamsState[activeTeam]) || {};
+  const squad = (f && f.squad) || td.squad || [];
+  const spent = f ? f.total_spent : squad.reduce((s, p) => s + (p.price || 0), 0);
+  const names = squad.slice(0, 11).map(p => `${p.name} (${formatAuctionMoney(p.price || 0)})`);
+  if (typeof window.shareAuctionResultsCard === 'function') {
+    window.shareAuctionResultsCard({
+      team: activeTeam,
+      rating: `${squad.length} Players`,
+      spend: formatAuctionMoney(spent),
+      xi: names.length ? names : ['No players drafted yet']
+    });
+  }
+}
+
 function endAuction() {
   isRunning = false;
   const playerCardWrap = document.getElementById('playerCardWrap');
@@ -2879,6 +3053,7 @@ function endAuction() {
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
         <button class="btn-bring-player" onclick="openResultsDashboard()">📊 VIEW AUCTION RESULTS</button>
         <button class="btn-bring-player" onclick="openXI()">🏏 PICK XI &amp; KNOCKOUT</button>
+        <button class="btn-bring-player" style="background:rgba(56,189,248,0.16); color:#38BDF8; border:1px solid #38BDF8;" onclick="shareCurrentTeamCard()">📤 SHARE SQUAD CARD</button>
         <button class="btn-bring-player" style="background:rgba(34,197,94,0.14); color:#22C55E; border:1px solid #22C55E;" onclick="downloadTeamPdf(true)">📄 DOWNLOAD MY TEAM PDF</button>
         <button class="btn-bring-player" style="background:rgba(232,184,75,0.16); color:var(--gold); border:1px solid var(--gold);" onclick="openTradeCenter()">🤝 TRADE CENTER</button>
         <button class="btn-bring-player" style="background:#1E293B; color:#E2E8F0; border:1px solid rgba(255,255,255,0.2);" onclick="resetGame()">RESTART AUCTION</button>
@@ -3399,8 +3574,9 @@ async function resetGame() {
   if (window.mpState && window.mpState.active && !window.mpState.isHost) {
     return;
   }
+  clearSoloSession();
   await fetch('/api/reset', {method: 'POST'});
-  location.reload();
+  window.location.href = location.pathname;
 }
 
 function switchMobileTab(tab, btn) {
@@ -4440,8 +4616,48 @@ init();
     catch (e) { window.prompt('Copy this invite link:', url); }
   };
 
-  // Connection badge
+  // Connection badge + global reconnect banner
+  function ensureConnBanner() {
+    let b = document.getElementById('connStatusBanner');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'connStatusBanner';
+      b.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10050;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;display:none;box-shadow:0 8px 24px rgba(0,0,0,0.35);pointer-events:none;transition:opacity 0.25s;';
+      document.body.appendChild(b);
+    }
+    return b;
+  }
+  let _connHideTimer = null;
+  function showConnBanner(state) {
+    const b = ensureConnBanner();
+    clearTimeout(_connHideTimer);
+    if (state === 'ok') {
+      if (b.dataset.wasDown === '1') {
+        b.dataset.wasDown = '0';
+        b.style.background = '#16A34A';
+        b.style.color = '#FFFFFF';
+        b.textContent = '✓ Back online — synced';
+        b.style.display = 'block';
+        _connHideTimer = setTimeout(() => { b.style.display = 'none'; }, 2400);
+      } else {
+        b.style.display = 'none';
+      }
+      return;
+    }
+    b.dataset.wasDown = '1';
+    b.style.display = 'block';
+    if (state === 'lost') {
+      b.style.background = '#DC2626';
+      b.style.color = '#FFFFFF';
+      b.textContent = '🔴 You are offline — waiting for connection…';
+    } else {
+      b.style.background = '#D97706';
+      b.style.color = '#FFFFFF';
+      b.textContent = '🟡 Connection lost — reconnecting…';
+    }
+  }
   function setConn(state) {
+    showConnBanner(state);
     const el = document.getElementById('mp-conn');
     if (!el) return;
     el.className = 'mp-badge conn-' + state;
@@ -4471,7 +4687,8 @@ init();
 
   window.leaveMpRoom = function() {
     saveMpSession({ autoRejoin: false });
-    location.reload();
+    clearSoloSession();
+    window.location.href = location.pathname;
   };
 
   socket.on('room_error', (data) => {
@@ -4514,6 +4731,8 @@ init();
       token: window.mpState.token,
       autoRejoin: true
     });
+    clearSoloSession();
+    pushAppRoute('room', 'room=' + encodeURIComponent(window.mpState.roomId));
     closeMpModal();
     document.getElementById('mp-room-bar').style.display = 'flex';
     updateMpTopOffset();

@@ -1405,13 +1405,21 @@ def retention_summary(gs, team=None):
 
 
 def ai_select_retentions(gs, team):
-    """Select retentions for an AI-owned team: prefer higher contract price first,
-    respecting Mini retention caps (6 total, 5 capped, 2 uncapped Indian, no uncapped overseas),
-    squad (25), overseas (8), purse, and 18-player reserve limits."""
+    """Select retentions for an AI-owned team using cricket value + role balance + slab efficiency,
+    respecting retention caps, squad (25), overseas (8), purse, and 18-player reserve limits."""
     retention = gs.get("retention") or {}
     roster = list(retention.get("rosters", {}).get(team, []))
     base_purse = retention.get("base_purse", MINI_PURSE)
-    candidates = sorted(roster, key=lambda p: p["price"], reverse=True)
+    is_mega_retain = (gs.get("auction_mode") == "mega_retain")
+
+    def _ret_score(p):
+        val = _model_value(p)
+        role = str(p.get("role") or "")
+        role_bonus = 220 if ("WK" in role or "All-Rounder" in role) else (100 if "Bowler" in role else 0)
+        domestic_bonus = 180 if not p.get("is_overseas") else 0
+        return val + role_bonus + domestic_bonus + (p.get("price", 0) * 0.25)
+
+    candidates = sorted(roster, key=_ret_score, reverse=True)
 
     selected = []
     total_cost = 0
@@ -1430,9 +1438,15 @@ def ai_select_retentions(gs, team):
             continue
         if p.get("is_overseas") and os_count >= 8:
             continue
+        # Don't lock > 3 overseas players in retention (keep flexibility for 4-OS Playing XI)
+        if p.get("is_overseas") and os_count >= 3 and len(selected) >= 3:
+            continue
         price = p["price"]
-        if gs.get("auction_mode") == "mega_retain":
+        if is_mega_retain:
             price = MEGA_CAPPED_SLABS[min(capped_count, 4)] if cat == "capped" else MEGA_UNCAPPED_PRICE
+            # Skip overpriced retentions in mega_retain unless top-2 franchise cornerstone
+            if len(selected) >= 2 and _model_value(p) < price * 0.65:
+                continue
         new_cost = total_cost + price
         if new_cost > base_purse:
             continue
@@ -2082,6 +2096,16 @@ def player_fits_xi_need(player, squad_analysis, team_name):
         score *= 0.4  # Nearly complete batting lineup, selective
     elif (is_batter or is_batting_ar) and sa['total_batting_depth'] >= 7:
         score *= 0.6  # Adequate batting depth, focus on quality backups
+
+    # Wicketkeeper saturation - no team needs 3 expensive keepers
+    if 'WK' in role and sa['wk'] >= 2:
+        score *= 0.4
+
+    # Bowling variety bonus - every T20 attack needs both spin & pace
+    if is_spinner and sa['spin_bowlers'] == 0:
+        score += 0.5
+    if is_pacer and sa['pace_bowlers'] == 0:
+        score += 0.5
     
     # All-rounder saturation (bowling ARs separate from batting depth)
     if 'All-Rounder' in role and not is_batting_ar and sa['all_rounders'] >= 4:
@@ -2103,12 +2127,18 @@ def player_fits_xi_need(player, squad_analysis, team_name):
     if sa['rhb'] < 4 and 'RHB' in bat_style:
         score += 0.2
     
-    # 6. Overseas slot efficiency
-    if is_overseas and sa['remaining_os_spots'] == 1:
-        # Last overseas slot - very selective
-        score += 0.5 if role in ['Bowler','All-Rounder'] else 0.2
-    elif is_overseas and sa['remaining_os_spots'] > 1:
-        score += 0.2
+    # 6. Overseas XI discipline & domestic-core efficiency (only 4 overseas can play in XI!)
+    if is_overseas:
+        if sa['overseas'] >= 4:
+            # Already have 4 overseas starters for the XI; extra overseas are bench cover
+            score *= 0.55
+        elif sa['remaining_os_spots'] == 1:
+            score += 0.5 if role in ['Bowler', 'All-Rounder'] else 0.2
+        elif sa['remaining_os_spots'] > 1:
+            score += 0.2
+    elif player.get('is_capped') and role_key and sa['gaps'].get(role_key, {}).get('shortage', 0) > 0:
+        # Capped Indian starter fills an XI slot without burning an overseas spot
+        score += 0.35
     
     # 7. Budget pressure penalty - if critically low, reduce desire
     if sa['budget_pressure'] == 'critical':
@@ -2160,6 +2190,23 @@ def compute_market_value(player):
     
     if 'All-Rounder' in role:
         value = int(value * 1.12)  # Versatility value
+
+    # T20 bowling archetype scarcity (wrist-spinners & left-arm pacers are high-impact match winners)
+    bowl_s = str(player.get('bowl_style') or '').lower()
+    if any(k in bowl_s for k in ('leg spin', 'unorthodox', 'chinaman')):
+        value = int(value * 1.15)
+    elif 'fast' in bowl_s and any(k in bowl_s for k in ('la ', 'left')):
+        value = int(value * 1.12)
+
+    # Prime T20 age curve (22-30 peak vs 35+ veteran discount unless marquee captain/WK)
+    try:
+        age_val = int(float(str(player.get('age') or '').strip() or 0))
+    except (TypeError, ValueError):
+        age_val = 0
+    if 22 <= age_val <= 30 and (is_capped or ipl_matches >= 15):
+        value = int(value * 1.08)
+    elif age_val >= 35 and ipl_matches < 100:
+        value = int(value * 0.85)
     
     # Moderate early-set marquee factor
     if set_no == 1:
@@ -3534,7 +3581,9 @@ def ai_build_ctx(gs, team, player):
     spent_ratio = spent / max(1, spent + purse)
     big_buys = sum(1 for sp in t.get('squad', []) if sp.get('price', 0) >= 1500)
     spend_f = 1.0
-    if spent_ratio > 0.75 and progress < 0.5:
+    if spent_ratio > 0.65 and progress < 0.45 and big_buys >= 2:
+        spend_f *= 0.82                                          # protect purse for mid/late sets
+    elif spent_ratio > 0.75 and progress < 0.5:
         spend_f *= 0.93                                          # burned a lot early - tiny discipline only
     if marquee and big_buys >= 4:
         spend_f *= 0.93                                          # already splurged on several stars
@@ -3678,7 +3727,10 @@ def market_limit(gs, team, player, priority):
     league_per_place = sum(x['budget'] for x in gs['teams'].values()) / max(league_places, 1)
     richness = max(0.7, min(1.8, (t['budget'] / places) / max(league_per_place, 1)))
     value = anchor_price(player) * market_inflation(gs) * _PRIORITY_WEIGHT[priority] * richness
-    value *= random.uniform(0.95, 1.35)                # owners never agree exactly, and lean to buying
+    if priority == 'low':
+        value *= random.uniform(0.85, 1.05)            # disciplined on low-priority depth lots
+    else:
+        value *= random.uniform(0.95, 1.30)            # owners never agree exactly, and lean to buying
     # Never spend the money needed to reach the minimum squad, and never the whole purse on one player.
     need = max(0, low - t['total_players'] - 1)         # places still to fill after this one
     keep = need * max(30, min(60, t['budget'] // (need + 1)))
@@ -3718,8 +3770,10 @@ def ai_team_wants_to_bid(gs, ctx, war, next_bid, opening, remaining, total):
     wanted = ai_dynamic_ceiling(ctx, war) > 0 or t['total_players'] < squad_limits(gs.get('auction_mode'))[0]
     if not wanted:
         return False
-    # Being outbid can stretch an owner a little beyond the market limit.
+    # Being outbid can stretch an owner a little beyond the market limit, but never chase low-priority lots blindly.
     ceiling = ctx['market'] * (1.0 + min(0.12, 0.03 * war['challenged'].get(ctx['team'], 0)))
+    if pr == 'low' and ctx['ceiling_base'] > 0 and next_bid > ctx['ceiling_base'] * 1.15 and t['total_players'] >= squad_limits(gs.get('auction_mode'))[0]:
+        return False
     if next_bid > ceiling:                                       # price exceeded my calculated value
         return False
     if opening:
