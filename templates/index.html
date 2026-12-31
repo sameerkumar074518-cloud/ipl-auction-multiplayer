@@ -16,10 +16,10 @@
 <script src="/static/socket.io.min.js"></script>
 <script>window.io||document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>')</script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/app.css?v=1">
+<link rel="stylesheet" href="/static/app.css?v=2">
 <link rel="stylesheet" href="/static/auction-ui.css?v=6">
 <link rel="stylesheet" href="/static/trades-ui.css?v=7">
-<link rel="stylesheet" href="/static/mobile-game.css?v=2">
+<link rel="stylesheet" href="/static/mobile-game.css?v=3">
 </head>
 <body>
 
@@ -1857,7 +1857,21 @@ function refreshOwnerLabels() {
 function updateTeamsUI(teams) {
   if (!teams) return;  // Guard: skip if teams data is missing
   teamsState = teams;
-  setTeamList(Object.keys(teams).some(t => LEGEND_ONLY_TEAMS.includes(t)));
+  const tKeys = Object.keys(teams);
+  if (tKeys.some(t => LEGEND_ONLY_TEAMS.includes(t))) {
+    setTeamList('legends');
+  } else if (tKeys.some(t => INTL_TEAM_COLORS[t])) {
+    const intlMode = (window.mpState && window.mpState.active && window.mpState.mode) || soloMode || 'intl_odi';
+    if (INTL_MODE_TEAM_LIST[intlMode]) {
+      setTeamList(intlMode);
+    } else {
+      TEAM_LIST.splice(0, TEAM_LIST.length, ...tKeys);
+      Object.assign(teamColors, INTL_TEAM_COLORS);
+      if (!TEAM_LIST.includes(userTeam)) userTeam = TEAM_LIST[0];
+    }
+  } else {
+    setTeamList(false);
+  }
   const activeTeam = getActivePurseTeam();
   syncPurseToggleButtons();
 
@@ -3982,9 +3996,78 @@ function updateOverviewTable() {
 }
 
 // ── PLAYER PHOTO HELPERS ──────────────────────────────────────────────────
+window._wikiPhotoCache = window._wikiPhotoCache || {};
+window._wikiPhotoInflight = window._wikiPhotoInflight || {};
+
+function getPlayerAvatarSVG(playerName, countryOrTeam, role) {
+  const name = String(playerName || 'Player').trim();
+  const initials = name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'PL';
+  const cMap = {
+    'India': ['#1D4ED8', '#F59E0B'], 'Australia': ['#CA8A04', '#15803D'],
+    'England': ['#1E3A8A', '#DC2626'], 'New Zealand': ['#1F2937', '#9CA3AF'],
+    'South Africa': ['#15803D', '#EAB308'], 'Sri Lanka': ['#1E40AF', '#F59E0B'],
+    'West Indies': ['#7F1D1D', '#F59E0B'], 'Bangladesh': ['#166534', '#DC2626'],
+    'Afghanistan': ['#1E40AF', '#EF4444'], 'Zimbabwe': ['#DC2626', '#EAB308'],
+    'Ireland': ['#16A34A', '#1E3A8A'],
+  };
+  const pair = cMap[countryOrTeam] || ['#1E3A8A', '#E8B84B'];
+  const rLower = String(role || '').toLowerCase();
+  const tag = rLower.includes('wk') || rLower.includes('keeper') ? 'WK'
+    : rLower.includes('all') ? 'AR'
+    : rLower.includes('spin') ? 'SPN'
+    : rLower.includes('bowl') ? 'BWL' : 'BAT';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">`
+    + `<defs><linearGradient id="av" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0%" stop-color="${pair[0]}"/><stop offset="100%" stop-color="#0B1324"/>`
+    + `</linearGradient></defs>`
+    + `<circle cx="60" cy="60" r="57" fill="url(#av)" stroke="${pair[1]}" stroke-width="4"/>`
+    + `<circle cx="60" cy="44" r="18" fill="rgba(255,255,255,0.14)"/>`
+    + `<path d="M26 102 C30 78 90 78 94 102" fill="rgba(255,255,255,0.14)"/>`
+    + `<text x="60" y="66" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="36" fill="#ffffff">${initials}</text>`
+    + `<rect x="38" y="84" width="44" height="18" rx="9" fill="${pair[1]}"/>`
+    + `<text x="60" y="96.5" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="10.5" fill="#090D16">${tag}</text>`
+    + `</svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+function fetchWikiPlayerPhoto(player, onDone) {
+  if (!player || !player.name) { if (onDone) onDone(''); return; }
+  const name = player.name;
+  if (Object.prototype.hasOwnProperty.call(window._wikiPhotoCache, name)) {
+    if (onDone) onDone(window._wikiPhotoCache[name]);
+    return;
+  }
+  if (window._wikiPhotoInflight[name]) {
+    window._wikiPhotoInflight[name].push(onDone);
+    return;
+  }
+  window._wikiPhotoInflight[name] = [onDone];
+  let title = name.replace(/\s+/g, '_');
+  const srcUrl = player.stats && player.stats.source_url;
+  if (srcUrl && srcUrl.includes('/wiki/') && !srcUrl.includes('List_of_')) {
+    title = srcUrl.split('/wiki/').pop().split('#')[0];
+  }
+  fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(decodeURIComponent(title)))
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      const thumb = (d && d.thumbnail && d.thumbnail.source) ? d.thumbnail.source : '';
+      window._wikiPhotoCache[name] = thumb;
+      const cbs = window._wikiPhotoInflight[name] || [];
+      delete window._wikiPhotoInflight[name];
+      cbs.forEach(fn => { if (fn) fn(thumb); });
+    })
+    .catch(() => {
+      window._wikiPhotoCache[name] = '';
+      const cbs = window._wikiPhotoInflight[name] || [];
+      delete window._wikiPhotoInflight[name];
+      cbs.forEach(fn => { if (fn) fn(''); });
+    });
+}
+
 function getPlayerPhotoURL(playerName) {
-  // Convert name to IPL website format (lowercase, spaces to dashes)
-  // Matches iplt20.com/players/player-name.png pattern
+  if (window._wikiPhotoCache && window._wikiPhotoCache[playerName]) {
+    return window._wikiPhotoCache[playerName];
+  }
   const formatted = playerName.toLowerCase()
     .trim()
     .replace(/\s+/g, '-')
@@ -5822,9 +5905,9 @@ init();
   };
 })();
 </script>
-<script src="/static/auction-ui.js?v=8"></script>
+<script src="/static/auction-ui.js?v=9"></script>
 <script src="/static/trades-ui.js?v=7"></script>
-<script src="/static/results-ui.js?v=5"></script>
+<script src="/static/results-ui.js?v=6"></script>
 <script src="/static/mobile-game.js?v=1"></script>
 </body>
 </html>

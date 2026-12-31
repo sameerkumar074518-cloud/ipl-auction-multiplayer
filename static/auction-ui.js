@@ -105,6 +105,7 @@
   /* ── static skeleton pieces & visual cues ── */
   var state = { side: 'top', coachOff: null, open: {}, menu: false };
   var photoStatus = {};
+  var wikiResolved = {};  /* playerName -> url or '' */
   var prevBid = { player: null, bidder: null, amount: 0 };
   var flashUntil = {};
   var outbidUntil = 0;
@@ -118,8 +119,20 @@
   window._bwPhotoLoad = function (url) {
     if (photoStatus[url] !== 'ok') { photoStatus[url] = 'ok'; lastSig = ''; render(); }
   };
-  window._bwPhotoErr = function (url) {
-    if (photoStatus[url] !== 'err') { photoStatus[url] = 'err'; lastSig = ''; render(); }
+  window._bwPhotoErr = function (url, name) {
+    if (photoStatus[url] !== 'err') {
+      photoStatus[url] = 'err';
+      if (name && !Object.prototype.hasOwnProperty.call(wikiResolved, name) && typeof fetchWikiPlayerPhoto === 'function') {
+        var curP = (typeof currentPlayer !== 'undefined' && currentPlayer && currentPlayer.name === name) ? currentPlayer : { name: name };
+        fetchWikiPlayerPhoto(curP, function (thumb) {
+          wikiResolved[name] = thumb || '';
+          lastSig = '';
+          render();
+        });
+      }
+      lastSig = '';
+      render();
+    }
   };
 
   /* ── pinned mobile bid bar ── */
@@ -233,7 +246,24 @@
     var tv = (typeof timerValue !== 'undefined') ? timerValue : 0;
     var logSig = (typeof bidLog !== 'undefined' ? bidLog : []).slice(0, 8).map(function (b) { return b.team + b.amount; }).join(',');
     var seat = JSON.stringify((window.mpState && window.mpState.seatInfo) || {});
-    var photoUrl = p ? (p.photo_url || (typeof getPlayerPhotoURL === 'function' ? getPlayerPhotoURL(p.name) : '')) : '';
+    var isIntlCur = !!(p && (p.format === 'odi' || p.format === 'test' || p.format === 't20i'));
+    var photoUrl = '';
+    if (p) {
+      if (p.photo_url) photoUrl = p.photo_url;
+      else if (wikiResolved[p.name]) photoUrl = wikiResolved[p.name];
+      else if (isIntlCur) {
+        if (!Object.prototype.hasOwnProperty.call(wikiResolved, p.name) && typeof fetchWikiPlayerPhoto === 'function') {
+          wikiResolved[p.name] = '';
+          fetchWikiPlayerPhoto(p, function (thumb) {
+            wikiResolved[p.name] = thumb || '';
+            lastSig = '';
+            render();
+          });
+        }
+      } else if (typeof getPlayerPhotoURL === 'function') {
+        photoUrl = getPlayerPhotoURL(p.name);
+      }
+    }
     var pStat = photoUrl ? (photoStatus[photoUrl] || 'loading') : 'none';
     var isTarget = !!(p && typeof isWatched === 'function' && isWatched(p.name));
     var sig = [p && p.name, cur, bid, tv, paused, bidBtn && bidBtn.disabled, passBtn && passBtn.disabled, passBtn && passBtn.textContent,
@@ -341,13 +371,18 @@
       else if (tv <= 3 && tv > 0) call = '🔨 Going once… ' + cr(cur) + ' with ' + esc(teamName(bid));
       else call = '🔨 ' + cr(cur) + ' with ' + esc(teamName(bid)) + '. ' + cr(inc) + ', anyone?';
 
-      var photoHtml = '';
-      var showWm = true;
+      var avatarUrl = (typeof getPlayerAvatarSVG === 'function') ? getPlayerAvatarSVG(p.name, p.country, p.role) : '';
+      var photoHtml = avatarUrl ? '<img class="bw-photo bw-avatar" src="' + avatarUrl + '" alt="' + esc(p.name) + '">' : '';
+      var showWm = !avatarUrl;
       if (photoUrl && pStat !== 'err') {
-        if (pStat === 'ok') showWm = false;
-        photoHtml = '<img class="bw-photo" src="' + esc(photoUrl) + '" alt="' + esc(p.name) + '"' +
-          (pStat === 'ok' ? '' : ' style="display:none"') +
-          ' onload="window._bwPhotoLoad&&window._bwPhotoLoad(this.src)" onerror="window._bwPhotoErr&&window._bwPhotoErr(this.src)">';
+        if (pStat === 'ok') {
+          showWm = false;
+          photoHtml = '<img class="bw-photo" src="' + esc(photoUrl) + '" alt="' + esc(p.name) + '">';
+        } else {
+          photoHtml += '<img class="bw-photo" src="' + esc(photoUrl) + '" alt="' + esc(p.name) + '"' +
+            ' style="display:none"' +
+            ' onload="window._bwPhotoLoad&&window._bwPhotoLoad(this.src)" onerror="window._bwPhotoErr&&window._bwPhotoErr(this.src, \'' + esc(p.name).replace(/'/g, "\\'") + '\')">';
+        }
       }
 
       var isIntlP = (p.format === 'odi' || p.format === 'test' || p.format === 't20i');
