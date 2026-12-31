@@ -144,7 +144,8 @@
   }
 
   function renderTeams(bid) {
-    var list = (typeof TEAM_LIST !== 'undefined') ? TEAM_LIST : Object.keys(teamsState || {});
+    var stateKeys = Object.keys(teamsState || {});
+    var list = stateKeys.length ? stateKeys : ((typeof TEAM_LIST !== 'undefined') ? TEAM_LIST : []);
     var me = myTeam();
     var now = Date.now();
     var html = list.map(function (t) {
@@ -243,6 +244,10 @@
     lastSig = sig;
 
     /* top bar */
+    var curMode = (mp && window.mpState.mode) || (typeof soloMode !== 'undefined' && soloMode) || 'legacy';
+    var brandMap = { intl_odi: 'ODI', intl_test: 'TEST', intl_t20i: 'T20I', legends: 'LEGENDS' };
+    var logoEl = root.querySelector('.bw-logo');
+    if (logoEl) logoEl.innerHTML = esc(brandMap[curMode] || 'IPL') + ' <span>AUCTION</span>';
     var online = 0;
     if (mp) { var seats = window.mpState.seatInfo || {}; Object.keys(seats).forEach(function (t) { if (seats[t].connected) online++; }); }
     $('bwOnline').style.display = mp ? '' : 'none';
@@ -345,6 +350,19 @@
           ' onload="window._bwPhotoLoad&&window._bwPhotoLoad(this.src)" onerror="window._bwPhotoErr&&window._bwPhotoErr(this.src)">';
       }
 
+      var isIntlP = (p.format === 'odi' || p.format === 'test' || p.format === 't20i');
+      var myCountry = teamName(me);
+      var pIsOs = isIntlP ? (!!p.country && !!myCountry && p.country.toLowerCase() !== myCountry.toLowerCase()) : !!p.is_overseas;
+      var st = p.stats || {};
+      var fmtChips = '';
+      if (isIntlP) {
+        if (st.matches) fmtChips += chip(st.matches + ' ' + p.format.toUpperCase() + 's');
+        if (st.runs) fmtChips += chip(st.runs + ' Runs' + (st.bat_avg ? ' @ ' + st.bat_avg : ''));
+        if (st.strike_rate) fmtChips += chip('SR ' + st.strike_rate);
+        if (st.wickets) fmtChips += chip(st.wickets + ' Wkts' + (st.bowl_avg ? ' @ ' + st.bowl_avg : ''));
+        if (st.rating) fmtChips += chip('★ Rating ' + st.rating);
+      }
+
       $('bwStageBody').innerHTML =
         '<div class="bw-stage-top">' +
           '<div class="bw-lot">' + (showWm ? '<div class="bw-wm bw-disp">' + esc(initials) + '</div>' : '') + photoHtml +
@@ -355,10 +373,11 @@
             '<div class="bw-name bw-disp">' + esc(p.name) + '</div>' +
             '<div class="bw-chips">' +
               chip(ROLE_ICON[rk] + ' ' + esc(p.role)) +
-              chip((p.is_overseas ? '✈ ' : '') + esc(ccode)) +
-              chip(p.is_capped ? 'Capped' : 'Uncapped') +
+              chip((pIsOs ? '✈ ' : '') + esc(ccode)) +
+              (isIntlP ? '' : chip(p.is_capped ? 'Capped' : 'Uncapped')) +
               chip('Base ' + cr(p.base_price)) +
               (p.age ? chip('Age ' + esc(p.age)) : '') +
+              fmtChips +
             '</div>' +
             '<div class="bw-tiles">' + tiles + '</div>' +
             (coach ? '<div class="bw-coach"><div class="t">⚡ COACH</div>' + coach + '<button class="x" data-act="coach-x" aria-label="Dismiss">✕</button></div>' : '') +
@@ -473,7 +492,7 @@
     else if (a === 'tab-teams') openTeams('overview');
     else if (a === 'tab-sets') { if (typeof showSetsView === 'function') showSetsView(); }
     else if (a === 'tab-trades') { if (typeof openTradeCenter === 'function') openTradeCenter(); }
-    else if (a === 'rules') { var rm = $('rulesModal'); if (rm) rm.style.display = 'flex'; }
+    else if (a === 'rules') { if (typeof openRulesModal === 'function') openRulesModal(); else { var rm = $('rulesModal'); if (rm) rm.style.display = 'flex'; } }
     else if (a === 'menu') state.menu = !state.menu;
     else if (a === 'm-sound') { if (typeof toggleAuctionSound === 'function') toggleAuctionSound(); state.menu = false; }
     else if (a === 'm-theme') { if (typeof toggleTheme === 'function') toggleTheme(); state.menu = false; }

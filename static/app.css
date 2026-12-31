@@ -1525,6 +1525,35 @@
     #auctionUI.visible .left-panel .team-card { min-width: 132px !important; padding: 8px 10px !important; }
   }
 
+  /* ── PREMIUM BROADCAST POLISH (LAPTOP & MOBILE) ── */
+  body:not(.in-auction) #reactBar,
+  #auctionUI:not(.visible) ~ #reactBar { display: none !important; }
+  #rulesModal .retained-modal-content { overflow-x: hidden !important; }
+  .p1-shell {
+    background: radial-gradient(900px 420px at 50% -60px, rgba(245,158,11,0.10), transparent 70%);
+  }
+  .p1-card {
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.12);
+    backdrop-filter: blur(8px);
+  }
+  .p1-tab.active {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+    color: #090d16 !important;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.28);
+  }
+  .p1-mode-card.selected, .p1-vis-btn.selected {
+    border-color: #f59e0b !important;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45), 0 8px 20px rgba(245, 158, 11, 0.12);
+  }
+  #roomLobbyScreen .p1-vis-btn {
+    border-radius: 12px;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  #roomLobbyScreen .p1-vis-btn:not(:disabled):hover {
+    transform: translateY(-2px);
+    border-color: #f59e0b;
+  }
+
 /* ── MP & OVERRIDES ── */
 
 /* Creator Footer */
@@ -2402,4 +2431,33 @@
     #saleBanner .sb-price { font-size: 28px !important; }
     #auctionUI.visible .main-layout { padding: 8px 10px 76px !important; gap: 10px !important; }
     #auctionUI.visible .left-panel .team-card { min-width: 132px !important; padding: 8px 10px !important; }
+  }
+
+  /* ── PREMIUM BROADCAST POLISH (LAPTOP & MOBILE) ── */
+  body:not(.in-auction) #reactBar,
+  #auctionUI:not(.visible) ~ #reactBar { display: none !important; }
+  #rulesModal .retained-modal-content { overflow-x: hidden !important; }
+  .p1-shell {
+    background: radial-gradient(900px 420px at 50% -60px, rgba(245,158,11,0.10), transparent 70%);
+  }
+  .p1-card {
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.12);
+    backdrop-filter: blur(8px);
+  }
+  .p1-tab.active {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+    color: #090d16 !important;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.28);
+  }
+  .p1-mode-card.selected, .p1-vis-btn.selected {
+    border-color: #f59e0b !important;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45), 0 8px 20px rgba(245, 158, 11, 0.12);
+  }
+  #roomLobbyScreen .p1-vis-btn {
+    border-radius: 12px;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  #roomLobbyScreen .p1-vis-btn:not(:disabled):hover {
+    transform: translateY(-2px);
+    border-color: #f59e0b;
   }

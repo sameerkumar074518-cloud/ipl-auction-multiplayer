@@ -29,6 +29,43 @@ def _f(val):
         return None
 
 
+def _normalize_role(r, fmt):
+    """Ensure specialist batters/bowlers aren't misclassified as All-Rounders."""
+    role = (r.get("role") or "Batter").strip()
+    mat = max(1.0, _f(r.get("matches")) or 1.0)
+    runs = _f(r.get("runs")) or 0.0
+    bavg = _f(r.get("bat_avg")) or 0.0
+    wkts = _f(r.get("wickets")) or 0.0
+    stump = _f(r.get("stumpings")) or 0.0
+    bowl_s = str(r.get("bowl_style") or "").lower()
+    is_spin = any(k in bowl_s for k in ("spin", "slow", "orthodox", "unorthodox", "leg break", "off break", "googly", "chinaman"))
+
+    if role == "WK-Batter":
+        # Only keep WK-Batter if they actually kept or have stumpings; otherwise Batter
+        return "WK-Batter"
+    if stump > 0:
+        return "WK-Batter"
+
+    # Specialist bowler check (e.g. Warne, Murali, Steyn, Rabada, Starc, Cummins, Broad)
+    wkt_rate = wkts / mat
+    if fmt == "test" and wkt_rate >= 1.5 and bavg < 28.0:
+        return "Spinner" if is_spin else "Pace Bowler"
+    if fmt == "odi" and wkt_rate >= 0.85 and bavg < 24.0:
+        return "Spinner" if is_spin else "Pace Bowler"
+    if fmt == "t20i" and wkt_rate >= 0.65 and bavg < 21.0:
+        return "Spinner" if is_spin else "Pace Bowler"
+
+    # Specialist batter check (e.g. Tendulkar, Viv Richards, Joe Root, Michael Clarke)
+    if fmt == "test" and runs >= 3000 and wkts < mat * 0.45:
+        return "Batter"
+    if fmt == "odi" and runs >= 3000 and wkts < mat * 0.40:
+        return "Batter"
+    if fmt == "t20i" and runs >= 1200 and wkts < mat * 0.35:
+        return "Batter"
+
+    return role
+
+
 def _pct_ranks(values, higher_is_better=True):
     """Map list of (idx, val_or_None) -> {idx: 0..100 percentile}."""
     valid = [(i, v) for i, v in values if v is not None]
@@ -46,13 +83,12 @@ def _pct_ranks(values, higher_is_better=True):
 
 
 def _weighted_avg(parts):
-    """parts = [(weight, value_or_None), ...] -> 0..100."""
     num, den = 0.0, 0.0
     for w, v in parts:
-        if v is not None:
+        if v is not None and w > 0:
             num += w * v
             den += w
-    return (num / den) if den > 0 else 50.0
+    return (num / den) if den > 0 else 40.0
 
 
 def base_price_from_rating(rating):
@@ -73,19 +109,35 @@ def score_and_set_format(csv_path, fmt):
     if not rows:
         return rows
 
+    for r in rows:
+        r["role"] = _normalize_role(r, fmt)
+
     n = len(rows)
-    r_runs = _pct_ranks([(i, _f(r.get("runs"))) for i, r in enumerate(rows)], True)
-    r_bavg = _pct_ranks([(i, _f(r.get("bat_avg"))) for i, r in enumerate(rows)], True)
-    r_sr = _pct_ranks([(i, _f(r.get("strike_rate"))) for i, r in enumerate(rows)], True)
-    r_100 = _pct_ranks([(i, _f(r.get("hundreds"))) for i, r in enumerate(rows)], True)
-    r_wkts = _pct_ranks([(i, _f(r.get("wickets"))) for i, r in enumerate(rows)], True)
-    r_boavg = _pct_ranks([(i, _f(r.get("bowl_avg"))) for i, r in enumerate(rows)], False)
-    r_econ = _pct_ranks([(i, _f(r.get("economy"))) for i, r in enumerate(rows)], False)
-    r_bosr = _pct_ranks([(i, _f(r.get("bowl_strike_rate"))) for i, r in enumerate(rows)], False)
+    # Compute batting percentiles among batters/WKs/all-rounders, and bowling percentiles among bowlers/all-rounders
+    bat_idx = {i for i, r in enumerate(rows) if r["role"] in ("Batter", "WK-Batter", "All-Rounder")}
+    bowl_idx = {i for i, r in enumerate(rows) if r["role"] in ("Pace Bowler", "Spinner", "All-Rounder")}
+
+    r_mat = _pct_ranks([(i, _f(r.get("matches"))) for i, r in enumerate(rows)], True)
+    r_runs = _pct_ranks([(i, _f(r.get("runs")) if i in bat_idx else None) for i, r in enumerate(rows)], True)
+    r_bavg = _pct_ranks([(i, _f(r.get("bat_avg")) if i in bat_idx else None) for i, r in enumerate(rows)], True)
+    r_sr = _pct_ranks([(i, _f(r.get("strike_rate")) if i in bat_idx else None) for i, r in enumerate(rows)], True)
+    r_100 = _pct_ranks([(i, _f(r.get("hundreds")) if i in bat_idx else None) for i, r in enumerate(rows)], True)
+
+    r_wkts = _pct_ranks([(i, _f(r.get("wickets")) if (i in bowl_idx and (_f(r.get("wickets")) or 0) > 0) else None) for i, r in enumerate(rows)], True)
+    r_boavg = _pct_ranks([(i, _f(r.get("bowl_avg")) if (i in bowl_idx and (_f(r.get("wickets")) or 0) > 0) else None) for i, r in enumerate(rows)], False)
+    r_econ = _pct_ranks([(i, _f(r.get("economy")) if (i in bowl_idx and (_f(r.get("wickets")) or 0) > 0) else None) for i, r in enumerate(rows)], False)
+    r_bosr = _pct_ranks([(i, _f(r.get("bowl_strike_rate")) if (i in bowl_idx and (_f(r.get("wickets")) or 0) > 0) else None) for i, r in enumerate(rows)], False)
     r_dism = _pct_ranks([
-        (i, (_f(r.get("catches")) or 0.0) + (_f(r.get("stumpings")) or 0.0))
+        (i, ((_f(r.get("catches")) or 0.0) + (_f(r.get("stumpings")) or 0.0)) if r["role"] == "WK-Batter" else None)
         for i, r in enumerate(rows)
     ], True)
+
+    # Major nation factor so associate-only high-volume players don't eclipse world-cup/Test icons
+    top_nations = {
+        "odi": {"India", "Australia", "England", "South Africa", "New Zealand", "Sri Lanka", "West Indies", "Bangladesh", "Afghanistan"},
+        "test": {"India", "Australia", "England", "South Africa", "New Zealand", "Sri Lanka", "West Indies"},
+        "t20i": {"India", "Australia", "England", "South Africa", "New Zealand", "Sri Lanka", "West Indies", "Afghanistan"},
+    }[fmt]
 
     raw_scores = []
     for i, r in enumerate(rows):
@@ -116,13 +168,19 @@ def score_and_set_format(csv_path, fmt):
             ])
 
         if role == "WK-Batter":
-            sc = 0.80 * bat_score + 0.20 * r_dism[i]
+            sc = 0.82 * bat_score + 0.18 * r_dism[i]
         elif role == "All-Rounder":
-            sc = min(100.0, max(bat_score, bowl_score) + 0.25 * min(bat_score, bowl_score))
+            # Only reward true dual-threat (both disciplines strong), capped so they don't crowd out legends
+            sc = 0.62 * max(bat_score, bowl_score) + 0.38 * min(bat_score, bowl_score)
         elif role in ("Pace Bowler", "Spinner"):
             sc = bowl_score
         else:
             sc = bat_score
+
+        # Blend 12% career longevity (matches) + slight major-nation calibration
+        sc = 0.88 * sc + 0.12 * r_mat[i]
+        if r.get("country") not in top_nations:
+            sc *= 0.88
         raw_scores.append((i, sc))
 
     lo = min(s for _, s in raw_scores)
@@ -160,7 +218,6 @@ def score_and_set_format(csv_path, fmt):
                 rows[idx]["set_no"] = str(set_counter)
             set_counter += 1
 
-    # Write updated CSV preserving columns + rating, base_price, set, set_no
     fieldnames = list(rows[0].keys())
     for col in ("rating", "base_price", "set", "set_no"):
         if col not in fieldnames:
@@ -176,5 +233,5 @@ if __name__ == "__main__":
     for fmt, path in FORMATS.items():
         if os.path.exists(path):
             rows = score_and_set_format(path, fmt)
-            top5 = sorted(rows, key=lambda r: -int(r["rating"]))[:5]
-            print(f"{fmt.upper()}: {len(rows)} players | Top 5:", [(r["name"], r["country"], r["role"], r["rating"], r["set"]) for r in top5])
+            top10 = sorted(rows, key=lambda r: -int(r["rating"]))[:10]
+            print(f"{fmt.upper()}: {len(rows)} players | Top 10:", [(r["name"], r["role"], r["rating"], r["set"]) for r in top10])

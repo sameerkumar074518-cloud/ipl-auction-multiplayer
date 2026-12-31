@@ -607,50 +607,46 @@ function marqueeSetting() {
 <div class="retained-modal" id="rulesModal">
   <div class="retained-modal-content" style="max-width: 700px; max-height: 80vh; overflow-y: auto;">
     <button class="retained-modal-close" onclick="closeRulesModal()">&times;</button>
-    <div class="retained-modal-title" style="background: linear-gradient(135deg, #E8B84B 0%, #FFD700 100%); color: #000; padding: 20px; margin: -20px -20px 20px; border-radius: 16px 16px 0 0;">
+    <div class="retained-modal-title" id="rulesModalTitle" style="background: linear-gradient(135deg, #E8B84B 0%, #FFD700 100%); color: #000; padding: 20px; margin: -20px -20px 20px; border-radius: 16px 16px 0 0;">
       📋 AUCTION RULES
     </div>
     <div style="padding: 20px; color: var(--text-primary);">
-      <div style="margin-bottom: 20px; text-align: center;">
-        <img src="https://upload.wikimedia.org/wikipedia/en/8/84/Indian_Premier_League_Official_Logo.svg" alt="IPL" style="height: 50px; margin-bottom: 10px; opacity: 0.8;">
-        <div style="font-size: 14px; color: var(--text-secondary);">Auction Simulator - Mega & Mini</div>
+      <div style="margin-bottom: 18px; text-align: center;">
+        <img id="rulesIplLogo" src="https://upload.wikimedia.org/wikipedia/en/8/84/Indian_Premier_League_Official_Logo.svg" alt="IPL" style="height: 46px; margin-bottom: 8px; opacity: 0.9;">
+        <div id="rulesModeSub" style="font-size: 14px; font-weight: 700; color: var(--gold);">Auction Simulator</div>
       </div>
 
-      <div style="display: flex; flex-direction: column; gap: 20px;">
+      <div style="display: flex; flex-direction: column; gap: 14px;">
         <!-- Rule 1 -->
-        <div style="background: rgba(232,184,75,0.1); border-left: 4px solid #E8B84B; padding: 15px; border-radius: 8px;">
-          <div style="font-weight: 700; color: #E8B84B; margin-bottom: 8px;">💰 Team Budgets</div>
-          <div style="font-size: 14px; line-height: 1.6;">Each team has a fixed auction budget left after retention among the total budget of 130 crores. Bids must be placed within available funds. Budget decreases with each purchase. No team can exceed its total budget limit.</div>
+        <div style="background: rgba(232,184,75,0.1); border-left: 4px solid #E8B84B; padding: 13px 15px; border-radius: 8px;">
+          <div style="font-weight: 700; color: #E8B84B; margin-bottom: 6px;">💰 Team Budgets</div>
+          <div id="rulesBudgetText" style="font-size: 13.5px; line-height: 1.55;">Each team starts with ₹130 Cr (₹120 Cr in International modes). Bids must stay within available funds.</div>
         </div>
 
         <!-- Rule 2 -->
-        <div style="background: rgba(52,211,153,0.1); border-left: 4px solid #22C55E; padding: 15px; border-radius: 8px;">
-          <div style="font-weight: 700; color: #22C55E; margin-bottom: 8px;">📈 Bid Increments</div>
-          <div style="font-size: 14px; line-height: 1.6;">
-            <strong>Below ₹1 Cr:</strong> +₹5 L<br>
-            <strong>₹1 Cr to ₹2 Cr:</strong> +₹10 L<br>
-            <strong>₹2 Cr to ₹5 Cr:</strong> +₹20 L<br>
-            <strong>₹5 Cr and above:</strong> +₹25 L<br>
-            Standard increments ensure realistic pricing.
+        <div style="background: rgba(52,211,153,0.1); border-left: 4px solid #22C55E; padding: 13px 15px; border-radius: 8px;">
+          <div style="font-weight: 700; color: #22C55E; margin-bottom: 6px;">📈 Bid Increments</div>
+          <div style="font-size: 13.5px; line-height: 1.55;">
+            Below ₹1 Cr: <strong>+₹5 L</strong> · ₹1–2 Cr: <strong>+₹10 L</strong> · ₹2–5 Cr: <strong>+₹20 L</strong> · ₹5 Cr+: <strong>+₹25 L</strong>.
           </div>
         </div>
 
         <!-- Rule 3 -->
-        <div style="background: rgba(59,130,246,0.1); border-left: 4px solid #3B82F6; padding: 15px; border-radius: 8px;">
-          <div style="font-weight: 700; color: #3B82F6; margin-bottom: 8px;">🎯 Right To Match (RTM)</div>
-          <div style="font-size: 14px; line-height: 1.6;">Teams can use RTM cards to retain players from their previous squad. RTM can be exercised after the highest bid is placed. If RTM is used, the retaining team matches the highest bid or passes.</div>
+        <div id="rulesRtmCard" style="background: rgba(59,130,246,0.1); border-left: 4px solid #3B82F6; padding: 13px 15px; border-radius: 8px;">
+          <div style="font-weight: 700; color: #3B82F6; margin-bottom: 6px;">🎯 Right To Match (RTM)</div>
+          <div style="font-size: 13.5px; line-height: 1.55;">Teams with RTM cards can match the winning bid on their former players after bidding closes.</div>
         </div>
 
         <!-- Rule 4 -->
-        <div style="background: rgba(168,85,247,0.1); border-left: 4px solid #A855F7; padding: 15px; border-radius: 8px;">
-          <div style="font-weight: 700; color: #A855F7; margin-bottom: 8px;">👥 Squad Size & Overseas Limit</div>
-          <div style="font-size: 14px; line-height: 1.6;">Minimum of 18 and Maximum 25 players per team is needed to complete the squad. Maximum 8 and Minimum 6 overseas players per team are needed. In each squad, at least 2 wicket keepers, 5 bowlers and 5 batsmen are required. Legends League: 15 to 20 players, up to 10 overseas.</div>
+        <div style="background: rgba(168,85,247,0.1); border-left: 4px solid #A855F7; padding: 13px 15px; border-radius: 8px;">
+          <div style="font-weight: 700; color: #A855F7; margin-bottom: 6px;">👥 Squad Size & Overseas Limit</div>
+          <div id="rulesSquadText" style="font-size: 13.5px; line-height: 1.55;">18 to 25 players per squad, max 8 overseas (max 4 in Playing XI).</div>
         </div>
 
         <!-- Rule 5 -->
-        <div style="background: rgba(239,68,68,0.1); border-left: 4px solid #EF4444; padding: 15px; border-radius: 8px;">
-          <div style="font-weight: 700; color: #EF4444; margin-bottom: 8px;">❌ Unsold Players</div>
-          <div style="font-size: 14px; line-height: 1.6;">Players that receive no bids come back in Accelerated Round 1 after all sets are done, and once more in Accelerated Round 2. If still unsold after that, they remain unsold for the season</div>
+        <div style="background: rgba(239,68,68,0.1); border-left: 4px solid #EF4444; padding: 13px 15px; border-radius: 8px;">
+          <div style="font-weight: 700; color: #EF4444; margin-bottom: 6px;">❌ Unsold Players</div>
+          <div style="font-size: 13.5px; line-height: 1.55;">Unsold players return in Accelerated Rounds 1 &amp; 2 after the main sets finish.</div>
         </div>
 
         <!-- Rule 6 -->
@@ -1280,6 +1276,7 @@ function showHomeSetupScreen() {
   if (retEl) retEl.style.display = 'none';
   if (lobbyEl) lobbyEl.style.display = 'none';
   if (auctionEl) auctionEl.classList.remove('visible');
+  document.body.classList.remove('in-auction');
   if (setupEl) setupEl.classList.remove('hidden');
   const mpBtn = document.getElementById('mp-open-btn');
   if (mpBtn) mpBtn.style.display = '';
@@ -1349,13 +1346,20 @@ async function init() {
             const initData = await initRes.json();
             teamsState = stData.teams || initData.teams;
             teamColors = initData.team_colors;
-            userTeam = (savedSolo && savedSolo.userTeam) || urlParams.get('solo') || 'RCB';
-            if (savedSolo && savedSolo.mode) soloMode = savedSolo.mode;
+            if (stData.auction_mode) {
+              soloMode = stData.auction_mode;
+            } else if (savedSolo && savedSolo.mode) {
+              soloMode = savedSolo.mode;
+            }
+            setTeamList(soloMode);
+            userTeam = (savedSolo && savedSolo.userTeam) || urlParams.get('solo') || TEAM_LIST[0];
+            if (!teamsState[userTeam] && TEAM_LIST.length) userTeam = TEAM_LIST[0];
             buildSetupGrid();
             populateSquadSelect();
 
             document.getElementById('setupScreen').classList.add('hidden');
             document.getElementById('auctionUI').classList.add('visible');
+            document.body.classList.add('in-auction');
             const mpBtn = document.getElementById('mp-open-btn');
             if (mpBtn) mpBtn.style.display = 'none';
             const hdrEl = document.getElementById('hdrUserTeam');
@@ -1551,8 +1555,8 @@ async function launchAuctionSetup() {
       throw new Error('Failed to set team');
     }
 
-    // Show rules modal before auction
-    document.getElementById('rulesModal').style.display = 'flex';
+    // Show format-aware rules modal before auction
+    openRulesModal();
   } catch (error) {
     console.error('Error starting auction:', error);
     alert('Error starting auction. Please try again.');
@@ -1693,6 +1697,7 @@ async function proceedToAuction() {
   }
   document.getElementById('setupScreen').classList.add('hidden');
   document.getElementById('auctionUI').classList.add('visible');
+  document.body.classList.add('in-auction');
   document.getElementById('hdrUserTeam').textContent = userTeam;
   document.getElementById('hdrUserTeam').style.color = teamColors[userTeam]?.primary || '#E8B84B';
   
@@ -2291,6 +2296,44 @@ function getIncrement(price) {
 }
 
 // ── THEME (light = ivory & navy, dark = midnight & gold) ──
+function updateRulesModalForMode(mode) {
+  const m = mode || (window.mpState && window.mpState.active && window.mpState.mode) || soloMode || 'legacy';
+  const titleEl = document.getElementById('rulesModalTitle');
+  const subEl = document.getElementById('rulesModeSub');
+  const logoEl = document.getElementById('rulesIplLogo');
+  const budgetEl = document.getElementById('rulesBudgetText');
+  const rtmEl = document.getElementById('rulesRtmCard');
+  const squadEl = document.getElementById('rulesSquadText');
+  const isIntl = m.startsWith('intl_');
+  const fmtNames = { intl_odi: 'ODI INTERNATIONAL', intl_test: 'TEST INTERNATIONAL', intl_t20i: 'T20 INTERNATIONAL', legends: 'LEGENDS LEAGUE' };
+  if (titleEl) titleEl.textContent = '📋 ' + (fmtNames[m] || 'IPL') + ' AUCTION RULES';
+  if (logoEl) logoEl.style.display = isIntl ? 'none' : '';
+  if (subEl) {
+    subEl.textContent = isIntl
+      ? (fmtNames[m] + ' · 10 National Teams · 250 Players')
+      : (m === 'legends' ? 'IPL Legends League · 15 Franchises' : 'IPL Auction Simulator');
+  }
+  if (budgetEl) {
+    budgetEl.textContent = isIntl
+      ? 'Each national team starts with a ₹120 Cr purse (no retention, no RTM). Bids must stay within available funds.'
+      : 'Each franchise starts with up to ₹130 Cr (less retention spend). Bids must stay within available funds.';
+  }
+  if (rtmEl) rtmEl.style.display = (isIntl || m === 'legends' || m === 'mini_2027') ? 'none' : '';
+  if (squadEl) {
+    if (isIntl) {
+      squadEl.textContent = '18 to 25 players per squad. Overseas = player from a different country (max 8 in squad, max 4 in Playing XI).';
+    } else if (m === 'legends') {
+      squadEl.textContent = '15 to 20 players per squad, max 10 overseas (max 6 in Playing XI).';
+    } else {
+      squadEl.textContent = '18 to 25 players per squad, max 8 overseas (max 4 in Playing XI). Minimum 2 WKs, 5 batters, 5 bowlers recommended.';
+    }
+  }
+}
+function openRulesModal(mode) {
+  updateRulesModalForMode(mode);
+  const rm = document.getElementById('rulesModal');
+  if (rm) rm.style.display = 'flex';
+}
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   try { localStorage.setItem('ipl_theme', t); } catch (e) {}
@@ -2298,6 +2341,7 @@ function applyTheme(t) {
   const m = document.getElementById('metaThemeColor'); if (m) m.setAttribute('content', dark ? '#0B1328' : '#F3EFE6');
   const ic = dark ? '☀️' : '🌙';
   ['themeToggleIcon'].forEach(id => { const e = document.getElementById(id); if (e) e.textContent = ic; });
+  document.querySelectorAll('.p1-theme-btn').forEach(btn => { btn.textContent = ic; });
   const tx = document.getElementById('themeToggleText'); if (tx) tx.textContent = dark ? ' LIGHT' : ' DARK';
   const fl = document.getElementById('themeToggleFloat'); if (fl) fl.textContent = ic;
 }
@@ -5429,6 +5473,7 @@ init();
       if (rulesEl) rulesEl.style.display = 'none';
       if (setupEl && !setupEl.classList.contains('hidden')) setupEl.classList.add('hidden');
       if (auctionEl && !auctionEl.classList.contains('visible')) auctionEl.classList.add('visible');
+      document.body.classList.add('in-auction');
 
       const hdrEl = document.getElementById('hdrUserTeam');
       if (hdrEl && window.mpState.team) {
