@@ -74,3 +74,39 @@ def test_intl_room_lobby_select_team_and_sim_disabled():
     c.post("/api/reset", json={"mode": "intl_odi"}, headers=h)
     assert c.get("/api/league_sim", headers=h).status_code == 400
     assert c.post("/api/post_auction/knockout", json={}, headers=h).status_code == 400
+
+
+def test_marquee_cap_and_rtm_limit_all_formats():
+    # 1. Host RTM limit 0..5 in ODI and Mega
+    host = A.socketio.test_client(A.app)
+    for lim in (0, 2, 5):
+        host.emit("create_room", {"name": "H", "team": "IND", "mode": "intl_odi", "rtm_limit": lim, "marquee": {"cap_cr": 75}})
+        joined = [e["args"][0] for e in host.get_received() if e["name"] == "room_joined"][-1]
+        gs = A.rooms[joined["room_id"]]["game_state"]
+        assert gs["rtm_max_cards"] == lim
+        assert all(v == lim for v in gs["rtm_cards_available"].values())
+        assert gs["marquee_rules"]["enabled"] is True
+        assert gs["marquee_rules"]["cap"] == 7500
+
+    # 2. Marquee ₹75 Cr cap blocks bids once exceeded in ODI and IPL Mega
+    for mode, team in (("intl_odi", "IND"), ("mega", "CSK")):
+        gs = A.create_fresh_game_state(mode)
+        gs["marquee_rules"] = A.parse_marquee({"cap_cr": 75})
+        p1 = {"name": "Star 1", "set": "M1", "set_no": 1, "is_overseas": False, "base_price": 200, "country": "India"}
+        gs["current_player"] = p1
+        assert A.validate_bid_rules(gs, team, p1, 6000) is None
+        gs["auction_log_cards"].append({"team": team, "price": 6000, "status": "sold", "player": p1})
+        p2 = {"name": "Star 2", "set": "M1", "set_no": 1, "is_overseas": False, "base_price": 200, "country": "India"}
+        gs["current_player"] = p2
+        assert A.validate_bid_rules(gs, team, p2, 1500) is None  # 60 + 15 = 75 Cr OK
+        err = A.validate_bid_rules(gs, team, p2, 1600)          # 60 + 16 = 76 Cr blocked
+        assert err is not None and "75" in err
+
+    # 3. National player in ODI has last_team set to country code for RTM
+    gs_odi = A.create_fresh_game_state("intl_odi")
+    gs_odi["rtm_cards_available"]["IND"] = 3
+    ind_p = next(p for p in gs_odi["players_pool"] if p["country"] == "India")
+    assert ind_p["stats"]["last_team"] == "IND"
+    gs_odi["current_bid"] = 500
+    assert A.rtm_allowed(gs_odi, "IND", ind_p) is True
+

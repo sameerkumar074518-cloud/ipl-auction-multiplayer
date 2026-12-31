@@ -401,17 +401,23 @@ def build_intl_player_pool(mode):
         except ValueError:
             return None
     by_set = {}
+    country_to_code = {v[0].lower(): k for k, v in INTL_TEAMS.items()}
+    mode_teams = set(INTL_MODE_TEAMS.get(mode, ()))
     with open(csv_path, encoding="utf-8", newline="") as f:
         for i, r in enumerate(csv.DictReader(f)):
             sno = _num(r.get("set_no")) or 99
             mat = _num(r.get("matches")) or 0
+            c_name = r["country"].strip()
+            own_code = country_to_code.get(c_name.lower(), "")
+            if own_code not in mode_teams:
+                own_code = ""
             p = {
                 "id": 70000 + i,
                 "format": fmt,
                 "set": (r.get("set") or "BA1").strip(),
                 "set_no": sno,
                 "name": r["name"].strip(),
-                "country": r["country"].strip(),
+                "country": c_name,
                 "role": (r.get("role") or "Batter").strip(),
                 "base_price": _num(r.get("base_price")) or 30,
                 "is_overseas": False,
@@ -438,8 +444,8 @@ def build_intl_player_pool(mode):
                     "rating": _num(r.get("rating")) or 65,
                     "source_url": r.get("source_url", ""),
                     "as_of": r.get("as_of", ""),
-                    "prev_teams": "",
-                    "last_team": "",
+                    "prev_teams": own_code,
+                    "last_team": own_code,
                 },
             }
             by_set.setdefault(sno, []).append(p)
@@ -1225,7 +1231,7 @@ def rtm_allowed(gs, team, player):
         return False
     _, max_squad, max_os = squad_limits(gs.get("auction_mode", "legacy"))
     t = gs["teams"][team]
-    if t["total_players"] >= max_squad or (player.get("is_overseas") and t["overseas_count"] >= max_os):
+    if t["total_players"] >= max_squad or (is_player_overseas_for(gs, team, player) and t["overseas_count"] >= max_os):
         return False
     if not keeps_squad_viable(gs, team, gs.get("current_bid", 0)):
         return False
@@ -3428,6 +3434,15 @@ def validate_bid_rules(gs, team, player, new_bid):
 
 MARQUEE_PRICE, MARQUEE_TOP_PRICE, MARQUEE_MAX_BUYS = 1500, 2000, 4
 
+def parse_rtm_limit(raw, default=4):
+    """Host-configurable RTM cards: 0, 1, 2, 3, 4, or 5."""
+    try:
+        val = int(str(raw).strip()) if raw is not None and str(raw).strip() != '' else default
+    except (TypeError, ValueError):
+        val = default
+    return max(0, min(5, val))
+
+
 def parse_marquee(value):
     """Host setting -> {'enabled', 'cap'} (cap in lakhs, 0 = no spending cap)."""
     value = value if isinstance(value, dict) else {}
@@ -3435,12 +3450,27 @@ def parse_marquee(value):
         cap = int(round(float(value.get('cap_cr') or 0) * 100))
     except (TypeError, ValueError, OverflowError):
         cap = 0
-    return {"enabled": bool(value.get('enabled')), "cap": max(0, min(cap, 13000))}
+    cap = max(0, min(cap, 13000))
+    return {"enabled": bool(value.get('enabled')) or cap > 0, "cap": cap}
 
 def marquee_error(gs, team, price):
     """Why `team` may not buy at `price` under the marquee limits, or None. Retentions don't count."""
     rules = gs.get('marquee_rules') or {}
-    if not rules.get('enabled') or price < MARQUEE_PRICE:
+    if not rules.get('enabled'):
+        return None
+    cur_p = gs.get('current_player') or {}
+    is_cur_marquee_set = int(cur_p.get('set_no') or 99) <= 2 or str(cur_p.get('set') or '').startswith('M')
+    cap = int(rules.get('cap') or 0)
+    marquee_cards = [
+        c for c in gs.get('auction_log_cards', [])
+        if c.get('team') == team and str(c.get('status', '')).startswith('sold')
+        and (c['price'] >= MARQUEE_PRICE or int((c.get('player') or {}).get('set_no') or 99) <= 2)
+    ]
+    if cap > 0 and (is_cur_marquee_set or price >= MARQUEE_PRICE):
+        spent_marquee = sum(c['price'] for c in marquee_cards)
+        if spent_marquee + price > cap:
+            return f"Marquee limit: spending on marquee players is capped at {fmt_cr(cap)}."
+    if price < MARQUEE_PRICE:
         return None
     bought = [c['price'] for c in gs.get('auction_log_cards', [])
               if c.get('team') == team and str(c.get('status', '')).startswith('sold') and c['price'] >= MARQUEE_PRICE]
@@ -3448,8 +3478,6 @@ def marquee_error(gs, team, price):
         return f"Marquee limit: only {MARQUEE_MAX_BUYS} buys of {fmt_cr(MARQUEE_PRICE)} or more."
     if price > MARQUEE_TOP_PRICE and any(b > MARQUEE_TOP_PRICE for b in bought):
         return f"Marquee limit: only one buy above {fmt_cr(MARQUEE_TOP_PRICE)}."
-    if rules.get('cap') and sum(bought) + price > rules['cap']:
-        return f"Marquee limit: spending on marquee players is capped at {fmt_cr(rules['cap'])}."
     return None
 
 
@@ -5125,6 +5153,13 @@ def reset_game():
                 game_state.pop(old, None)
         if ok and marquee:
             game_state['marquee_rules'] = marquee
+        if ok and 'rtm_limit' in req:
+            _rl_mode = game_state.get('auction_mode', 'legacy')
+            if _rl_mode in ('mega', 'mega_retain') or _rl_mode in INTL_MODES:
+                _rl = parse_rtm_limit(req.get('rtm_limit'), default=(0 if _rl_mode in INTL_MODES else 4))
+                game_state['rtm_max_cards'] = _rl
+                if _rl_mode == 'mega' or _rl_mode in INTL_MODES:
+                    game_state['rtm_cards_available'] = {t: _rl for t in game_state['teams']}
         if ok and holder is not None:
             holder['bid_timer_seconds'] = normalize_timer_choice(
                 req.get('bid_timer_seconds'), default=int(holder.get('bid_timer_seconds', 10)))
@@ -7334,12 +7369,8 @@ def api_quick_match():
             return jsonify({"status": "joined", "room_id": rid, "auto_start_at": room.get('auto_start_at')})
         rid = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
         gs = create_fresh_game_state(mode)
-        if mode == 'mega':
-            try:
-                rtm_limit = int(data.get('rtm_limit', 4))
-            except (TypeError, ValueError):
-                rtm_limit = 4
-            rtm_limit = max(2, min(4, rtm_limit))
+        if mode == 'mega' or mode in INTL_MODES:
+            rtm_limit = parse_rtm_limit(data.get('rtm_limit'), default=(0 if mode in INTL_MODES else 4))
             gs['rtm_max_cards'] = rtm_limit
             gs['rtm_cards_available'] = {t: rtm_limit for t in gs['teams']}
         gs['_is_multiplayer_room'] = True
@@ -7792,16 +7823,11 @@ def on_create_room(data):
 
         rtm_limit = 4
 
-        if mode in ('mega', 'mega_retain'):
-            try:
-                rtm_limit = int(data.get('rtm_limit', 4))
-            except (TypeError, ValueError):
-                rtm_limit = 4
-
-            rtm_limit = max(2, min(4, rtm_limit))
+        if mode in ('mega', 'mega_retain') or mode in INTL_MODES:
+            rtm_limit = parse_rtm_limit(data.get('rtm_limit'), default=(0 if mode in INTL_MODES else 4))
             gs['rtm_max_cards'] = rtm_limit
 
-        if mode == 'mega':
+        if mode == 'mega' or mode in INTL_MODES:
             gs['rtm_cards_available'] = {
                 t: rtm_limit for t in gs['teams']
             }

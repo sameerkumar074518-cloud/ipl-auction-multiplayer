@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/static/app.css?v=2">
 <link rel="stylesheet" href="/static/auction-ui.css?v=6">
 <link rel="stylesheet" href="/static/trades-ui.css?v=7">
-<link rel="stylesheet" href="/static/mobile-game.css?v=3">
+<link rel="stylesheet" href="/static/mobile-game.css?v=4">
 </head>
 <body>
 
@@ -163,8 +163,19 @@
                 <input id="p1RoomPassword" class="p1-input" type="password" placeholder="Optional room password" style="display:none;margin-top:8px;">
               </div>
               <div>
+                <label class="p1-label" for="p1RtmLimit">RTM Cards per Team (0–5)</label>
+                <select id="p1RtmLimit" class="p1-input" style="margin-top:4px;">
+                  <option value="0">0 (No RTM)</option>
+                  <option value="1">1 RTM Card</option>
+                  <option value="2">2 RTM Cards</option>
+                  <option value="3">3 RTM Cards</option>
+                  <option value="4" selected>4 RTM Cards</option>
+                  <option value="5">5 RTM Cards (Max)</option>
+                </select>
+              </div>
+              <div>
                 <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="p1Marquee"> Marquee limits: max 4 buys ≥ ₹15 Cr, max 1 &gt; ₹20 Cr</label>
-                <input id="p1MarqueeCap" class="p1-input" type="number" min="0" max="130" step="1" placeholder="Optional cap on marquee spending (₹ Cr)" style="margin-top:8px;">
+                <input id="p1MarqueeCap" class="p1-input" type="number" min="0" max="130" step="1" placeholder="Marquee spending cap (₹ Cr, e.g. 75)" style="margin-top:8px;">
               </div>
             </div>
           </details>
@@ -354,7 +365,13 @@
 <script>
 function marqueeSetting() {
   const box = document.getElementById('p1Marquee'), cap = document.getElementById('p1MarqueeCap');
-  return {enabled: !!(box && box.checked), cap_cr: cap ? Number(cap.value) || 0 : 0};
+  const capCr = cap ? Number(cap.value) || 0 : 0;
+  return {enabled: !!(box && box.checked) || capCr > 0, cap_cr: capCr};
+}
+function rtmLimitSetting() {
+  const el = document.getElementById('p1RtmLimit');
+  const v = el ? parseInt(el.value, 10) : 4;
+  return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 4;
 }
 (function () {
   const sheets = {bat: {}, bowl: {}};
@@ -1654,7 +1671,7 @@ async function confirmSoloMode() {
       if (typeof window.startSoloMini === 'function') window.startSoloMini(userTeam, soloBidTimer, mode);
       return;
     }
-    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, marquee: marqueeSetting(), bid_timer_seconds: (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || soloBidTimer) : soloBidTimer})});
+    const r = await fetch('/api/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode, marquee: marqueeSetting(), rtm_limit: rtmLimitSetting(), bid_timer_seconds: (window.mpState && window.mpState.active) ? (window.mpState.bidTimerSeconds || soloBidTimer) : soloBidTimer})});
     if (!r.ok) throw new Error('reset failed');
     const res = await fetch('/api/init');
     if (!res.ok) throw new Error('init failed');
@@ -2332,7 +2349,8 @@ function updateRulesModalForMode(mode) {
       ? 'Each national team starts with a ₹120 Cr purse (no retention, no RTM). Bids must stay within available funds.'
       : 'Each franchise starts with up to ₹130 Cr (less retention spend). Bids must stay within available funds.';
   }
-  if (rtmEl) rtmEl.style.display = (isIntl || m === 'legends' || m === 'mini_2027') ? 'none' : '';
+  const rtmLim = rtmLimitSetting();
+  if (rtmEl) rtmEl.style.display = (m === 'legends' || m === 'mini_2027' || rtmLim === 0) ? 'none' : '';
   if (squadEl) {
     if (isIntl) {
       squadEl.textContent = '18 to 25 players per squad. Overseas = player from a different country (max 8 in squad, max 4 in Playing XI).';
@@ -4715,7 +4733,7 @@ init();
     socket.emit('create_room', {
       name: info.name, team: info.team, is_public: isPublic, mode: st.mode,
       bid_timer_seconds: st.timer, room_name: info.name + "'s Auction",
-      password: (!isPublic && pwEl) ? pwEl.value : '', marquee: marqueeSetting()
+      password: (!isPublic && pwEl) ? pwEl.value : '', marquee: marqueeSetting(), rtm_limit: rtmLimitSetting()
     });
   };
   window.mpJoinRoomByCode = function(code) {
@@ -4742,7 +4760,7 @@ init();
       window._mpJoinCtx = null;
       window.mpState.name = info.name; window.mpState.team = info.team; window.mpState.bidTimerSeconds = st.timer;
       socket.emit('create_room', { name: info.name, team: info.team, is_public: true, mode: st.mode,
-        bid_timer_seconds: st.timer, room_name: info.name + "'s Auction", marquee: marqueeSetting() });
+        bid_timer_seconds: st.timer, room_name: info.name + "'s Auction", marquee: marqueeSetting(), rtm_limit: rtmLimitSetting() });
     }
     return true;
   }
@@ -5905,9 +5923,9 @@ init();
   };
 })();
 </script>
-<script src="/static/auction-ui.js?v=9"></script>
+<script src="/static/auction-ui.js?v=10"></script>
 <script src="/static/trades-ui.js?v=7"></script>
 <script src="/static/results-ui.js?v=6"></script>
-<script src="/static/mobile-game.js?v=1"></script>
+<script src="/static/mobile-game.js?v=2"></script>
 </body>
 </html>

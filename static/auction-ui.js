@@ -319,6 +319,15 @@
 
     renderTeams(bid);
 
+    /* dynamic leading-team spotlight aura */
+    var leadCol = (bid && colors(bid).p) || '#f59e0b';
+    var mHex = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(leadCol);
+    var leadAura = mHex
+      ? ('rgba(' + parseInt(mHex[1], 16) + ',' + parseInt(mHex[2], 16) + ',' + parseInt(mHex[3], 16) + ',0.22)')
+      : 'rgba(245,158,11,0.18)';
+    root.style.setProperty('--bw-lead-aura', leadAura);
+    root.style.setProperty('--bw-lead-color', leadCol);
+
     /* lot + bid card */
     if (!p) {
       mobileBar.className = '';
@@ -436,14 +445,24 @@
           '</div>' +
         '</div>';
 
-      /* pinned mobile bid bar */
+      /* pinned mobile bid bar with role-gap dots */
+      var rCounts = { wk: 0, bat: 0, ar: 0, bowl: 0 };
+      squad.forEach(function (s) { rCounts[roleKey(s.role)]++; });
+      var roleDots =
+        '<span class="mb-dot' + (rCounts.wk >= 2 ? ' ok' : '') + '">WK ' + rCounts.wk + '/2</span>' +
+        '<span class="mb-dot' + (rCounts.bat >= 5 ? ' ok' : '') + '">BAT ' + rCounts.bat + '/5</span>' +
+        '<span class="mb-dot' + (rCounts.ar >= 3 ? ' ok' : '') + '">AR ' + rCounts.ar + '/3</span>' +
+        '<span class="mb-dot' + (rCounts.bowl >= 5 ? ' ok' : '') + '">BWL ' + rCounts.bowl + '/5</span>';
       mobileBar.className = 'show' + (isOutbid ? ' outbid' : '');
       mobileBar.innerHTML =
-        '<div class="mb-info"><div class="mb-price bw-disp">' + esc(cr(cur, { forceCr: true })) + '</div>' +
-        '<div class="mb-meta">' + (bid ? esc(bid) : 'Base') + ' · ⏱ ' + (paused ? '⏸' : Math.max(0, tv) + 's') + '</div></div>' +
-        '<button class="mb-bid bw-disp' + (leading ? ' lead' : '') + '" data-act="bid"' + (canBid ? '' : ' disabled') + '>' +
-          (leading ? 'LEADING' : (passed ? 'PASSED' : 'BID ' + cr(inc, { forceCr: true }).toUpperCase())) + '</button>' +
-        '<button class="mb-pass" data-act="pass"' + ((passBtn && passBtn.disabled) || paused ? ' disabled' : '') + '>' + (passed ? '✓' : 'Pass') + '</button>';
+        '<div class="mb-toprow"><span class="mb-purse">Purse <b>' + esc(cr(budget, { forceCr: true })) + '</b></span><span class="mb-dots">' + roleDots + '</span></div>' +
+        '<div class="mb-mainrow">' +
+          '<div class="mb-info"><div class="mb-price bw-disp">' + esc(cr(cur, { forceCr: true })) + '</div>' +
+          '<div class="mb-meta">' + esc(p.name.split(' ').slice(-1)[0]) + ' · ' + (bid ? esc(bid) : 'Base') + ' · ⏱ ' + (paused ? '⏸' : Math.max(0, tv) + 's') + '</div></div>' +
+          '<button class="mb-bid bw-disp' + (leading ? ' lead' : '') + '" data-act="bid"' + (canBid ? '' : ' disabled') + '>' +
+            (leading ? 'LEADING' : (passed ? 'PASSED' : 'BID ' + cr(inc, { forceCr: true }).toUpperCase())) + '</button>' +
+          '<button class="mb-pass" data-act="pass"' + ((passBtn && passBtn.disabled) || paused ? ' disabled' : '') + '>' + (passed ? '✓' : 'Pass') + '</button>' +
+        '</div>';
 
       /* bids strip */
       var log = (typeof bidLog !== 'undefined' ? bidLog : []).slice(0, 7);

@@ -2,7 +2,13 @@
 body:not(.mg) .mg-only { display: none !important; }
 body.mg .mg-only { display: inline-flex; }
 
-body.mg #auctionUI.visible #bw { position: fixed; top: 0; left: 0; right: 0; height: var(--mg-h, 100dvh); display: flex; flex-direction: column; display: flex; overflow: hidden; padding: 0 0 calc(52px + env(safe-area-inset-bottom, 0px)); }
+body.mg #auctionUI.visible #bw {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--mg-h, 100dvh);
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: 0 0 calc(52px + env(safe-area-inset-bottom, 0px));
+  background: radial-gradient(420px 260px at 50% 0%, var(--bw-lead-aura, rgba(245,158,11,0.16)), transparent 70%), var(--bw-bg, #060b16);
+}
+body.mg #bw .bw-stage { border-color: var(--bw-lead-color, rgba(255,255,255,0.14)); transition: border-color 0.25s ease; }
 body.mg #mp-room-bar { display: none !important; }
 
 /* top bar */
@@ -75,10 +81,39 @@ body.mg #bw .bw-wait { padding: 20px 14px; }
 body.mg #bw .bw-wait .t { font-size: 30px; }
 body.mg #bw .bw-skel-stage { grid-template-columns: minmax(0, 1fr); padding: 10px; }
 body.mg #bw .bw-foot, body.mg #bwSoloNote { display: none !important; }
+body.mg #bw .bw-bidcard .bw-bid, body.mg #bw .bw-bidcard .bw-row2, body.mg #bw .bw-bidcard .bw-purse { display: none !important; }
 body.mg #bwMobileBidBar { display: none !important; }
+body.mg.mg-lot #bwMobileBidBar.show {
+  display: flex !important; flex-direction: column; gap: 6px;
+  position: fixed; left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); z-index: 45;
+  padding: 7px 10px 8px; background: var(--bw-panel); border-top: 1px solid var(--bw-line2);
+  box-shadow: 0 -8px 24px rgba(0,0,0,0.35);
+}
+body.mg #bwMobileBidBar .mb-toprow { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+body.mg #bwMobileBidBar .mb-dots { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; }
+body.mg #bwMobileBidBar .mb-dot { padding: 1px 5px; border-radius: 6px; background: rgba(148,163,184,0.14); color: var(--bw-dim); font-weight: 700; font-size: 10px; white-space: nowrap; }
+body.mg #bwMobileBidBar .mb-dot.ok { background: rgba(34,197,94,0.18); color: #22c55e; }
+body.mg #bwMobileBidBar .mb-mainrow { display: flex; align-items: center; gap: 8px; }
+body.mg #bwMobileBidBar .mb-info { flex: 1; min-width: 0; }
+body.mg #bwMobileBidBar .mb-price { font-size: 20px; line-height: 1.05; color: var(--gold); }
+body.mg #bwMobileBidBar .mb-meta { font-size: 11px; color: var(--bw-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mg #bwMobileBidBar .mb-bid { flex: 0 0 auto; min-width: 128px; height: 42px; padding: 0 14px; border-radius: 10px; background: #16a34a; color: #fff; font-size: 18px; border: none; }
+body.mg #bwMobileBidBar .mb-bid.lead { background: #d97706; }
+body.mg #bwMobileBidBar .mb-bid:disabled { opacity: 0.45; }
+body.mg #bwMobileBidBar .mb-pass { flex: 0 0 auto; height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--bw-line2); background: transparent; color: inherit; font-weight: 700; }
+body.mg.mg-lot #bw .bw-grid { padding-bottom: 84px; }
 
-/* chat */
-body.mg #bw .bw-chat-slot { flex: 0 0 128px; min-height: 110px; max-height: 136px; display: flex; }
+/* Zero-congestion full-screen Chat tab + 1-line floating Live Bid Pill */
+body.mg #bw .bw-chat-slot { display: none; }
+body.mg.mg-chat #bw .bw-chat-slot {
+  display: flex !important; position: fixed; z-index: 44; top: 46px; left: 0; right: 0;
+  bottom: calc(114px + env(safe-area-inset-bottom, 0px)); max-height: none; flex: none; padding: 8px;
+}
+body.mg.mg-chat #bwMobileBidBar.show { padding: 5px 10px; gap: 0; }
+body.mg.mg-chat #bwMobileBidBar .mb-toprow { display: none; }
+body.mg.mg-chat #bwMobileBidBar .mb-bid { height: 34px; font-size: 15px; min-width: 108px; }
+body.mg.mg-chat #bwMobileBidBar .mb-pass { height: 34px; padding: 0 10px; font-size: 12px; }
+body.mg.mg-chat #mgChat, body.mg.mg-squad #mgSquad { color: var(--gold); font-weight: 800; }
 body.mg #bw .bw-chat-slot #chatDock.active { flex: 1; min-height: 0; border-radius: 14px; }
 body.mg #bw .bw-chat-slot #chatHead { display: none; }
 body.mg #bw .bw-chat-slot #chatBody { flex: 1; min-height: 0; }
@@ -116,7 +151,8 @@ body.mg.mg-kb.mg-lot #bw .bw-stage-top { padding: 6px 10px; }
 body.mg.mg-kb #bw .bw-lot > :not(.bw-name) { display: none; }
 body.mg.mg-kb #bw .bw-name { font-size: 20px; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.mg.mg-kb #bw .bw-photo { display: none; }
-body.mg.mg-kb #bw .bw-chat-slot { flex: 0 0 116px; max-height: 38%; min-height: 92px; margin-top: 0; }
+body.mg.mg-kb.mg-chat #bw .bw-chat-slot { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+body.mg.mg-kb #bwMobileBidBar.show { bottom: 0; }
 body.mg.mg-kb #bw .bw-chat-slot #chatDock.active { box-shadow: 0 -6px 20px rgba(0,0,0,.35); }
 body.mg #bw .bw-team .lead-tag { top: 2px; right: 4px; font-size: 7px; padding: 1px 4px; pointer-events: none; }
 body.mg #bw .bw-team .code { padding-right: 26px; }

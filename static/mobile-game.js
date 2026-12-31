@@ -21,6 +21,10 @@
   var tabs = bw.querySelector('.bw-tabs');
   tabs.insertBefore(squad, tabs.children[2]);
 
+  var chatTab = button('mgChat', '💬 Chat');
+  chatTab.className = 'bw-tab mg-only';
+  tabs.appendChild(chatTab);
+
   var rules = button('mgRules', '📜 Rules');
   rules.className = 'mg-only';
   rules.setAttribute('data-act', 'rules');
@@ -32,18 +36,24 @@
   var form = $('chatForm');
   if (form) form.prepend(react);
 
-  function close() { body.classList.remove('mg-squad', 'mg-roomopen', 'mg-react'); }
+  function close() { body.classList.remove('mg-squad', 'mg-chat', 'mg-roomopen', 'mg-react'); }
 
   document.addEventListener('click', function (e) {
     if (!body.classList.contains('mg')) return;
     var t = e.target;
-    var toggle = t.closest('#mgRoom') ? 'mg-roomopen' : t.closest('#mgSquad') ? 'mg-squad' : t.closest('#mgReact') ? 'mg-react' : null;
+    var toggle = t.closest('#mgRoom') ? 'mg-roomopen'
+      : t.closest('#mgSquad') ? 'mg-squad'
+      : t.closest('#mgChat') ? 'mg-chat'
+      : t.closest('#mgReact') ? 'mg-react' : null;
     if (toggle) {
       var on = !body.classList.contains(toggle);
       close();
       body.classList.remove('bw-teams-open');
       body.classList.toggle(toggle, on);
-    } else if (!t.closest('#mp-room-bar, #bwSquad, #bwSeg, #bwList')) {
+      if (toggle === 'mg-chat' && on) setTimeout(scrollChat, 60);
+    } else if (t.closest('[data-act="tab-auction"]')) {
+      close();
+    } else if (!t.closest('#mp-room-bar, #bwSquad, #bwSeg, #bwList, #bwChatSlot, #bwMobileBidBar, #reactBar')) {
       close();
     }
     if (t.closest('#mgRules')) $('bwMenu').classList.remove('open');
