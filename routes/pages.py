@@ -16,6 +16,11 @@ def _seo_ctx(title, desc, path, faq=None):
     }
 
 
+@pages_bp.route('/room/<room_id>')
+def room_page(room_id):
+    return render_template('index.html', initial_room_id=room_id.strip().upper())
+
+
 @pages_bp.route('/browse')
 def browse_rooms_page():
     return render_template('browse.html')

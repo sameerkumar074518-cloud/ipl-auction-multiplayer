@@ -55,6 +55,8 @@ def create_post_auction_bp(m):
         if err:
             return err
         gs = m.game_state
+        if gs.get("auction_mode") in getattr(m, "INTL_MODES", ()):
+            return jsonify({"status": "fail", "msg": "Knockout simulation is only available for IPL modes."}), 400
         data = request.get_json(silent=True) or {}
         pick = data.get("team")
         if not (request.headers.get('X-Room-Id') or request.args.get('room_id')):
@@ -82,6 +84,8 @@ def create_post_auction_bp(m):
         if not is_host:
             return jsonify({"status": "fail", "msg": "Only the host can run the knockout"}), 403
         gs = m.game_state
+        if gs.get("auction_mode") in getattr(m, "INTL_MODES", ()):
+            return jsonify({"status": "fail", "msg": "Knockout simulation is only available for IPL modes."}), 400
         data = request.get_json(silent=True) or {}
         action, method = data.get("action"), data.get("method", "analysis")
         if m._waiting_teams():

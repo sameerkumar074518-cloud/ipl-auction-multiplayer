@@ -1491,6 +1491,40 @@
   #auctionUI.visible .player-card { border-radius: 18px !important; }
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
 
+  /* ── MOBILE HOMEPAGE, ROOM LOBBY & AUCTION POLISH ── */
+  html, body { max-width: 100%; overflow-x: hidden; }
+  @media (max-width: 640px) {
+    .p1-shell { padding: 12px 12px 36px !important; gap: 14px !important; }
+    .p1-header { gap: 10px !important; align-items: center !important; }
+    .p1-badges { gap: 6px !important; flex-wrap: wrap !important; justify-content: flex-end !important; }
+    .p1-badges .p1-pill { font-size: 11px !important; padding: 4px 8px !important; }
+    .p1-hero h1 { font-size: 28px !important; line-height: 1.15 !important; }
+    .p1-hero p { font-size: 13.5px !important; }
+    #p1FormatSwitch { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+    #p1FormatSwitch .p1-tab { min-height: 42px; font-size: 13px !important; padding: 8px 6px !important; }
+    .p1-modes { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+    .p1-mode-card { padding: 10px !important; }
+    .p1-mode-title { font-size: 15px !important; }
+    .p1-mode-desc { font-size: 11.5px !important; line-height: 1.3 !important; }
+    .team-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 6px !important; }
+    .team-select-card { padding: 7px 4px !important; min-height: 62px !important; }
+    .team-select-logo { width: 26px !important; height: 26px !important; }
+    .team-select-name { font-size: 11px !important; }
+    #roomLobbyScreen { padding: 14px 10px 72px !important; }
+    #rlTeamGrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+    #rlStartBtn { width: 100% !important; min-height: 46px !important; }
+  }
+  @media (max-width: 900px) {
+    #mp-room-bar { flex-wrap: wrap !important; gap: 6px !important; padding: 8px 10px !important; }
+    #mp-room-bar > div { flex-wrap: wrap !important; gap: 6px !important; }
+    #mp-bar-timer-select { min-width: 92px; height: 32px; }
+    #saleBanner { width: min(360px, calc(100vw - 24px)) !important; padding: 16px 14px !important; }
+    #saleBanner .sb-player { font-size: 24px !important; }
+    #saleBanner .sb-price { font-size: 28px !important; }
+    #auctionUI.visible .main-layout { padding: 8px 10px 76px !important; gap: 10px !important; }
+    #auctionUI.visible .left-panel .team-card { min-width: 132px !important; padding: 8px 10px !important; }
+  }
+
 /* ── MP & OVERRIDES ── */
 
 /* Creator Footer */
@@ -2335,3 +2369,37 @@
   #auctionUI.visible .center-stage { width: 100% !important; max-width: 100% !important; }
   #auctionUI.visible .player-card { border-radius: 18px !important; }
   #auctionUI.visible .right-panel { width: 100% !important; max-width: 100% !important; border-radius: 16px !important; }
+
+  /* ── MOBILE HOMEPAGE, ROOM LOBBY & AUCTION POLISH ── */
+  html, body { max-width: 100%; overflow-x: hidden; }
+  @media (max-width: 640px) {
+    .p1-shell { padding: 12px 12px 36px !important; gap: 14px !important; }
+    .p1-header { gap: 10px !important; align-items: center !important; }
+    .p1-badges { gap: 6px !important; flex-wrap: wrap !important; justify-content: flex-end !important; }
+    .p1-badges .p1-pill { font-size: 11px !important; padding: 4px 8px !important; }
+    .p1-hero h1 { font-size: 28px !important; line-height: 1.15 !important; }
+    .p1-hero p { font-size: 13.5px !important; }
+    #p1FormatSwitch { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+    #p1FormatSwitch .p1-tab { min-height: 42px; font-size: 13px !important; padding: 8px 6px !important; }
+    .p1-modes { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+    .p1-mode-card { padding: 10px !important; }
+    .p1-mode-title { font-size: 15px !important; }
+    .p1-mode-desc { font-size: 11.5px !important; line-height: 1.3 !important; }
+    .team-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 6px !important; }
+    .team-select-card { padding: 7px 4px !important; min-height: 62px !important; }
+    .team-select-logo { width: 26px !important; height: 26px !important; }
+    .team-select-name { font-size: 11px !important; }
+    #roomLobbyScreen { padding: 14px 10px 72px !important; }
+    #rlTeamGrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+    #rlStartBtn { width: 100% !important; min-height: 46px !important; }
+  }
+  @media (max-width: 900px) {
+    #mp-room-bar { flex-wrap: wrap !important; gap: 6px !important; padding: 8px 10px !important; }
+    #mp-room-bar > div { flex-wrap: wrap !important; gap: 6px !important; }
+    #mp-bar-timer-select { min-width: 92px; height: 32px; }
+    #saleBanner { width: min(360px, calc(100vw - 24px)) !important; padding: 16px 14px !important; }
+    #saleBanner .sb-player { font-size: 24px !important; }
+    #saleBanner .sb-price { font-size: 28px !important; }
+    #auctionUI.visible .main-layout { padding: 8px 10px 76px !important; gap: 10px !important; }
+    #auctionUI.visible .left-panel .team-card { min-width: 132px !important; padding: 8px 10px !important; }
+  }

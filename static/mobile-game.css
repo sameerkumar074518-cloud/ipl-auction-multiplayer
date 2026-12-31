@@ -118,6 +118,9 @@ body.mg.mg-kb #bw .bw-name { font-size: 20px; padding: 0; white-space: nowrap; o
 body.mg.mg-kb #bw .bw-photo { display: none; }
 body.mg.mg-kb #bw .bw-chat-slot { flex: 0 0 116px; max-height: 38%; min-height: 92px; margin-top: 0; }
 body.mg.mg-kb #bw .bw-chat-slot #chatDock.active { box-shadow: 0 -6px 20px rgba(0,0,0,.35); }
+body.mg #bw .bw-team .lead-tag { top: 2px; right: 4px; font-size: 7px; padding: 1px 4px; pointer-events: none; }
+body.mg #bw .bw-team .code { padding-right: 26px; }
+body.mg #bw .bw-tile .l { font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.mg.mg-kb #bw .bw-chat-slot #chatList { overscroll-behavior: contain; }
 body.mg #bw .bw-tile:nth-child(3) .v { font-size: 13px; white-space: nowrap; }
 body.mg #bw .bw-team .owner { font-size: 9px; padding: 0 5px; }

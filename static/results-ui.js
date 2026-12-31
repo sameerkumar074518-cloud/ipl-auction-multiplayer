@@ -34,7 +34,9 @@
     h += '<div><div class="rp-lab">BIGGEST STEALS</div>' + (d.steals.length ? d.steals.map(function (b) { return buyRow(b, true); }).join('') : '<div class="rp-none">No buys.</div>') + '</div>';
     h += '<div><div class="rp-lab">BIGGEST SPLURGES</div>' + (d.overpaid.length ? d.overpaid.map(function (b) { return buyRow(b, false); }).join('') : '<div class="rp-none">No buys.</div>') + '</div>';
     h += '<div><div class="rp-lab">COSTLIEST BUYS</div>' + (d.costliest.length ? d.costliest.map(function (b) { return '<div class="rp-buy"><span class="tm" style="background:' + tcolor(b.team) + '">' + esc(b.team) + '</span><b>' + esc(b.name) + '</b><span class="pr">' + cr(b.price) + '</span></div>'; }).join('') : '<div class="rp-none">No buys.</div>') + '</div>';
-    h += '</div><div class="rp-actions"><button class="rp-btn" data-a="scout">🤖 AI Squad Scout</button><button class="rp-btn" data-a="share">📸 Share Squad Card</button><button class="rp-btn" data-a="details">Full squads &amp; CSV</button><button class="rp-btn" data-a="league">\ud83c\udfc6 Simulate season</button><button class="rp-btn" data-a="xi">Pick XI</button><button class="rp-btn ghost" data-a="close">Close</button></div><div id="rpScout"></div><div id="rpLeague"></div>';
+    var curMode = (window.mpState && window.mpState.active && window.mpState.mode) || (typeof soloMode !== 'undefined' && soloMode) || 'legacy';
+    var isIntl = curMode.indexOf('intl_') === 0;
+    h += '</div><div class="rp-actions"><button class="rp-btn" data-a="scout">🤖 AI Squad Scout</button><button class="rp-btn" data-a="share">📸 Share Squad Card</button><button class="rp-btn" data-a="details">Full squads &amp; CSV</button>' + (isIntl ? '' : '<button class="rp-btn" data-a="league">\ud83c\udfc6 Simulate season</button><button class="rp-btn" data-a="xi">Pick XI</button>') + '<button class="rp-btn ghost" data-a="close">Close</button></div><div id="rpScout"></div><div id="rpLeague"></div>';
     body.innerHTML = h;
   }
   function show() {

@@ -335,6 +335,120 @@ for _code, (_full, _color, _style) in LEGEND_TEAMS.items():
     }
 ALL_TEAM_COLORS = dict(TEAM_COLORS, **{c: {"primary": v[1], "secondary": "#111827", "accent": v[1]}
                                        for c, v in LEGEND_TEAMS.items()})
+
+INTL_MODES = ("intl_odi", "intl_test", "intl_t20i")
+INTL_PURSE = 12000  # Rs 120 Cr in lakhs
+INTL_TEAMS = {
+    "IND": ("India",        "#1D4ED8", "#F59E0B", "aggressive_rebuild",           0.65, 0.70),
+    "AUS": ("Australia",    "#EAB308", "#15803D", "ultra_aggressive_big_spender", 0.50, 0.85),
+    "ENG": ("England",      "#1E3A8A", "#DC2626", "ultra_aggressive_unbalanced",  0.50, 0.85),
+    "NZ":  ("New Zealand",  "#111827", "#9CA3AF", "balanced_budget_friendly",     0.55, 0.80),
+    "SA":  ("South Africa", "#15803D", "#EAB308", "balanced_aggressive",          0.55, 0.85),
+    "SL":  ("Sri Lanka",    "#1D4ED8", "#EAB308", "conservative_experienced",     0.85, 0.55),
+    "WI":  ("West Indies",  "#7F1D1D", "#F59E0B", "marquee_unbalanced",           0.55, 0.80),
+    "BAN": ("Bangladesh",   "#166534", "#DC2626", "budget_snipers",               0.85, 0.55),
+    "AFG": ("Afghanistan",  "#1E40AF", "#DC2626", "budget_snipers",               0.90, 0.50),
+    "ZIM": ("Zimbabwe",     "#DC2626", "#EAB308", "extreme_budget_save",          0.65, 0.65),
+    "IRE": ("Ireland",      "#16A34A", "#1E3A8A", "extreme_budget_save",          0.55, 0.75),
+}
+INTL_TEAM_COUNTRY = {c: v[0] for c, v in INTL_TEAMS.items()}
+INTL_MODE_TEAMS = {
+    "intl_odi":  ("IND", "NZ", "SA", "AUS", "ENG", "SL", "AFG", "BAN", "WI", "ZIM"),
+    "intl_test": ("SA", "AUS", "NZ", "IND", "ENG", "WI", "BAN", "SL", "ZIM", "AFG"),
+    "intl_t20i": ("ENG", "IND", "AUS", "NZ", "SA", "WI", "BAN", "SL", "AFG", "IRE"),
+}
+INTL_FORMAT_CSV = {
+    "intl_odi":  ("odi",  os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "odi_players.csv")),
+    "intl_test": ("test", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "test_players.csv")),
+    "intl_t20i": ("t20i", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "t20i_players.csv")),
+}
+for _ic, (_ifull, _ipri, _isec, _istyle, _ispin, _ipace) in INTL_TEAMS.items():
+    ALL_TEAM_COLORS[_ic] = {"primary": _ipri, "secondary": _isec, "accent": _isec}
+    TEAM_PITCH_PROFILE[_ic] = {
+        "ground": f"{_ifull} Home", "type": "balanced", "spin_pref": _ispin,
+        "pace_pref": _ipace, "bat_first": False, "desc": f"{_ifull} international conditions",
+    }
+    TEAM_STRATEGIES[_ic] = {
+        "persona": _ifull, "home_pitch": f"{_ifull} conditions", "xi_template": "Balanced International XI",
+        "captain_profile": "Values proven international leaders", "bidding_style": _istyle,
+        "spend_philosophy": "Balanced spending on format-proven internationals", "urgency_roles": [],
+        "avoid_roles": [], "overseas_preference": [],
+        "budget_tiers": {"star": 1500, "quality": 700, "utility": 250, "filler": 50}, "squad_target": 20,
+    }
+
+
+def is_player_overseas_for(gs, team, player):
+    """In international modes, a player is overseas iff their country differs from the bidding team's country."""
+    if not player:
+        return False
+    mode = (gs or {}).get("auction_mode", "legacy")
+    if mode in INTL_MODES:
+        tc = INTL_TEAM_COUNTRY.get(team, "").lower()
+        pc = str(player.get("country") or "").strip().lower()
+        return bool(pc and tc and pc != tc)
+    return bool(player.get("is_overseas"))
+
+
+def build_intl_player_pool(mode):
+    """Load data/odi_players.csv, test_players.csv, or t20i_players.csv for international modes."""
+    fmt, csv_path = INTL_FORMAT_CSV[mode]
+    if not os.path.exists(csv_path):
+        return []
+    def _num(v, as_float=False):
+        try:
+            s = str(v or "").strip()
+            return (float(s) if as_float else int(float(s))) if s else None
+        except ValueError:
+            return None
+    by_set = {}
+    with open(csv_path, encoding="utf-8", newline="") as f:
+        for i, r in enumerate(csv.DictReader(f)):
+            sno = _num(r.get("set_no")) or 99
+            mat = _num(r.get("matches")) or 0
+            p = {
+                "id": 70000 + i,
+                "format": fmt,
+                "set": (r.get("set") or "BA1").strip(),
+                "set_no": sno,
+                "name": r["name"].strip(),
+                "country": r["country"].strip(),
+                "role": (r.get("role") or "Batter").strip(),
+                "base_price": _num(r.get("base_price")) or 30,
+                "is_overseas": False,
+                "is_capped": True,
+                "bat_style": (r.get("bat_style") or "RHB").strip(),
+                "bowl_style": (r.get("bowl_style") or "").strip(),
+                "age": "",
+                "stats": {
+                    "format": fmt,
+                    "matches": mat,
+                    "ipl_matches": mat,
+                    "runs": _num(r.get("runs")) or 0,
+                    "bat_avg": _num(r.get("bat_avg"), True),
+                    "strike_rate": _num(r.get("strike_rate"), True),
+                    "hundreds": _num(r.get("hundreds")) or 0,
+                    "wickets": _num(r.get("wickets")) or 0,
+                    "bowl_avg": _num(r.get("bowl_avg"), True),
+                    "economy": _num(r.get("economy"), True),
+                    "bowl_strike_rate": _num(r.get("bowl_strike_rate"), True),
+                    "catches": _num(r.get("catches")) or 0,
+                    "stumpings": _num(r.get("stumpings")) or 0,
+                    "debut_year": r.get("debut_year", ""),
+                    "last_year": r.get("last_year", ""),
+                    "rating": _num(r.get("rating")) or 65,
+                    "source_url": r.get("source_url", ""),
+                    "as_of": r.get("as_of", ""),
+                    "prev_teams": "",
+                    "last_team": "",
+                },
+            }
+            by_set.setdefault(sno, []).append(p)
+    ordered = []
+    for sno in sorted(by_set.keys()):
+        grp = by_set[sno]
+        random.shuffle(grp)
+        ordered.extend(grp)
+    return ordered
 LEGENDS_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legends_players.csv")
 
 def build_legends_player_pool():
@@ -540,7 +654,7 @@ RTM_CARDS_INITIAL = {team: max(0, 6 - count) for team, count in RETAINED_COUNTS.
 # "mega"   = 2025-rules Mega Auction: empty squads, full purse, no retention, full CSV pool.
 # "mini"   = Mini Auction: previous-season rosters, retention phase, then auction with 0 RTM cards.
 # Mega and legacy rules are kept separate; nothing below changes legacy behaviour.
-AUCTION_MODES = ("legacy", "mega", "mini", "mini_2027", "legends", "mega_retain")
+AUCTION_MODES = ("legacy", "mega", "mini", "mini_2027", "legends", "mega_retain", "intl_odi", "intl_test", "intl_t20i")
 RETENTION_MODES = ("mini", "mega_retain")               # modes that open with a retention screen
 MEGA_CAPPED_SLABS = (1800, 1400, 1100, 1800, 1400)      # 1st..5th capped retention, in lakhs
 MEGA_UNCAPPED_PRICE = 400
@@ -1768,6 +1882,18 @@ def create_fresh_game_state(mode="legacy"):
             "finalized": False,
             "max_retentions": MINI_MAX_RETENTIONS,
         }
+    if state.get("auction_mode") in INTL_MODES:
+        state["teams"] = {}
+        for _t in INTL_MODE_TEAMS[mode]:
+            _full = INTL_TEAM_COUNTRY[_t]
+            state["teams"][_t] = {
+                "budget": INTL_PURSE, "squad": [], "total_players": 0, "overseas_count": 0,
+                "colors": ALL_TEAM_COLORS[_t], "strategy": TEAM_STRATEGIES[_t],
+                "pitch": TEAM_PITCH_PROFILE[_t], "full_name": _full,
+            }
+        state["user_team"] = INTL_MODE_TEAMS[mode][0]
+        state["rtm_cards_available"] = {t: 0 for t in state["teams"]}
+        state["players_pool"] = build_intl_player_pool(mode)
     if state.get("auction_mode") == "legends":
         state["teams"] = build_empty_teams(LEGENDS_PURSE)
         for _t, (_full, _color, _style) in LEGEND_TEAMS.items():
@@ -1874,6 +2000,18 @@ MODE_RULES = {
         "reserve_per_slot": 30,  # flat Rs 30L per empty slot up to min_squad
         "increments": [(100, 5), (200, 10), (500, 20)],
         "increment_default": 25,
+    },
+    "intl_odi": {
+        "min_squad": 18, "max_squad": 25, "max_overseas": 8, "max_xi_overseas": 4,
+        "reserve_per_slot": 30, "increments": [(100, 5), (200, 10), (500, 20)], "increment_default": 25,
+    },
+    "intl_test": {
+        "min_squad": 18, "max_squad": 25, "max_overseas": 8, "max_xi_overseas": 4,
+        "reserve_per_slot": 30, "increments": [(100, 5), (200, 10), (500, 20)], "increment_default": 25,
+    },
+    "intl_t20i": {
+        "min_squad": 18, "max_squad": 25, "max_overseas": 8, "max_xi_overseas": 4,
+        "reserve_per_slot": 30, "increments": [(100, 5), (200, 10), (500, 20)], "increment_default": 25,
     },
 }
 
@@ -1983,7 +2121,7 @@ def analyse_squad(team_name):
     wk_count   = sum(1 for p in squad if 'WK' in p.get('role', '') or p.get('role','') == 'WK-Batter')
     bat_count  = sum(1 for p in squad if p.get('role','') == 'Batter')
     ar_count   = sum(1 for p in squad if 'All-Rounder' in p.get('role',''))
-    bowl_count = sum(1 for p in squad if p.get('role','') == 'Bowler')
+    bowl_count = sum(1 for p in squad if 'bowl' in p.get('role', '').lower() or 'spinner' in p.get('role', '').lower())
     os_count   = t['overseas_count']
     total      = t['total_players']
     budget     = t['budget']
@@ -2847,7 +2985,7 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
         if remaining_slots <= 0 or budget < bp:
             val_meta[team] = {"val": 0, "safe": 0, "need": 0.0, "style": style, "reason": "No slots or below base price"}
             return 0
-        if player['is_overseas'] and sa['overseas'] >= squad_limits()[2]:
+        if is_player_overseas_for(game_state, team, player) and sa['overseas'] >= squad_limits()[2]:
             val_meta[team] = {"val": 0, "safe": 0, "need": 0.0, "style": style, "reason": "Overseas limit (8) reached"}
             return 0
 
@@ -2971,8 +3109,8 @@ IMPORTANT: Only include teams present in BIDDING TEAMS list above."""
     print(f"[DYNAMIC FACTORS] Teams' aggressive factors adjusted by budget & slots:")
     
     try:
-        if client is None:
-            raise RuntimeError("API_KEY not configured")
+        if client is None or game_state.get('auction_mode') in INTL_MODES:
+            raise RuntimeError("API_KEY not configured or international mode")
         completion = client.chat.completions.create(
             model="meta/llama-3.3-70b-instruct",
             messages=[{"role": "user", "content": prompt}],
@@ -3277,7 +3415,7 @@ def validate_bid_rules(gs, team, player, new_bid):
                 f"You need {fmt_cr(min_reserve)} reserved for {slots_left} more slots.")
     if t['total_players'] >= max_squad:
         return f"Squad is full! ({max_squad} players max)"
-    if player.get('is_overseas') and t['overseas_count'] >= max_os:
+    if is_player_overseas_for(gs, team, player) and t['overseas_count'] >= max_os:
         return f"Overseas slots full! ({max_os} max)"
     marquee = marquee_error(gs, team, new_bid)
     if marquee:
@@ -3684,6 +3822,11 @@ def price_calibration():
 
 def anchor_price(player):
     """A player's fair price: mostly what he really sold for, else the model corrected by real sales."""
+    if player.get('format') in ('odi', 'test', 't20i'):
+        rating = float((player.get('stats') or {}).get('rating') or 65)
+        bp = int(player.get('base_price') or 30)
+        fair = int(bp * (1.0 + max(0.0, rating - 55.0) * 0.16))
+        return max(bp, fair)
     model = compute_market_value(player)
     real = real_prices().get(_price_key(player['name']))
     if player.get('stats', {}).get('rating'):          # Legends: all-time rating leads, today's prices nudge it
@@ -4187,15 +4330,16 @@ def _complete_rtm_sale(gs, winner, price, status_type):
     gs['rtm_eligible_team'] = None
 
     t = gs['teams'][winner]
+    is_os = is_player_overseas_for(gs, winner, player)
     t['budget'] -= price
     t['total_players'] += 1
-    if player.get('is_overseas'):
+    if is_os:
         t['overseas_count'] += 1
     t['squad'].append({
         "name": player['name'],
         "price": price,
         "role": player.get('role', 'Batter'),
-        "is_overseas": bool(player.get('is_overseas')),
+        "is_overseas": is_os,
         "country": player.get('country', 'India'),
         "bat_style": player.get('bat_style', ''),
         "bowl_style": player.get('bowl_style', ''),
@@ -4302,15 +4446,16 @@ def _finalize_core():
     # No RTM or RTM not triggered - proceed with normal finalization
     if winner:
         t = game_state['teams'][winner]
+        is_os = is_player_overseas_for(game_state, winner, player)
         t['budget']       -= price
         t['total_players'] += 1
-        if player.get('is_overseas'):
+        if is_os:
             t['overseas_count'] += 1
         t['squad'].append({
             "name":        player['name'],
             "price":       price,
             "role":        player.get('role', 'Batter'),
-            "is_overseas": bool(player.get('is_overseas')),
+            "is_overseas": is_os,
             "country":     player.get('country', 'India'),
             "bat_style":   player.get('bat_style',''),
             "bowl_style":  player.get('bowl_style',''),
@@ -5615,6 +5760,8 @@ def api_league_sim():
     import random
     import match_sim
     gs = game_state
+    if gs.get('auction_mode') in INTL_MODES:
+        return jsonify({"status": "fail", "msg": "Season simulation is only available for IPL modes."}), 400
     strength, xis, squads, sheets = {}, {}, {}, {}
     for code, t in gs['teams'].items():
         sq = t.get('squad', [])
@@ -7302,6 +7449,7 @@ def _fill_squads():
 
 def _sheet_ok(team, sheets):
     by = {p["name"]: p for p in game_state["teams"][team]["squad"]}
+    os_limit = get_mode_rules(game_state.get("auction_mode")).get("max_xi_overseas", 4)
     for kind, label in (("bat", "Batting first"), ("bowl", "Bowling first")):
         s = (sheets or {}).get(kind) or {}
         xi, subs = s.get("xi") or [], s.get("subs") or []
@@ -7310,8 +7458,8 @@ def _sheet_ok(team, sheets):
             return f"{label}: pick 11 players and 5 impact options"
         if len(set(names)) != 16 or any(n not in by for n in names):
             return f"{label}: use 16 different players from your squad"
-        if sum(bool(by[n].get("is_overseas")) for n in xi) > 4:
-            return f"{label}: maximum 4 overseas in the XI"
+        if sum(bool(by[n].get("is_overseas")) for n in xi) > os_limit:
+            return f"{label}: maximum {os_limit} overseas in the XI"
         if not any(match_sim.keeps(by[n]) for n in xi):
             return f"{label}: the XI needs a wicketkeeper"
         if sum(match_sim.bowls(by[n]) for n in xi + subs) < 5:
@@ -7773,15 +7921,15 @@ def on_join_room(data):
         if display_name.lower() in room.get('kicked_names', set()):
             emit('room_error', {"msg": "The host removed you from this room."})
             return
-        if not team or team not in room['game_state']['teams']:
-            emit('room_error', {"msg": f"Please select a valid franchise to join room '{room_id}'."})
+        if team and team not in room['game_state']['teams']:
+            emit('room_error', {"msg": f"Franchise '{team}' is not valid for room '{room_id}'."})
             return
 
         # Token-verified reclaim (handles reconnects / refreshes safely without name-only auth)
-        if token and team:
+        if token:
             reclaim_sid = next(
                 (sid for sid, p in room['participants'].items()
-                 if p.get('team') == team and p.get('participant_token') == token),
+                 if p.get('participant_token') == token and (not team or p.get('team') == team)),
                 None
             )
             if reclaim_sid:
@@ -7914,7 +8062,7 @@ def on_rejoin_room(data):
 
 @socketio.on('select_team')
 def on_select_team(data):
-    team = data.get('team')
+    team = ((data or {}).get('team') or '').strip().upper() or None
     room_id = sid_to_room.get(request.sid)
     if not room_id:
         return
@@ -7922,6 +8070,9 @@ def on_select_team(data):
         _prune_disconnected_locked()
         room = rooms.get(room_id)
         if not room or request.sid not in room['participants']:
+            return
+        if team is not None and team not in room['game_state']['teams']:
+            emit('room_error', {"msg": f"Franchise {team} is not valid for this room."})
             return
         taken = {p['team'] for sid, p in room['participants'].items() if sid != request.sid and p.get('team')}
         if team in taken:

@@ -52,6 +52,24 @@
       <p>Outbid 9 smart AI franchises solo or host a live room with friends—complete with retentions, RTM cards, live trades, and season simulation.</p>
     </section>
 
+    <section aria-label="Cricket format">
+      <div class="p1-tabs" id="p1FormatSwitch" role="tablist" style="margin-bottom:14px;">
+        <button type="button" class="p1-tab active" data-fmt="ipl" onclick="p1SelectFormat('ipl')">IPL</button>
+        <button type="button" class="p1-tab" data-fmt="odi" onclick="p1SelectFormat('odi')">ODI</button>
+        <button type="button" class="p1-tab" data-fmt="test" onclick="p1SelectFormat('test')">Test</button>
+        <button type="button" class="p1-tab" data-fmt="t20i" onclick="p1SelectFormat('t20i')">T20 International</button>
+      </div>
+      <div id="p1IntlInfo" class="p1-card" style="display:none;margin-bottom:14px;padding:14px 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <strong id="p1IntlTitle" style="font-size:16px;">ODI International Auction</strong>
+            <div id="p1IntlDesc" style="font-size:13px;color:var(--text-dim);margin-top:2px;">10 national teams · ₹120 Cr purse · Squad 18–25 · No RTM, no retention · Overseas = non-home country (max 8 in squad, 4 in XI).</div>
+          </div>
+          <span class="p1-pill p1-pill-gold" id="p1IntlBadge">250 Players · Marquee M1–M2</span>
+        </div>
+      </div>
+    </section>
+
     <section aria-label="Auction modes">
       <div class="p1-modes" id="p1ModeCards">
         <button type="button" class="p1-mode-card" data-mode="mini_2027" onclick="p1SelectMode('mini_2027', this)">
@@ -232,7 +250,35 @@
     document.getElementById('p1Timer10').classList.toggle('selected', sec === 10);
     if (typeof pickSoloTimer === 'function') pickSoloTimer(sec);
   }
+  window._activeFormat = 'ipl';
+  window._lastIplMode = 'mega_retain';
+  window.p1SelectFormat = function(fmt) {
+    window._activeFormat = fmt || 'ipl';
+    document.querySelectorAll('#p1FormatSwitch .p1-tab').forEach(b => b.classList.toggle('active', b.dataset.fmt === window._activeFormat));
+    const modeCards = document.getElementById('p1ModeCards');
+    const intlInfo = document.getElementById('p1IntlInfo');
+    if (window._activeFormat === 'ipl') {
+      if (modeCards) modeCards.style.display = '';
+      if (intlInfo) intlInfo.style.display = 'none';
+      if (typeof pickSoloMode === 'function') pickSoloMode(window._lastIplMode || 'mega_retain');
+    } else {
+      if (modeCards) modeCards.style.display = 'none';
+      if (intlInfo) intlInfo.style.display = 'block';
+      const labels = {
+        odi: ['ODI International Auction', '10 ODI nations (IND, NZ, SA, AUS, ENG, SL, AFG, BAN, WI, ZIM)'],
+        test: ['Test International Auction', '10 Test nations (SA, AUS, NZ, IND, ENG, WI, BAN, SL, ZIM, AFG)'],
+        t20i: ['T20 International Auction', '10 T20I nations (ENG, IND, AUS, NZ, SA, WI, BAN, SL, AFG, IRE)'],
+      };
+      const pair = labels[window._activeFormat] || labels.odi;
+      const tEl = document.getElementById('p1IntlTitle');
+      const dEl = document.getElementById('p1IntlDesc');
+      if (tEl) tEl.textContent = pair[0];
+      if (dEl) dEl.textContent = pair[1] + ' · ₹120 Cr · Squad 18–25 · No RTM/retention · Overseas = non-home country (max 8 squad, 4 XI).';
+      if (typeof pickSoloMode === 'function') pickSoloMode('intl_' + window._activeFormat);
+    }
+  };
   function p1SelectMode(mode, el) {
+    if (mode && !mode.startsWith('intl_')) window._lastIplMode = mode;
     document.querySelectorAll('#p1ModeCards .p1-mode-card').forEach(c => c.classList.remove('selected'));
     if (el) el.classList.add('selected');
     if (typeof pickSoloMode === 'function') pickSoloMode(mode);
@@ -416,6 +462,55 @@ function marqueeSetting() {
   window.closeXI = function () { clearInterval(timer); document.getElementById('xiModal').style.display = 'none'; };
 })();
 </script>
+
+<!-- ── SEPARATE ROOM LOBBY PAGE (/room/<ROOM_ID>) ── -->
+<div id="roomLobbyScreen" style="display:none;min-height:100vh;background:var(--setup-bg);color:var(--text-primary);padding:24px 16px 80px;">
+  <div style="max-width:920px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:var(--bg-panel);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:16px 20px;">
+      <div>
+        <div style="font-size:12px;letter-spacing:1.5px;color:var(--gold);font-weight:700;">LIVE AUCTION ROOM</div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;">
+          <h2 id="rlRoomTitle" style="margin:0;font-family:'Bebas Neue',sans-serif;font-size:32px;letter-spacing:1px;">Room —</h2>
+          <span id="rlRoomIdBadge" class="p1-pill p1-pill-gold" style="font-family:'Orbitron',monospace;">—</span>
+          <span id="rlFormatBadge" class="p1-pill">—</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="p1-btn-secondary" style="width:auto;padding:8px 14px;" onclick="inviteFriends()">🔗 Copy Invite Link</button>
+        <button type="button" class="p1-btn-secondary" style="width:auto;padding:8px 14px;border-color:#EF4444;color:#FCA5A5;" onclick="leaveMpRoom()">Leave Room</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+      <div style="background:var(--bg-panel);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:16px;">
+        <div style="font-weight:700;font-size:14px;margin-bottom:10px;color:var(--gold);">PLAYERS IN ROOM</div>
+        <div id="rlParticipants" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+      <div style="background:var(--bg-panel);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span style="font-weight:700;font-size:14px;color:var(--gold);">PICK OR CHANGE TEAM</span>
+          <span style="font-size:12px;color:var(--text-secondary);">Unclaimed teams played by AI</span>
+        </div>
+        <div id="rlTeamGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:8px;"></div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:var(--bg-panel);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:16px 20px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="font-size:13px;color:var(--text-secondary);">Bid Timer:</span>
+        <select id="rlTimerSelect" class="mp-select" style="display:none;" onchange="setMpBidTimer(this.value)">
+          <option value="5">5 sec / bid</option>
+          <option value="10">10 sec / bid</option>
+        </select>
+        <span id="rlTimerLabel" style="font-weight:700;font-size:13px;">10 sec / bid</span>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <span id="rlStatusMsg" style="font-size:13px;color:var(--text-secondary);"></span>
+        <button type="button" id="rlStartBtn" class="p1-btn-primary" style="width:auto;padding:10px 22px;" onclick="startRoomLobbyAuction()">Start Auction</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- ── MINI AUCTION RETENTION SCREEN ── -->
 <div id="retentionScreen" style="display:none; position:fixed; inset:0; z-index:990; background:var(--setup-bg); overflow-y:auto; padding:64px 16px 32px; flex-direction:column; align-items:center; gap:18px;">
@@ -1049,21 +1144,52 @@ const TEAM_FULL_NAMES = {
   PBKS: "Punjab Kings", RCB: "Royal Challengers Bengaluru", RR: "Rajasthan Royals",
   SRH: "Sunrisers Hyderabad",
   DCH: "Deccan Chargers", PWI: "Pune Warriors India", KTK: "Kochi Tuskers Kerala",
-  GL: "Gujarat Lions", RPS: "Rising Pune Supergiant"
+  GL: "Gujarat Lions", RPS: "Rising Pune Supergiant",
+  IND: "India", AUS: "Australia", ENG: "England", NZ: "New Zealand",
+  SA: "South Africa", SL: "Sri Lanka", WI: "West Indies", BAN: "Bangladesh",
+  AFG: "Afghanistan", ZIM: "Zimbabwe", IRE: "Ireland"
 };
 const BASE_TEAMS = TEAM_LIST.slice();
 const LEGEND_ONLY_TEAMS = ["DCH","PWI","KTK","GL","RPS"];
 
-// Returns true when the set of franchises changed (10 current teams <-> 15 in Legends League).
-function setTeamList(legends) {
-  const next = legends ? BASE_TEAMS.concat(LEGEND_ONLY_TEAMS) : BASE_TEAMS;
-  if (next.length === TEAM_LIST.length) return false;
+const INTL_MODE_TEAM_LIST = {
+  intl_odi:  ['IND', 'NZ', 'SA', 'AUS', 'ENG', 'SL', 'AFG', 'BAN', 'WI', 'ZIM'],
+  intl_test: ['SA', 'AUS', 'NZ', 'IND', 'ENG', 'WI', 'BAN', 'SL', 'ZIM', 'AFG'],
+  intl_t20i: ['ENG', 'IND', 'AUS', 'NZ', 'SA', 'WI', 'BAN', 'SL', 'AFG', 'IRE'],
+};
+const INTL_TEAM_COLORS = {
+  IND:  {primary: '#1D4ED8', secondary: '#F59E0B', accent: '#F59E0B'},
+  AUS:  {primary: '#EAB308', secondary: '#15803D', accent: '#15803D'},
+  ENG:  {primary: '#1E3A8A', secondary: '#DC2626', accent: '#DC2626'},
+  NZ:   {primary: '#111827', secondary: '#9CA3AF', accent: '#9CA3AF'},
+  SA:   {primary: '#15803D', secondary: '#EAB308', accent: '#EAB308'},
+  SL:   {primary: '#1D4ED8', secondary: '#EAB308', accent: '#EAB308'},
+  WI:   {primary: '#7F1D1D', secondary: '#F59E0B', accent: '#F59E0B'},
+  BAN:  {primary: '#166534', secondary: '#DC2626', accent: '#DC2626'},
+  AFG:  {primary: '#1E40AF', secondary: '#DC2626', accent: '#DC2626'},
+  ZIM:  {primary: '#DC2626', secondary: '#EAB308', accent: '#EAB308'},
+  IRE:  {primary: '#16A34A', secondary: '#1E3A8A', accent: '#1E3A8A'},
+};
+
+// Returns true when the set of franchises changed.
+function setTeamList(modeOrLegends) {
+  let next;
+  if (typeof modeOrLegends === 'string' && INTL_MODE_TEAM_LIST[modeOrLegends]) {
+    next = INTL_MODE_TEAM_LIST[modeOrLegends];
+    Object.assign(teamColors, INTL_TEAM_COLORS);
+  } else {
+    const legends = (modeOrLegends === true || modeOrLegends === 'legends');
+    next = legends ? BASE_TEAMS.concat(LEGEND_ONLY_TEAMS) : BASE_TEAMS;
+  }
+  if (next.length === TEAM_LIST.length && next.every((v, i) => v === TEAM_LIST[i])) return false;
   TEAM_LIST.splice(0, TEAM_LIST.length, ...next);
-  if (!TEAM_LIST.includes(userTeam)) userTeam = 'RCB';
+  if (!TEAM_LIST.includes(userTeam)) userTeam = TEAM_LIST[0];
   return true;
 }
 function squadCaps() {
-  return TEAM_LIST.length > BASE_TEAMS.length ? {max: 20, os: 10} : {max: 25, os: 8};
+  const m = (window.mpState && window.mpState.active && window.mpState.mode) || soloMode || 'legacy';
+  if (m === 'legends') return {max: 20, os: 10};
+  return {max: 25, os: 8};
 }
 const TEAM_LOGOS = {
   CSK: "https://documents.iplt20.com/ipl/CSK/logos/Logooutline/CSKoutline.png",
@@ -1080,7 +1206,18 @@ const TEAM_LOGOS = {
   PWI: "/static/icons/pwi.svg",
   KTK: "/static/icons/ktk.svg",
   GL: "/static/icons/gl.svg",
-  RPS: "/static/icons/rps.svg"
+  RPS: "/static/icons/rps.svg",
+  IND: "/static/icons/ind.svg",
+  AUS: "/static/icons/aus.svg",
+  ENG: "/static/icons/eng.svg",
+  NZ: "/static/icons/nz.svg",
+  SA: "/static/icons/sa.svg",
+  SL: "/static/icons/sl.svg",
+  WI: "/static/icons/wi.svg",
+  BAN: "/static/icons/ban.svg",
+  AFG: "/static/icons/afg.svg",
+  ZIM: "/static/icons/zim.svg",
+  IRE: "/static/icons/ire.svg"
 };
 const RETAINED_COUNTS = { CSK:5, DC:4, GT:5, KKR:6, LSG:5, MI:5, PBKS:2, RCB:3, RR:6, SRH:5 };
 let retainedPlayerNames = {};
@@ -1131,6 +1268,7 @@ function showHomeSetupScreen() {
   const setupEl = document.getElementById('setupScreen');
   const auctionEl = document.getElementById('auctionUI');
   const retEl = document.getElementById('retentionScreen');
+  const lobbyEl = document.getElementById('roomLobbyScreen');
   const rulesEl = document.getElementById('rulesModal');
   const resModal = document.getElementById('resultsDashboardModal');
   const xiModal = document.getElementById('xiModal');
@@ -1140,6 +1278,7 @@ function showHomeSetupScreen() {
   if (koModal) koModal.style.display = 'none';
   if (rulesEl) rulesEl.style.display = 'none';
   if (retEl) retEl.style.display = 'none';
+  if (lobbyEl) lobbyEl.style.display = 'none';
   if (auctionEl) auctionEl.classList.remove('visible');
   if (setupEl) setupEl.classList.remove('hidden');
   const mpBtn = document.getElementById('mp-open-btn');
@@ -1184,7 +1323,13 @@ async function init() {
   console.log('Initializing application...');
   try {
     const urlParams = new URLSearchParams(location.search);
-    const hasRoomParam = urlParams.has('room');
+    const pathRoomMatch = location.pathname.match(/^\/room\/([A-Za-z0-9_-]+)/);
+    const initialRoom = (window.INITIAL_ROOM_ID || (pathRoomMatch ? pathRoomMatch[1] : '') || urlParams.get('room') || '').trim().toUpperCase();
+    const hasRoomParam = !!initialRoom;
+    if (initialRoom) {
+      const codeIn = document.getElementById('p1JoinCode');
+      if (codeIn) codeIn.value = initialRoom;
+    }
     const savedMp = (() => {
       try { return JSON.parse(localStorage.getItem('ipl_auction_mp_session') || 'null'); } catch (e) { return null; }
     })();
@@ -1483,7 +1628,7 @@ function pickSoloMode(mode) {
   soloMode = mode;
   const roomMode = document.getElementById('mp-mode-select');
   if (roomMode && [...roomMode.options].some(o => o.value === mode)) roomMode.value = mode;
-  if (setTeamList(mode === 'legends')) buildSetupGrid();
+  if (setTeamList(mode)) buildSetupGrid();
   document.querySelectorAll('#modeModal .mode-opt').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
   document.querySelectorAll('#homeModeChips .home-chip').forEach(b => b.classList.toggle('selected', b.dataset.mode === mode));
   const d = document.getElementById('homeModeDesc'); if (d) d.textContent = HOME_MODE_DESC[mode] || '';
@@ -1886,9 +2031,14 @@ function renderPlayerCardFromState(p, opts = {}) {
     `linear-gradient(90deg, ${colors.primary || '#E8B84B'}, #fff, ${colors.primary || '#E8B84B'})`;
   document.getElementById('pSet').textContent = p.set;
   document.getElementById('pName').textContent = p.name;
-  document.getElementById('pIPL').textContent = p.stats?.ipl_matches || 0;
+  const isIntlFmt = p.format === 'odi' || p.format === 'test' || p.format === 't20i';
+  const statLbl = document.querySelector('#pIPL + .player-stat-lbl');
+  if (statLbl) {
+    statLbl.textContent = p.format === 'odi' ? 'ODI MATCHES' : (p.format === 'test' ? 'TEST MATCHES' : (p.format === 't20i' ? 'T20I MATCHES' : 'IPL MATCHES'));
+  }
+  document.getElementById('pIPL').textContent = p.stats?.matches ?? p.stats?.ipl_matches ?? 0;
   document.getElementById('pAge').textContent = p.age || '—';
-  document.getElementById('pLastTeam').textContent = p.stats?.last_team || '—';
+  document.getElementById('pLastTeam').textContent = isIntlFmt ? (p.stats?.rating ? `Rating ${p.stats.rating}` : '—') : (p.stats?.last_team || '—');
 
   const tagsEl = document.getElementById('pTags');
   let rtmTag = '';
@@ -1900,7 +2050,7 @@ function renderPlayerCardFromState(p, opts = {}) {
     <span class="player-tag country${p.is_overseas ? ' overseas' : ''}">${p.country}</span>
     ${p.is_overseas ? '<span class="player-tag overseas">OVERSEAS</span>' : ''}
     ${p.is_capped ? '<span class="player-tag capped">CAPPED</span>' : '<span class="player-tag ipl">UNCAPPED</span>'}
-    ${p.stats?.ipl_matches > 50 ? '<span class="player-tag ipl">IPL VETERAN</span>' : ''}
+    ${!isIntlFmt && p.stats?.ipl_matches > 50 ? '<span class="player-tag ipl">IPL VETERAN</span>' : ''}
     ${rtmTag}
   `;
 
@@ -2973,6 +3123,15 @@ function finalizeSale(data) {
   if (data.result_status === 'sold' || data.winner) {
     if (!(window.mpState && window.mpState.active)) {
       AuctionSound.play('sold');
+      if (typeof window.showSaleBanner === 'function') {
+        window.showSaleBanner({
+          sold: true,
+          player: data.player_name || (currentPlayer && currentPlayer.name) || 'Player',
+          team: data.winner,
+          price: data.price,
+          hold_ms: 3200
+        });
+      }
     }
     totalSold = (totalSold || 0) + 1;
     const hdrSoldEl = document.getElementById('hdrSold');
@@ -4688,8 +4847,93 @@ init();
   window.leaveMpRoom = function() {
     saveMpSession({ autoRejoin: false });
     clearSoloSession();
-    window.location.href = location.pathname;
+    window.location.href = '/';
   };
+
+  window.startRoomLobbyAuction = function() {
+    if (!window.mpState || !window.mpState.isHost) return;
+    if (typeof startAuction === 'function') startAuction();
+  };
+
+  function renderRoomLobbyScreen(payload) {
+    const lobbyEl = document.getElementById('roomLobbyScreen');
+    if (!lobbyEl) return;
+    const mode = payload.auction_mode || (payload.auction && payload.auction.auction_mode) || 'legacy';
+    if (typeof setTeamList === 'function') setTeamList(mode);
+    const fmtMap = {
+      intl_odi: 'ODI · International',
+      intl_test: 'Test · International',
+      intl_t20i: 'T20I · International',
+      legends: 'IPL · Legends League',
+      mini_2027: 'IPL · Mini 2027',
+      mega_retain: 'IPL · Mega Retain',
+      mega: 'IPL · Mega Fresh',
+      legacy: 'IPL · Legacy',
+    };
+    const titleEl = document.getElementById('rlRoomTitle');
+    const idEl = document.getElementById('rlRoomIdBadge');
+    const fmtEl = document.getElementById('rlFormatBadge');
+    if (titleEl) titleEl.textContent = payload.room_name || ('Room ' + payload.room_id);
+    if (idEl) idEl.textContent = payload.room_id;
+    if (fmtEl) fmtEl.textContent = fmtMap[mode] || mode.toUpperCase();
+
+    const parts = payload.participants || [];
+    const pEl = document.getElementById('rlParticipants');
+    if (pEl) {
+      pEl.innerHTML = parts.map(p => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
+          <span>${p.is_host ? '👑' : '🎮'} <strong>${escHtml(p.name)}</strong></span>
+          <span class="p1-pill" style="font-weight:700;">${escHtml(p.team || 'No team')}</span>
+        </div>
+      `).join('');
+    }
+
+    const takenBy = {};
+    parts.forEach(p => { if (p.team) takenBy[p.team] = p.name; });
+    const teamGrid = document.getElementById('rlTeamGrid');
+    if (teamGrid) {
+      const teams = Object.keys((payload.auction && payload.auction.teams) || {}).length
+        ? Object.keys(payload.auction.teams)
+        : (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []);
+      teamGrid.innerHTML = '';
+      teams.forEach(t => {
+        const owner = takenBy[t];
+        const isMine = (window.mpState.team === t);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'p1-vis-btn' + (isMine ? ' selected' : '');
+        btn.style.cssText = 'padding:8px 6px;text-align:center;' + (owner && !isMine ? 'opacity:0.45;cursor:not-allowed;' : '');
+        btn.disabled = !!(owner && !isMine);
+        btn.innerHTML = `${TEAM_LOGOS[t] ? `<img src="${TEAM_LOGOS[t]}" alt="${escHtml(t)}" style="width:28px;height:28px;object-fit:contain;margin:0 auto 4px;display:block;">` : ''}<strong style="display:block;font-size:14px;">${escHtml(t)}</strong><span style="font-size:11px;color:var(--text-dim);">${isMine ? 'You' : (owner ? escHtml(owner) : 'Free · AI')}</span>`;
+        if (!btn.disabled && !isMine) {
+          btn.onclick = () => socket.emit('select_team', { team: t });
+        }
+        teamGrid.appendChild(btn);
+      });
+    }
+
+    const rlSel = document.getElementById('rlTimerSelect');
+    const rlLbl = document.getElementById('rlTimerLabel');
+    if (rlSel) {
+      rlSel.style.display = window.mpState.isHost ? 'inline-block' : 'none';
+      if (payload.bid_timer_seconds) rlSel.value = String(payload.bid_timer_seconds);
+    }
+    if (rlLbl) {
+      rlLbl.style.display = window.mpState.isHost ? 'none' : 'inline-block';
+      rlLbl.textContent = (payload.bid_timer_seconds || 10) + ' sec / bid';
+    }
+    const startBtn = document.getElementById('rlStartBtn');
+    const msgEl = document.getElementById('rlStatusMsg');
+    if (startBtn) {
+      startBtn.disabled = !window.mpState.isHost;
+      startBtn.textContent = window.mpState.isHost
+        ? `Start Auction (${parts.length} in room)`
+        : 'Waiting for host to start...';
+    }
+    if (msgEl) {
+      msgEl.textContent = window.mpState.isHost ? 'Share the invite link or click Start Auction when ready.' : 'Pick any free team while waiting for host.';
+    }
+  }
 
   socket.on('room_error', (data) => {
     const msg = (data && data.msg) || 'Error';
@@ -4732,7 +4976,12 @@ init();
       autoRejoin: true
     });
     clearSoloSession();
-    pushAppRoute('room', 'room=' + encodeURIComponent(window.mpState.roomId));
+    try {
+      const targetPath = '/room/' + encodeURIComponent(window.mpState.roomId);
+      if (location.pathname !== targetPath) {
+        history.pushState({ view: 'room' }, '', targetPath);
+      }
+    } catch (e) {}
     closeMpModal();
     document.getElementById('mp-room-bar').style.display = 'flex';
     updateMpTopOffset();
@@ -5109,6 +5358,7 @@ init();
 
     window.mpState.mode = payload.auction_mode || auction.auction_mode || 'legacy';
     window.mpState.phase = payload.phase || auction.phase || 'auction';
+    if (typeof setTeamList === 'function') setTeamList(window.mpState.mode);
 
     // Sync teams purse & squad
     if (auction.teams && typeof updateTeamsUI === 'function') {
@@ -5148,6 +5398,25 @@ init();
       return;
     } else if (retScreen) {
       retScreen.style.display = 'none';
+    }
+
+    const lobbyEl = document.getElementById('roomLobbyScreen');
+    // Pre-start full-page Room Lobby (/room/<ROOM_ID>) for non-retention modes (and after retention before start)
+    if (!auction.auction_started && !(isRetentionMode(window.mpState.mode) && window.mpState.phase === 'retention')) {
+      const setupEl = document.getElementById('setupScreen');
+      const auctionEl = document.getElementById('auctionUI');
+      const rulesEl = document.getElementById('rulesModal');
+      if (rulesEl) rulesEl.style.display = 'none';
+      if (setupEl) setupEl.classList.add('hidden');
+      if (auctionEl) auctionEl.classList.remove('visible');
+      if (lobbyEl) {
+        lobbyEl.style.display = 'block';
+        lobbyEl.style.paddingTop = ((document.getElementById('mp-room-bar')?.offsetHeight || 48) + 20) + 'px';
+      }
+      renderRoomLobbyScreen(payload);
+      return;
+    } else if (lobbyEl) {
+      lobbyEl.style.display = 'none';
     }
 
     // Automatically enter live auction screen when host starts auction OR Mini retention finalizes
